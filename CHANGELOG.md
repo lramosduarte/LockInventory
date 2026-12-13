@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.1.5 (2026-12-13)
+- Bundled `LockInventory_Locale_ptBR` inside the repository as a modular companion sub-addon via `.pkgmeta` `move-folders` (packaged as a separate loadable addon folder alongside `LockInventory` in a single WowUp / CurseForge download).
+
 ## v0.1.4 (2026-12-13)
 - Added MIT License (`LICENSE` and `X-License: MIT`).
 - Configured CurseForge automated release publishing (`X-Curse-Project-ID: 1872605`).

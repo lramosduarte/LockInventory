@@ -2,7 +2,7 @@
 ## Title: Lock Inventory
 ## Notes: Protects items from selling, deleting, and disenchanting via mouse-lock, categories, equipment sets, and configurable Auto-Sell.
 ## Author: Leonardo
-## Version: 0.1.4
+## Version: 0.1.5
 ## X-License: MIT
 ## X-Curse-Project-ID: 1872605
 ## IconTexture: Interface\AddOns\LockInventory\Media\Icon

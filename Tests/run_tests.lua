@@ -527,7 +527,7 @@ do
     assertEq(ns.Database.GetCategory("equipment").name, "Equipment", "Built-in category starts in English")
 
     -- Load standalone companion language-pack addon
-    local ptChunk = assert(loadfile("/home/lramosduarte/projetos/LockInventory_Locale_ptBR/ptBR.lua"))
+    local ptChunk = assert(loadfile(root .. "/LockInventory_Locale_ptBR/ptBR.lua"))
     ptChunk("LockInventory_Locale_ptBR", {})
 
     local registered = LockInventoryAPI.GetRegisteredLocales()

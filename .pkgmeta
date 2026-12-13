@@ -6,6 +6,9 @@ manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
 
+move-folders:
+  LockInventory/LockInventory_Locale_ptBR: LockInventory_Locale_ptBR
+
 ignore:
   - .env
   - .env.*
@@ -18,3 +21,4 @@ ignore:
   - README.md
   - Tests
   - screenshots
+  - LockInventory_Locale_ptBR/README.md
