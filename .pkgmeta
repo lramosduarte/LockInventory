@@ -6,6 +6,7 @@ ignore:
   - .github
   - .gitignore
   - .pkgmeta
+  - Media/icon.png
   - README.md
   - Tests
   - screenshots

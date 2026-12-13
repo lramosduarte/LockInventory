@@ -798,12 +798,17 @@ function UI.RegisterBlizzardSettings()
     local panel = CreateFrame("Frame", "LockInventoryOptionsPanel", UIParent)
     panel.name = ns.title
 
+    local iconTex = panel:CreateTexture(nil, "ARTWORK")
+    iconTex:SetSize(32, 32)
+    iconTex:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -14)
+    iconTex:SetTexture(ns.Constants.ICONS.ADDON)
+
     local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
+    title:SetPoint("TOPLEFT", iconTex, "TOPRIGHT", 10, -2)
     title:SetText(ns.title .. "  |cff9e9e9ev" .. ns.version .. "|r")
 
     local desc = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     desc:SetPoint("RIGHT", panel, "RIGHT", -24, 0)
     desc:SetJustifyH("LEFT")
     desc:SetText(ns.L.UI_BLIZZ_DESC)
@@ -811,7 +816,7 @@ function UI.RegisterBlizzardSettings()
 
     local openProtBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     openProtBtn:SetSize(150, 24)
-    openProtBtn:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -12)
+    openProtBtn:SetPoint("TOPLEFT", iconTex, "BOTTOMLEFT", 0, -14)
     openProtBtn:SetText(ns.L.UI_OPEN_PROTECTED_BTN)
     panel.openProtBtn = openProtBtn
     openProtBtn:SetScript("OnClick", function()
@@ -871,6 +876,11 @@ function UI.Create()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:SetFrameStrata("HIGH")
     f:Hide()
+
+    local titleIcon = f:CreateTexture(nil, "OVERLAY")
+    titleIcon:SetSize(18, 18)
+    titleIcon:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -3)
+    titleIcon:SetTexture(ns.Constants.ICONS.ADDON)
 
     local titleFs = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
     if titleFs then

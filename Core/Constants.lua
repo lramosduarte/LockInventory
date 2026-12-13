@@ -103,6 +103,7 @@ C.AUTOSELL_KEYBINDS = {
 
 -- Textures used for bag badges (standard WoW UI textures guaranteed to exist in 1.60/Mainline)
 C.ICONS = {
+    ADDON    = "Interface\\AddOns\\LockInventory\\Media\\Icon",
     LOCK     = "Interface\\PetBattles\\PetBattle-LockIcon",
     SET      = "Interface\\Icons\\INV_Chest_Chain_04",
     AUTOSELL = "Interface\\MoneyFrame\\UI-GoldIcon",

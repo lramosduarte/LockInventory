@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Media/icon.png" alt="Lock Inventory Icon" width="128" height="128" />
+</p>
+
 # Lock Inventory
 
 **Lock Inventory** is a lightweight, zero-dependency inventory protection and Auto-Sell addon built specifically for **World of Warcraft: Forever (`1.60.x` / Interface `16001+`)** on official Blizzard servers.
