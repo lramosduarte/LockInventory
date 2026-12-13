@@ -1,0 +1,11 @@
+package-as: LockInventory
+
+enable-nolib-creation: no
+
+ignore:
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - README.md
+  - Tests
+  - screenshots

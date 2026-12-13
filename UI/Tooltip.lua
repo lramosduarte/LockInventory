@@ -1,0 +1,122 @@
+local _, ns = ...
+
+local Tooltip = {}
+ns.Tooltip = Tooltip
+Tooltip._hooksInstalled = false
+
+local function GetOwnerBagSlot(tooltip)
+    if not tooltip or not tooltip.GetOwner then
+        return nil, nil
+    end
+    local owner = tooltip:GetOwner()
+    if not owner then
+        return nil, nil
+    end
+    -- If hovering our own blocker overlay, inspect its parent bag button
+    if owner.GetParent and owner:GetParent() and owner:GetParent()._lockInvBlocker == owner then
+        owner = owner:GetParent()
+    end
+
+    local bag, slot
+    if owner.GetBagID then
+        bag = owner:GetBagID()
+    elseif owner.bagID ~= nil then
+        bag = owner.bagID
+    elseif owner.GetParent then
+        local p = owner:GetParent()
+        if p and p.GetBagID then
+            bag = p:GetBagID()
+        elseif p and p.GetID and owner.GetID and p ~= UIParent then
+            bag = p:GetID()
+        end
+    end
+
+    if owner.GetSlotIndex then
+        slot = owner:GetSlotIndex()
+    elseif owner.slotID ~= nil then
+        slot = owner.slotID
+    elseif owner.GetID then
+        slot = owner:GetID()
+    end
+
+    if type(bag) == "number" and type(slot) == "number" and bag >= 0 and bag <= ns.Api.GetMaxBagIndex() and slot > 0 then
+        return bag, slot
+    end
+    return nil, nil
+end
+
+local function AppendTooltipInfo(tooltip, itemID, itemLink)
+    if not ns.db or not ns.db.settings.showTooltipInfo then
+        return
+    end
+    if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
+        return
+    end
+
+    local bag, slot = GetOwnerBagSlot(tooltip)
+    itemID = itemID or ns.ExtractItemID(itemLink)
+    if not itemID then
+        return
+    end
+
+    -- Verify owner bag/slot actually matches this itemID before using slot-level lookup
+    if bag ~= nil and slot ~= nil then
+        local slotItemID = ns.Api.GetContainerItemID(bag, slot)
+        if slotItemID ~= itemID then
+            bag, slot = nil, nil
+        end
+    end
+
+    local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, itemLink)
+    if isProt then
+        local r, g, b = 1.0, 0.82, 0.25
+        if reasonCode == "EQUIPMENT_SET" then
+            r, g, b = 0.35, 0.82, 1.0
+        end
+        tooltip:AddLine(" ")
+        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", reasonText or ns.L.TOOLTIP_PROTECTED, 1, 1, 1, r, g, b)
+        return
+    end
+
+    if ns.Database.IsInAutoSellList(itemID) then
+        tooltip:AddLine(" ")
+        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", ns.L.TOOLTIP_AUTOSELL, 1, 1, 1, 1.0, 0.45, 0.3)
+    end
+end
+
+function Tooltip.InstallHooks()
+    if Tooltip._hooksInstalled then
+        return
+    end
+    Tooltip._hooksInstalled = true
+
+    -- Modern Mainline / WoW Forever (1.60.x) TooltipDataProcessor API
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+            if not data then
+                return
+            end
+            local itemID = data.id
+            local itemLink
+            if data.guid and C_Item and C_Item.GetItemLinkByGUID then
+                itemLink = C_Item.GetItemLinkByGUID(data.guid)
+            end
+            if not itemID and tooltip and tooltip.GetItem then
+                local _, link = tooltip:GetItem()
+                itemLink = itemLink or link
+                itemID = ns.ExtractItemID(link)
+            end
+            AppendTooltipInfo(tooltip, itemID, itemLink)
+        end)
+    elseif GameTooltip and GameTooltip.HookScript then
+        -- Fallback for legacy tooltip script
+        GameTooltip:HookScript("OnTooltipSetItem", function(tooltip)
+            if tooltip.GetItem then
+                local _, link = tooltip:GetItem()
+                if link then
+                    AppendTooltipInfo(tooltip, ns.ExtractItemID(link), link)
+                end
+            end
+        end)
+    end
+end

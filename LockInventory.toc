@@ -1,0 +1,27 @@
+## Interface: 16001, 16002, 16003
+## Title: Lock Inventory
+## Notes: Protects items from selling, deleting, and disenchanting via mouse-lock, categories, equipment sets, and configurable Auto-Sell.
+## Author: Leonardo
+## Version: 0.1.0
+## SavedVariables: LockInventoryDB
+## SavedVariablesPerCharacter: LockInventoryCharDB
+
+Init.lua
+
+Locales\Locale.lua
+Locales\enUS.lua
+
+Core\Constants.lua
+Core\ApiCompat.lua
+Core\Database.lua
+Core\EquipmentSets.lua
+Core\Protection.lua
+Core\AutoSell.lua
+Core\Guards.lua
+
+UI\Tooltip.lua
+UI\BagOverlays.lua
+UI\MerchantButton.lua
+UI\ConfigFrame.lua
+
+Bootstrap.lua

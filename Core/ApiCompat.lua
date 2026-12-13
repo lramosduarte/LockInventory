@@ -1,0 +1,299 @@
+local _, ns = ...
+
+-- Compatibility layer targeting WoW: Forever (1.60.x / Mainline UI framework)
+-- with graceful fallbacks where legacy globals or test mocks are used.
+local Api = {}
+ns.Api = Api
+
+function Api.GetMaxBagIndex()
+    if NUM_TOTAL_EQUIPPED_BAG_SLOTS then
+        return NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    end
+    if NUM_BAG_SLOTS then
+        return NUM_BAG_SLOTS
+    end
+    return 4
+end
+
+function Api.GetContainerNumSlots(bag)
+    if C_Container and C_Container.GetContainerNumSlots then
+        return C_Container.GetContainerNumSlots(bag) or 0
+    end
+    if GetContainerNumSlots then
+        return GetContainerNumSlots(bag) or 0
+    end
+    return 0
+end
+
+function Api.GetContainerItemInfo(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        return C_Container.GetContainerItemInfo(bag, slot)
+    end
+    if GetContainerItemInfo then
+        local icon, count, locked, quality, readable, lootable, link, isFiltered, noValue, itemID, isBound =
+            GetContainerItemInfo(bag, slot)
+        if not itemID and not link then
+            return nil
+        end
+        return {
+            iconFileID = icon,
+            stackCount = count or 1,
+            isLocked = locked or false,
+            quality = quality,
+            isReadable = readable,
+            hasLoot = lootable,
+            hyperlink = link,
+            isFiltered = isFiltered,
+            hasNoValue = noValue,
+            itemID = itemID or ns.ExtractItemID(link),
+            isBound = isBound,
+        }
+    end
+    return nil
+end
+
+function Api.GetContainerItemID(bag, slot)
+    if C_Container and C_Container.GetContainerItemID then
+        return C_Container.GetContainerItemID(bag, slot)
+    end
+    local info = Api.GetContainerItemInfo(bag, slot)
+    return info and info.itemID or nil
+end
+
+function Api.GetContainerItemLink(bag, slot)
+    if C_Container and C_Container.GetContainerItemLink then
+        return C_Container.GetContainerItemLink(bag, slot)
+    end
+    local info = Api.GetContainerItemInfo(bag, slot)
+    return info and info.hyperlink or nil
+end
+
+function Api.IsContainerQuestItem(bag, slot)
+    if C_Container and C_Container.GetContainerItemQuestInfo then
+        local qInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+        if type(qInfo) == "table" then
+            return (qInfo.isQuestItem == true) or (qInfo.questID ~= nil)
+        end
+    end
+    if GetContainerItemQuestInfo then
+        local isQuestItem, questId = GetContainerItemQuestInfo(bag, slot)
+        return (isQuestItem == true) or (questId ~= nil)
+    end
+    return false
+end
+
+function Api.UseContainerItem(bag, slot)
+    if C_Container and C_Container.UseContainerItem then
+        return C_Container.UseContainerItem(bag, slot)
+    end
+    if UseContainerItem then
+        return UseContainerItem(bag, slot)
+    end
+end
+
+function Api.GetItemInfo(item)
+    if not item then
+        return nil
+    end
+    if C_Item and C_Item.GetItemInfo then
+        return C_Item.GetItemInfo(item)
+    end
+    if GetItemInfo then
+        return GetItemInfo(item)
+    end
+    return nil
+end
+
+function Api.GetItemInfoInstant(item)
+    if not item then
+        return nil
+    end
+    if C_Item and C_Item.GetItemInfoInstant then
+        return C_Item.GetItemInfoInstant(item)
+    end
+    if GetItemInfoInstant then
+        return GetItemInfoInstant(item)
+    end
+    return nil
+end
+
+function Api.GetItemNameAndLink(itemID, fallbackLink)
+    local name, link, quality, _, _, _, _, _, _, icon, sellPrice, classID, subClassID = Api.GetItemInfo(fallbackLink or itemID)
+    if not icon or not classID then
+        local _, _, _, _, instIcon, instClassID, instSubClassID = Api.GetItemInfoInstant(fallbackLink or itemID)
+        icon = icon or instIcon
+        classID = classID or instClassID
+        subClassID = subClassID or instSubClassID
+    end
+    return {
+        itemID = itemID or ns.ExtractItemID(link or fallbackLink),
+        name = name or (fallbackLink and fallbackLink:match("%[(.-)%]")) or ("Item #" .. tostring(itemID)),
+        link = link or fallbackLink or ("item:" .. tostring(itemID)),
+        quality = quality,
+        icon = icon or 134400, -- INV_Misc_QuestionMark
+        sellPrice = sellPrice or 0,
+        classID = classID,
+        subClassID = subClassID,
+    }
+end
+
+function Api.GetItemGUIDFromBagSlot(bag, slot)
+    if ItemLocation and C_Item and C_Item.GetItemGUID and C_Item.DoesItemExist then
+        local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+        if loc and C_Item.DoesItemExist(loc) then
+            return C_Item.GetItemGUID(loc)
+        end
+    end
+    return nil
+end
+
+function Api.GetSpellName(spellID)
+    if C_Spell and C_Spell.GetSpellName then
+        return C_Spell.GetSpellName(spellID)
+    end
+    if GetSpellInfo then
+        return (GetSpellInfo(spellID))
+    end
+    return nil
+end
+
+function Api.IsCurrentSpell(spellID)
+    if C_Spell and C_Spell.IsCurrentSpell then
+        return C_Spell.IsCurrentSpell(spellID) and true or false
+    end
+    if IsCurrentSpell then
+        return IsCurrentSpell(spellID) and true or false
+    end
+    return false
+end
+
+function Api.GetEquipmentSetIDs()
+    if C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs then
+        return C_EquipmentSet.GetEquipmentSetIDs() or {}
+    end
+    return {}
+end
+
+function Api.GetEquipmentSetInfo(setID)
+    if C_EquipmentSet and C_EquipmentSet.GetEquipmentSetInfo then
+        return C_EquipmentSet.GetEquipmentSetInfo(setID)
+    end
+    return nil
+end
+
+function Api.GetEquipmentSetItemLocations(setID)
+    if C_EquipmentSet and C_EquipmentSet.GetItemLocations then
+        return C_EquipmentSet.GetItemLocations(setID)
+    end
+    return nil
+end
+
+function Api.GetEquipmentSetItemIDs(setID)
+    if C_EquipmentSet and C_EquipmentSet.GetItemIDs then
+        return C_EquipmentSet.GetItemIDs(setID)
+    end
+    return nil
+end
+
+function Api.UnpackEquipmentLocation(location)
+    if not location or location == -1 or location == 0 then
+        return nil
+    end
+    if EquipmentManager_GetLocationData then
+        local data = EquipmentManager_GetLocationData(location)
+        if data then
+            return {
+                player = data.isPlayer or data.player,
+                bank = data.isBank or data.bank,
+                bags = data.isBags or data.bags,
+                voidStorage = data.isVoidStorage or data.voidStorage,
+                slot = data.slot,
+                bag = data.bag,
+            }
+        end
+    end
+    if EquipmentManager_UnpackLocation then
+        local player, bank, bags, voidStorage, slot, bag = EquipmentManager_UnpackLocation(location)
+        return {
+            player = player,
+            bank = bank,
+            bags = bags,
+            voidStorage = voidStorage,
+            slot = slot,
+            bag = bag,
+        }
+    end
+    return nil
+end
+
+function Api.GetMouseFocus()
+    if GetMouseFoci then
+        local foci = GetMouseFoci()
+        if type(foci) == "table" and foci[1] then
+            return foci[1]
+        end
+    end
+    if GetMouseFocus then
+        return GetMouseFocus()
+    end
+    return nil
+end
+
+function Api.IsInCombat()
+    return (InCombatLockdown and InCombatLockdown()) and true or false
+end
+
+function Api.IsMerchantOpen()
+    return (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false
+end
+
+function Api.IsSpellTargeting()
+    return (SpellIsTargeting and SpellIsTargeting()) and true or false
+end
+
+function Api.StopSpellTargeting()
+    if SpellStopTargeting and Api.IsSpellTargeting() then
+        pcall(SpellStopTargeting)
+    end
+end
+
+function Api.GetCursorInfo()
+    if GetCursorInfo then
+        return GetCursorInfo()
+    end
+    return nil
+end
+
+function Api.ClearCursor()
+    if ClearCursor then
+        pcall(ClearCursor)
+    end
+end
+
+function Api.GetNumBuybackItems()
+    if GetNumBuybackItems then
+        return GetNumBuybackItems() or 0
+    end
+    return 0
+end
+
+function Api.GetBuybackItemLink(index)
+    if GetBuybackItemLink then
+        return GetBuybackItemLink(index)
+    end
+    return nil
+end
+
+function Api.BuybackItem(index)
+    if BuybackItem then
+        return BuybackItem(index)
+    end
+end
+
+function Api.After(delay, fn)
+    if C_Timer and C_Timer.After then
+        C_Timer.After(delay, fn)
+    else
+        fn()
+    end
+end

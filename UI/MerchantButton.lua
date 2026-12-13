@@ -1,0 +1,209 @@
+local _, ns = ...
+
+local MerchantBtn = {}
+ns.MerchantButton = MerchantBtn
+
+MerchantBtn.button = nil
+MerchantBtn.preview = nil
+
+local function ShowButtonTooltip(anchor)
+    if not GameTooltip then
+        return
+    end
+    local queue, stats = ns.AutoSell.ScanSellableItems()
+
+    GameTooltip:SetOwner(anchor, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(ns.L.SELL_BTN_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+    GameTooltip:AddLine(" ")
+
+    if stats.count == 0 then
+        GameTooltip:AddLine(ns.L.SELL_BTN_TOOLTIP_EMPTY, 0.75, 0.75, 0.75, true)
+    else
+        GameTooltip:AddDoubleLine(
+            ns.L.SELL_PREVIEW_TOTAL,
+            ns.FormatMoney(stats.totalCopper),
+            0.45, 0.95, 0.55,
+            1.0, 0.9, 0.35
+        )
+        if stats.greyCount > 0 then
+            GameTooltip:AddDoubleLine(
+                string.format(ns.L.SELL_PREVIEW_GREY, stats.greyCount),
+                ns.FormatMoney(stats.greyCopper),
+                0.75, 0.75, 0.75,
+                0.9, 0.85, 0.5
+            )
+        end
+        if stats.listCount > 0 then
+            GameTooltip:AddDoubleLine(
+                string.format(ns.L.SELL_PREVIEW_LIST, stats.listCount),
+                ns.FormatMoney(stats.listCopper),
+                1.0, 0.65, 0.45,
+                1.0, 0.85, 0.35
+            )
+        end
+
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(string.format(ns.L.SELL_BTN_TOOLTIP_SUMMARY, stats.count), 0.9, 0.9, 0.9)
+
+        local limit = math.min(#queue, 15)
+        for i = 1, limit do
+            local entry = queue[i]
+            local label = entry.link or entry.name
+            if entry.stackCount and entry.stackCount > 1 then
+                label = label .. " x" .. tostring(entry.stackCount)
+            end
+            local tag = entry.source == "AUTOSELL_LIST" and ns.L.SELL_BTN_TAG_LIST or ns.L.SELL_BTN_TAG_JUNK
+            GameTooltip:AddDoubleLine(tag .. label, ns.FormatMoney(entry.totalPrice), 1, 1, 1, 1, 0.85, 0.25)
+        end
+        if #queue > limit then
+            GameTooltip:AddLine(string.format(ns.L.SELL_BTN_TOOLTIP_MORE, #queue - limit), 0.7, 0.7, 0.7)
+        end
+    end
+
+    GameTooltip:AddLine(" ")
+    if ns.db and ns.db.settings.autoSellOnOpen then
+        GameTooltip:AddLine(ns.L.SELL_BTN_TOOLTIP_AUTO_ON)
+    else
+        GameTooltip:AddLine(ns.L.SELL_BTN_TOOLTIP_AUTO_OFF)
+    end
+    GameTooltip:AddLine(ns.L.SELL_BTN_TOOLTIP_HINT, 0.65, 0.85, 1.0)
+    GameTooltip:Show()
+end
+
+function MerchantBtn.Init()
+    if MerchantBtn.button or not MerchantFrame then
+        return
+    end
+
+    local btn = CreateFrame("Button", "LockInventoryMerchantSellBtn", MerchantFrame, "UIPanelButtonTemplate")
+    btn:SetSize(94, 22)
+    -- Docked cleanly in MerchantFrame top-right area below the close button
+    btn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -28, -26)
+    btn:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    btn:SetText(ns.L.SELL_BTN_EMPTY)
+
+    btn:SetScript("OnClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then
+            if ns.ConfigFrame then
+                ns.ConfigFrame.Toggle()
+            end
+            return
+        end
+        ns.AutoSell.SellAll(false)
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        ShowButtonTooltip(self)
+    end)
+
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    -- Live gold preview pill docked directly to the left of the Sell button
+    local preview = CreateFrame("Frame", "LockInventoryMerchantPreview", MerchantFrame, "BackdropTemplate")
+    preview:SetHeight(22)
+    preview:SetWidth(96)
+    preview:SetPoint("RIGHT", btn, "LEFT", -6, 0)
+    preview:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
+    preview:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 8,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    preview:SetBackdropColor(0.05, 0.08, 0.06, 0.90)
+    preview:SetBackdropBorderColor(0.85, 0.70, 0.25, 0.85)
+    preview:EnableMouse(true)
+
+    local previewText = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewText:SetPoint("CENTER", preview, "CENTER", 0, 0)
+    previewText:SetJustifyH("CENTER")
+    preview.text = previewText
+
+    preview:SetScript("OnEnter", function(self)
+        ShowButtonTooltip(self)
+    end)
+    preview:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    preview:SetScript("OnMouseUp", function(_, mouseButton)
+        if mouseButton == "RightButton" then
+            if ns.ConfigFrame then
+                ns.ConfigFrame.Toggle()
+            end
+        elseif mouseButton == "LeftButton" then
+            ns.AutoSell.SellAll(false)
+        end
+    end)
+
+    preview:Hide()
+
+    MerchantBtn.button = btn
+    MerchantBtn.preview = preview
+end
+
+function MerchantBtn.Update()
+    if not MerchantBtn.button then
+        MerchantBtn.Init()
+    end
+    local btn = MerchantBtn.button
+    local preview = MerchantBtn.preview
+    if not btn then
+        return
+    end
+    if not ns.Api.IsMerchantOpen() then
+        return
+    end
+
+    local _, stats = ns.AutoSell.ScanSellableItems()
+    if stats.count > 0 then
+        btn:SetText(string.format(ns.L.SELL_BTN_LABEL, stats.count))
+        btn:Enable()
+
+        if preview and preview.text then
+            preview.text:SetText("|cff66bb6a+|r" .. ns.FormatMoney(stats.totalCopper))
+            local textWidth = preview.text.GetStringWidth and preview.text:GetStringWidth() or 72
+            preview:SetWidth(math.max(66, math.min(132, math.ceil(textWidth) + 16)))
+            preview:Show()
+        end
+    else
+        btn:SetText(ns.L.SELL_BTN_EMPTY)
+        btn:Enable() -- Keep enabled so right-click opens config & tooltip shows status
+        if preview then
+            preview:Hide()
+        end
+    end
+
+    -- Refresh tooltip live if the mouse is currently hovering the Sell button or money preview pill
+    if btn.IsMouseOver and btn:IsMouseOver() then
+        ShowButtonTooltip(btn)
+    elseif preview and preview.IsShown and preview:IsShown() and preview.IsMouseOver and preview:IsMouseOver() then
+        ShowButtonTooltip(preview)
+    end
+end
+
+function MerchantBtn.OnMerchantShow()
+    MerchantBtn.Init()
+    if MerchantBtn.button then
+        MerchantBtn.button:Show()
+        MerchantBtn.Update()
+    end
+end
+
+function MerchantBtn.OnMerchantClosed()
+    if MerchantBtn.button then
+        MerchantBtn.button:Hide()
+    end
+    if MerchantBtn.preview then
+        MerchantBtn.preview:Hide()
+    end
+end

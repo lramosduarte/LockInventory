@@ -1,0 +1,19 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Packaging & build artifacts
+.release/
+*.zip
+
+# WoW SavedVariables backups / local logs
+*.bak
+*.log
