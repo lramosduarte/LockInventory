@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 (2026-12-13)
+- **Feature Milestone Release** consolidating all post-0.1.0 additions:
+  - Added **Temporary Vendor Lock Bypass** toggle button (`[🔒]` next to `Sell (N)` + `/li bypass`) that pauses the vendor lock overlay and emergency buyback for the current NPC visit only (auto-resets on merchant close).
+  - Added live **gold preview badge** (`+ Xg Ys Zc`) next to `Sell (N)` with Grey vs Auto-Sell subtotals in the hover tooltip.
+  - Added custom WoW-style **backpack + padlock addon icon** (`Media/Icon.tga` & `IconTexture` in AddOn List, Options > AddOns, and `/li`).
+  - Bundled `LockInventory_Locale_ptBR` inside the repository as a modular loadable companion sub-addon via `.pkgmeta` `move-folders`.
+  - Added **MIT License**, `CHANGELOG.md`, `.previews/` gallery for WowUp Hub, and automated **CurseForge** publishing (`X-Curse-Project-ID: 1872605`).
+
 ## v0.1.5 (2026-12-13)
 - Bundled `LockInventory_Locale_ptBR` inside the repository as a modular companion sub-addon via `.pkgmeta` `move-folders` (packaged as a separate loadable addon folder alongside `LockInventory` in a single WowUp / CurseForge download).
 
