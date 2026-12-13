@@ -159,3 +159,9 @@ luajit Tests/run_tests.lua
 ```
 
 It syntax-checks every file declared in `LockInventory.toc` and verifies default essentials, mouse-lock auto-categorization, custom categories, Blizzard + ItemRack equipment sets, delete/disenchant/vendor guards, emergency auto-buyback, Auto-Sell priority rules, Blizzard Settings registration, and pluggable locale packs.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
