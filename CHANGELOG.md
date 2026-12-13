@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.1.3 (2026-12-13)
+- Added a **Temporary Vendor Lock Bypass** toggle button (`[🔒]` next to `Sell (N)` on the Merchant window) to pause the vendor lock overlay and emergency buyback for the current NPC visit only — allowing you to freely move or sell protected items without editing your lists. Automatically re-enables as soon as you close the merchant window.
+
 ## v0.1.2 (2026-12-13)
 - Added `CHANGELOG.md` integration (`manual-changelog`) for rich release notes in GitHub Releases and WowUp.
 - Added `.previews/` screenshots folder for native WowUp Hub preview gallery support.

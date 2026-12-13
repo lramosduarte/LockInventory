@@ -8,6 +8,7 @@ Guards._lastDestructiveCast = nil -- { name, at }
 Guards._buybackSnapshotCount = 0
 Guards._buybackSnapshotLastLink = nil
 Guards._buybackInProgress = false
+Guards._tempVendorBypass = false
 Guards._hooksInstalled = false
 
 local function Now()
@@ -64,6 +65,31 @@ function Guards.IsDestructiveSpellTargeting()
     return false, nil
 end
 
+function Guards.IsVendorBypassed()
+    return Guards._tempVendorBypass == true
+end
+
+function Guards.SetVendorBypass(enabled)
+    local nextVal = enabled and true or false
+    if Guards._tempVendorBypass == nextVal then
+        return nextVal
+    end
+    Guards._tempVendorBypass = nextVal
+    ns.FireCallback("BLOCK_MODE_CHANGED")
+    return nextVal
+end
+
+function Guards.ToggleVendorBypass()
+    local bypassed = Guards.SetVendorBypass(not Guards._tempVendorBypass)
+    ns.PlayLockSound(not bypassed)
+    if bypassed then
+        ns.Print(ns.L.VENDOR_BYPASS_ENABLED)
+    else
+        ns.Print(ns.L.VENDOR_BYPASS_DISABLED)
+    end
+    return bypassed
+end
+
 -- Returns active overlay block mode:
 --   "SELL", nil
 --   "DISENCHANT", spellName
@@ -81,7 +107,7 @@ function Guards.GetActiveBlockMode()
         end
     end
 
-    if settings.blockVendorSell and ns.Api.IsMerchantOpen() then
+    if settings.blockVendorSell and ns.Api.IsMerchantOpen() and not Guards._tempVendorBypass then
         return "SELL", nil
     end
 
@@ -156,18 +182,26 @@ function Guards.OnMerchantShow()
     Guards._buybackSnapshotCount = count
     Guards._buybackSnapshotLastLink = count > 0 and ns.Api.GetBuybackItemLink(count) or nil
     Guards._buybackInProgress = false
+    Guards._tempVendorBypass = false
 end
 
 function Guards.OnMerchantClosed()
     Guards._buybackSnapshotCount = 0
     Guards._buybackSnapshotLastLink = nil
     Guards._buybackInProgress = false
+    if Guards._tempVendorBypass then
+        Guards._tempVendorBypass = false
+        ns.FireCallback("BLOCK_MODE_CHANGED")
+    end
 end
 
 -- Emergency safety net: if a protected item is sold via macro or another addon,
 -- immediately buy it back on MERCHANT_UPDATE.
 function Guards.CheckEmergencyBuyback()
     if not ns.db or not ns.db.settings.autoBuyback then
+        return false
+    end
+    if Guards._tempVendorBypass then
         return false
     end
     if Guards._buybackInProgress or not ns.Api.IsMerchantOpen() then

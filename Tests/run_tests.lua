@@ -547,4 +547,39 @@ do
     print("[PASS] Test J: Pluggable language pack (LockInventory_Locale_ptBR) & live language switching")
 end
 
+-- Test K: Temporary Vendor Lock Bypass (pauses SELL overlay + buyback, auto-resets on merchant close)
+do
+    state.merchantOpen = true
+    state.spellTargeting = false
+    state.boughtBackIndices = {}
+    state.buyback = {}
+    ns.Guards.OnMerchantShow()
+    assertFalse(ns.Guards.IsVendorBypassed(), "Bypass starts OFF when opening merchant")
+    assertEq(ns.Guards.GetActiveBlockMode(), "SELL", "SELL block mode active by default")
+
+    -- Toggle temporary bypass ON
+    ns.Guards.ToggleVendorBypass()
+    assertTrue(ns.Guards.IsVendorBypassed(), "Bypass toggled ON")
+    assertEq(ns.Guards.GetActiveBlockMode(), nil, "SELL block mode paused while bypassed")
+
+    -- Emergency buyback must NOT fight intentional manual sale while bypassed
+    table.insert(state.buyback, state.items[3002].link)
+    local boughtBack = ns.Guards.CheckEmergencyBuyback()
+    assertFalse(boughtBack, "Emergency buyback pauses during temporary vendor bypass")
+    assertEq(#state.boughtBackIndices, 0, "BuybackItem must not fire while bypassed")
+
+    -- Auto-Sell STILL must never sell protected items even while bypassed!
+    state.bags[0][2] = { itemID = 1002, stackCount = 1 } -- Locked grey rock
+    local shouldSellLocked = ns.Protection.ShouldAutoSell(0, 2)
+    assertFalse(shouldSellLocked, "Auto-Sell must STILL skip protected items during temporary bypass")
+
+    -- Closing merchant MUST automatically reset temporary bypass back to protected
+    ns.Guards.OnMerchantClosed()
+    assertFalse(ns.Guards.IsVendorBypassed(), "Bypass must auto-reset on MERCHANT_CLOSED")
+    state.merchantOpen = true
+    ns.Guards.OnMerchantShow()
+    assertEq(ns.Guards.GetActiveBlockMode(), "SELL", "SELL block mode active again on next vendor visit")
+    print("[PASS] Test K: Temporary Vendor Lock Bypass (toggle, pause buyback, keep Auto-Sell safe, auto-reset)")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

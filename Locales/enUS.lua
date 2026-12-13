@@ -63,6 +63,15 @@ ns.RegisterLocale("enUS", "English (US)", {
     SELL_IN_PROGRESS = "Selling is already in progress...",
     SELL_CANCELLED_COMBAT = "Selling stopped due to combat.",
 
+    -- Temporary Vendor Lock Bypass
+    VENDOR_BYPASS_ENABLED = "Vendor lock |cffff9800temporarily paused|r for this merchant visit (re-enables when closing the vendor).",
+    VENDOR_BYPASS_DISABLED = "Vendor lock protection |cff4caf50re-enabled|r.",
+    BYPASS_TOOLTIP_TITLE = "Lock Inventory — Vendor Lock",
+    BYPASS_TOOLTIP_ACTIVE = "Status: |cff4caf50ACTIVE|r (protected items are blocked from selling)",
+    BYPASS_TOOLTIP_PAUSED = "Status: |cffff5252TEMPORARILY PAUSED|r (this vendor visit only)",
+    BYPASS_TOOLTIP_HINT_PAUSE = "Click to temporarily remove the lock overlay so you can freely move or sell items. Automatically re-enables when you close this vendor.",
+    BYPASS_TOOLTIP_HINT_RESUME = "Click to re-enable vendor lock protection immediately.",
+
     -- UI Tabs & Controls
     TAB_PROTECTED = "Protected",
     TAB_AUTOSELL = "Auto-Sell",

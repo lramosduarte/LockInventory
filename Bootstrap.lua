@@ -37,6 +37,9 @@ ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
     if ns.BagOverlays then
         ns.BagOverlays.RefreshAll()
     end
+    if ns.MerchantButton then
+        ns.MerchantButton.Update()
+    end
 end)
 ns.RegisterCallback("AUTOSELL_FINISHED", RefreshAllViews)
 
@@ -110,6 +113,13 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     if cmd == "sell" then
         ns.AutoSell.SellAll(false)
+
+    elseif cmd == "bypass" then
+        if ns.Api.IsMerchantOpen() then
+            ns.Guards.ToggleVendorBypass()
+        else
+            ns.Print(ns.L.SLASH_HELP)
+        end
 
     elseif cmd == "sets" then
         ns.EquipmentSets.Refresh()

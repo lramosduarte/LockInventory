@@ -3,7 +3,7 @@ ns = ns or {}
 
 ns.name = addonName or "LockInventory"
 ns.title = "Lock Inventory"
-ns.version = "0.1.2"
+ns.version = "0.1.3"
 
 local PREFIX = "|cff4fc3f7[Lock Inventory]|r "
 local WARN_PREFIX = "|cffff5252[Lock Inventory]|r "
