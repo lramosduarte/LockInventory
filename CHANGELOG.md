@@ -1,0 +1,17 @@
+# Changelog
+
+## v0.1.2 (2026-12-13)
+- Added `CHANGELOG.md` integration (`manual-changelog`) for rich release notes in GitHub Releases and WowUp.
+- Added `.previews/` screenshots folder for native WowUp Hub preview gallery support.
+
+## v0.1.1 (2026-12-13)
+- Added custom World of Warcraft style backpack + padlock addon icon (`Media/Icon.tga` and `Media/icon.png`).
+- Wired `## IconTexture` into `.toc` for the in-game AddOn List, Blizzard **Options > AddOns**, and `/li` title bar.
+
+## v0.1.0 (2026-12-13)
+- Initial release for **World of Warcraft: Forever (`1.60.x` / Interface `16001+`)**.
+- **Mouse-Lock (`Alt + Left Click`)** with persistent category grouping (built-in WoW item types + custom user categories) and Default Essentials list.
+- **Equipment Set protection** (Blizzard `C_EquipmentSet` exact bag-slot tracking + `ItemRack` support).
+- **Multi-layer guards:** vendor slot click-blocker overlay + emergency Auto-Buyback, delete/destroy confirmation interception, and Disenchant / Milling / Prospecting targeting blocker.
+- **Configurable Auto-Sell:** sells grey junk and custom Auto-Sell list items (`Shift + Alt + Left Click`), with a docked Merchant `Sell (N)` button, live gold preview badge, and itemized hover tooltip.
+- **Pluggable localization API (`LockInventoryAPI`)** with English (`enUS`) built-in and live language switching for separate language packs (e.g., `LockInventory_Locale_ptBR`).
