@@ -7,6 +7,8 @@ manual-changelog:
   markup-type: markdown
 
 ignore:
+  - .env
+  - .env.*
   - .github
   - .gitignore
   - .pkgmeta

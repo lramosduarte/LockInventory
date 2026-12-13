@@ -1,3 +1,7 @@
+# Secrets / local env files
+.env
+.env.*
+
 # OS files
 .DS_Store
 Thumbs.db

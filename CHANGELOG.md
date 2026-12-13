@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.4 (2026-12-13)
+- Added MIT License (`LICENSE` and `X-License: MIT`).
+- Configured CurseForge automated release publishing (`X-Curse-Project-ID: 1872605`).
+
 ## v0.1.3 (2026-12-13)
 - Added a **Temporary Vendor Lock Bypass** toggle button (`[🔒]` next to `Sell (N)` on the Merchant window) to pause the vendor lock overlay and emergency buyback for the current NPC visit only — allowing you to freely move or sell protected items without editing your lists. Automatically re-enables as soon as you close the merchant window.
 
