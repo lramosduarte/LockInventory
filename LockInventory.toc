@@ -2,10 +2,11 @@
 ## Title: Lock Inventory
 ## Notes: Protects items from selling, deleting, and disenchanting via mouse-lock, categories, equipment sets, and configurable Auto-Sell.
 ## Author: Leonardo
-## Version: 0.2.0
+## Version: @project-version@
 ## X-License: MIT
 ## X-Curse-Project-ID: 1872605
 ## IconTexture: Interface\AddOns\LockInventory\Media\Icon
+## AddonCompartmentFunc: LockInventory_OnAddonCompartmentClick
 ## SavedVariables: LockInventoryDB
 ## SavedVariablesPerCharacter: LockInventoryCharDB
 
@@ -21,6 +22,7 @@ Core\EquipmentSets.lua
 Core\Protection.lua
 Core\AutoSell.lua
 Core\Guards.lua
+Core\Share.lua
 
 UI\Tooltip.lua
 UI\BagOverlays.lua

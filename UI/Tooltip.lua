@@ -78,9 +78,12 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         return
     end
 
-    if ns.Database.IsInAutoSellList(itemID) then
+    local inAutoSell, sellScope = ns.Database.IsInAutoSellList(itemID)
+    if inAutoSell then
+        local scopeLabel = ns.Database.GetScopeDisplayName(sellScope or "ACCOUNT")
+        local text = string.format(ns.L.TOOLTIP_AUTOSELL_SCOPE, scopeLabel)
         tooltip:AddLine(" ")
-        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", ns.L.TOOLTIP_AUTOSELL, 1, 1, 1, 1.0, 0.45, 0.3)
+        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", text, 1, 1, 1, 1.0, 0.45, 0.3)
     end
 end
 

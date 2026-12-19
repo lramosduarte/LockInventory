@@ -13,20 +13,27 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 ## Features
 
 - **Mouse-Lock & Unlock (`Alt + Left Click`):** Instantly lock or unlock any item directly from your bags.
+- **Account-Wide vs. Per-Character Scopes (`LockInventoryCharDB`):**
+  - Choose whether locked and Auto-Sell items apply **Account-wide** or **Per-Character**, and flip any item's scope with one click in the UI (`[Acc]` / `[Char]`).
+  - **Protection always wins across scopes:** for example, keep BoE greens in Account Auto-Sell for your alts while locking them on your Enchanter (`Character` scope) without affecting other characters.
 - **Category Grouping & Default Essentials:**
   - Automatically groups locked items by item type (*Equipment, Consumables, Reagents, Recipes, Quest, Containers, Essentials, Misc*) or routes them into **custom categories** you create (e.g., *Raid*, *PvP*, *Farm*).
   - Ships with a toggleable **Default Essentials** list (Hearthstone, profession tools, fishing poles, classic attunement keys) and automatic **Quest Item** protection.
-- **Equipment Set Protection:** Automatically detects and protects items saved in Blizzard's **Equipment Manager** (`C_EquipmentSet`) as well as **ItemRack** sets, with exact bag-slot tracking so duplicate looted drops aren't falsely locked when the set piece is already equipped.
+- **Equipment Set Protection:** Automatically detects and protects items saved in Blizzard's **Equipment Manager** (`C_EquipmentSet`) as well as **ItemRack** sets, with exact bag-slot tracking so duplicate looted drops aren't falsely locked or falsely bought back when the set piece is already equipped.
 - **Multi-Layer Protection (No Combat Taint):**
-  - **Vendor Sale Protection:** Places a non-tainting click-blocker overlay over protected bag slots whenever a merchant window is open (still allowing `Alt + Left Click` to unlock on the spot), includes a **one-click Temporary Lock Pause button** right next to `Sell (N)` on the Merchant frame (auto-resets when closing the NPC), **plus** an **Emergency Auto-Buyback** safety net if another addon or macro slips a protected item past the vendor.
+  - **Vendor Sale Protection:** Places a non-tainting click-blocker overlay over protected bag slots whenever a merchant window is open (passing `Left Click` through so you can still move, `Shift+Link`, `Ctrl+DressUp`, or `Alt+Unlock` items while blocking `Right Click` sales), includes a **one-click Temporary Lock Pause button** right next to `Sell (N)` on the Merchant frame (auto-resets when closing the NPC), **plus** an **Emergency Auto-Buyback** safety net if another addon or macro slips a protected item past the vendor.
   - **Delete / Destroy Protection:** Intercepts `DELETE_ITEM`, `DELETE_GOOD_ITEM`, `DELETE_QUEST_ITEM`, and `DELETE_GOOD_QUEST_ITEM` dialogs, automatically closing the popup and returning the item to your bag.
-  - **Disenchant / Milling / Prospecting Protection:** Detects destructive spell targeting (`Disenchant`, `Milling`, `Prospecting`) and activates a slot blocker overlay that cancels spell targeting on accidental clicks — without interfering with helpful enchants, oils, or sharpening stones.
-- **Configurable Auto-Sell (Grey Junk + Custom Sell List):**
+  - **Disenchant / Milling / Prospecting Protection:** Detects destructive spell targeting (`Disenchant`, `Milling`, `Prospecting`) and activates a full slot blocker overlay that cancels spell targeting on accidental clicks — without interfering with helpful enchants, oils, or sharpening stones.
+- **Configurable Auto-Sell & Per-Item Chat Log:**
   - Mark any item (white, green, blue, etc.) for automatic selling via **`Shift + Alt + Left Click`** in your bags or by dragging it into the **Auto-Sell** tab.
   - Docks a **`Sell (N)`** button and a live **gold preview badge** (`+ Xg Ys Zc`) onto `MerchantFrame`, with an itemized hover tooltip showing estimated total profit, Grey vs Auto-Sell subtotals, and queued stacks.
+  - **Logs every sold item in chat** (with hyperlink, stack count, tag, and gold earned) alongside the batch summary (toggleable in Settings).
   - Defaults to manual button selling with a single checkbox in Settings to enable **automatic selling on vendor open**.
   - **Protection always wins:** locked items, equipment sets, and quest items are **never** sold, even if they are grey or listed elsewhere.
-- **Blizzard Options Integration & Tooltips:** Accessible via `/li`, `/lockinv`, right-clicking the Merchant `Sell` button, or **Options > AddOns > Lock Inventory**. Displays protection and Auto-Sell status directly in item tooltips (`TooltipDataProcessor`).
+- **Export / Import & In-Game Sharing with Friends:**
+  - Export individual categories/groups, your Auto-Sell list, or a full backup as a compact, chat-safe string with Adler-32 integrity checksum (`LI1;...#checksum`).
+  - **Share directly in-game** via Whisper, Party, Raid, or Guild (`C_ChatInfo.SendAddonMessage` with automatic multi-chunk transport) — recipients receive a safe review banner in `/li → Share` to import into Account or Character scope (Merge or Replace mode).
+- **Bag Addon Integration, Blizzard Options & Addon Compartment:** Supports Blizzard Combined & Individual Bags plus visual hooks for **Baganator**, **ElvUI**, **Bagnon**, and **BetterBags**. Accessible via `/li`, `/lockinv`, the native minimap **Addon Compartment**, right-clicking the Merchant `Sell` button, or **Options > AddOns > Lock Inventory**. Displays protection and Auto-Sell status (with scope) in item tooltips (`TooltipDataProcessor`).
 - **Modular Localization API:** Ships in **English (`enUS`)** by default and supports live language switching with pluggable companion language-pack addons (e.g., `LockInventory_Locale_ptBR`).
 
 ---
@@ -72,10 +79,13 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | `/li` or `/lockinv` or `/lockinventory` | Open / close the main Lock Inventory window |
 | `/li sell` | Sell all queued items (requires an open merchant window) |
+| `/li bypass` | Toggle temporary vendor lock bypass for the current NPC visit |
 | `/li sets` | Force-refresh Blizzard & ItemRack Equipment Set cache |
-| `/li lock <ItemLink or ItemID>` | Lock an item into the active target category |
-| `/li unlock <ItemLink or ItemID>` | Unlock an item |
-| `/li autosell <ItemLink or ItemID>` | Toggle an item in the Auto-Sell list |
+| `/li lock [char\|acc] <ItemLink or ItemID>` | Lock an item (optionally specifying `char` or `acc` scope) |
+| `/li unlock [char\|acc] <ItemLink or ItemID>` | Unlock an item (optionally specifying `char` or `acc` scope) |
+| `/li autosell [char\|acc] <ItemLink or ItemID>` | Toggle an item in the Auto-Sell list (`char` or `acc` scope) |
+| `/li share` or `/li import` | Open the Export / Import & In-Game Sharing tab |
+| `/li share <group\|all\|autosell> <party\|raid\|guild\|player>` | Send a shared list directly in-game via addon channel |
 | `/li cat add <CategoryName>` | Create a new custom category |
 
 You can also open settings anytime via **Game Menu → Options → AddOns → Lock Inventory**.

@@ -3,7 +3,21 @@ ns = ns or {}
 
 ns.name = addonName or "LockInventory"
 ns.title = "Lock Inventory"
-ns.version = "0.2.0"
+
+local function ResolveVersion()
+    local ver
+    if C_AddOns and C_AddOns.GetAddOnMetadata then
+        ver = C_AddOns.GetAddOnMetadata(ns.name, "Version")
+    elseif GetAddOnMetadata then
+        ver = GetAddOnMetadata(ns.name, "Version")
+    end
+    if type(ver) == "string" and ver ~= "" and not ver:find("@project%-version@") then
+        return ver
+    end
+    return "0.3.0"
+end
+
+ns.version = ResolveVersion()
 
 local PREFIX = "|cff4fc3f7[Lock Inventory]|r "
 local WARN_PREFIX = "|cffff5252[Lock Inventory]|r "

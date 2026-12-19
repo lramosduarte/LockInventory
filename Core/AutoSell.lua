@@ -5,6 +5,7 @@ ns.AutoSell = AutoSell
 
 AutoSell.isSelling = false
 AutoSell._sellDelay = 0.08
+AutoSell.lastSoldEntries = {}
 
 function AutoSell.ScanSellableItems()
     local queue = {}
@@ -15,6 +16,7 @@ function AutoSell.ScanSellableItems()
         greyCopper = 0,
         listCopper = 0,
         totalCopper = 0,
+        hasUncached = false,
     }
 
     if not ns.db then
@@ -27,11 +29,15 @@ function AutoSell.ScanSellableItems()
         for slot = 1, numSlots do
             local info = ns.Api.GetContainerItemInfo(bag, slot)
             if info and info.itemID and not info.isLocked then
-                local shouldSell, source, unitPrice = ns.Protection.ShouldAutoSell(bag, slot, info)
+                local shouldSell, source, unitPrice, sellScope = ns.Protection.ShouldAutoSell(bag, slot, info)
                 if shouldSell then
                     local stackCount = info.stackCount or 1
-                    local totalPrice = (unitPrice or 0) * stackCount
                     local itemMeta = ns.Api.GetItemNameAndLink(info.itemID, info.hyperlink)
+                    local resolvedUnitPrice = unitPrice or itemMeta.sellPrice or 0
+                    if resolvedUnitPrice == 0 then
+                        stats.hasUncached = true
+                    end
+                    local totalPrice = resolvedUnitPrice * stackCount
 
                     table.insert(queue, {
                         bag = bag,
@@ -40,9 +46,10 @@ function AutoSell.ScanSellableItems()
                         link = info.hyperlink or itemMeta.link,
                         name = itemMeta.name,
                         stackCount = stackCount,
-                        unitPrice = unitPrice or 0,
+                        unitPrice = resolvedUnitPrice,
                         totalPrice = totalPrice,
                         source = source,
+                        scope = sellScope,
                     })
 
                     stats.count = stats.count + 1
@@ -60,6 +67,19 @@ function AutoSell.ScanSellableItems()
     end
 
     return queue, stats
+end
+
+local function LogSoldEntry(entry, totalPrice)
+    if not ns.db or ns.db.settings.logSoldItems == false then
+        return
+    end
+    local tag = entry.source == "AUTOSELL_LIST" and ns.L.SELL_BTN_TAG_LIST or ns.L.SELL_BTN_TAG_JUNK
+    local label = entry.link or entry.name
+    if entry.stackCount and entry.stackCount > 1 then
+        ns.Print(ns.L.SELL_LOG_ITEM_STACK, tag, label, entry.stackCount, ns.FormatMoney(totalPrice))
+    else
+        ns.Print(ns.L.SELL_LOG_ITEM, tag, label, ns.FormatMoney(totalPrice))
+    end
 end
 
 function AutoSell.SellAll(isAutoTrigger)
@@ -93,6 +113,7 @@ function AutoSell.SellAll(isAutoTrigger)
     end
 
     AutoSell.isSelling = true
+    AutoSell.lastSoldEntries = {}
     local index = 1
     local soldStacks = 0
     local earnedCopper = 0
@@ -105,7 +126,16 @@ function AutoSell.SellAll(isAutoTrigger)
         if soldStacks > 0 then
             ns.Print(ns.L.SELL_DONE, soldStacks, ns.FormatMoney(earnedCopper))
         end
-        ns.FireCallback("AUTOSELL_FINISHED", soldStacks, earnedCopper)
+        ns.FireCallback("AUTOSELL_FINISHED", soldStacks, earnedCopper, AutoSell.lastSoldEntries)
+        -- Follow-up sync after server clears the final sold slots
+        ns.Api.After(0.25, function()
+            if ns.MerchantButton and ns.Api.IsMerchantOpen() then
+                ns.MerchantButton.Update()
+            end
+            if ns.BagOverlays then
+                ns.BagOverlays.ScheduleRefresh()
+            end
+        end)
     end
 
     local function ProcessNext()
@@ -128,11 +158,19 @@ function AutoSell.SellAll(isAutoTrigger)
         -- Re-validate slot right before calling UseContainerItem
         local currentInfo = ns.Api.GetContainerItemInfo(entry.bag, entry.slot)
         if currentInfo and currentInfo.itemID == entry.itemID and not currentInfo.isLocked then
-            local stillSafe = ns.Protection.ShouldAutoSell(entry.bag, entry.slot, currentInfo)
+            local stillSafe, _, freshUnitPrice = ns.Protection.ShouldAutoSell(entry.bag, entry.slot, currentInfo)
             if stillSafe then
+                local stackCount = currentInfo.stackCount or entry.stackCount or 1
+                local unitPrice = (freshUnitPrice and freshUnitPrice > 0) and freshUnitPrice or (entry.unitPrice or 0)
+                local lineTotal = unitPrice * stackCount
+                entry.stackCount = stackCount
+                entry.totalPrice = lineTotal
+
                 ns.Api.UseContainerItem(entry.bag, entry.slot)
                 soldStacks = soldStacks + 1
-                earnedCopper = earnedCopper + (entry.totalPrice or 0)
+                earnedCopper = earnedCopper + lineTotal
+                table.insert(AutoSell.lastSoldEntries, entry)
+                LogSoldEntry(entry, lineTotal)
             end
         end
 

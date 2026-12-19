@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.3.0 (2026-12-19)
+- **Account-Wide vs. Per-Character Scopes (`LockInventoryCharDB`):**
+  - Choose whether locked and Auto-Sell items are saved **Account-wide** or **Per-Character**, filter lists by scope, and switch any existing item between `Acc` and `Char` with one click in the UI (or via `/li lock|unlock|autosell [char|acc] <item>`).
+  - Protection always wins across scopes (e.g., lock items per-character on an Enchanter while keeping them in Account Auto-Sell for alts).
+- **Export / Import by Groups & In-Game Sharing (`Core/Share.lua`):**
+  - Added a new **Share** tab to export individual categories, the Auto-Sell list, or a full backup as a compact, chat-safe string with Adler-32 checksum validation (`LI1;...#checksum`).
+  - Added direct **in-game sharing** with friends via Whisper, Party, Raid, or Guild (`C_ChatInfo.SendAddonMessage` with automatic multi-chunk splitting/reassembly) and a safe incoming review banner to import into Account or Character scope (Merge or Replace mode).
+- **Per-Item Sale Chat Log & Reliable Merchant Button Sync:**
+  - Logs every item sold during Auto-Sell individually in chat (item link, stack count, `[Junk]`/`[List]` tag, and gold earned; toggleable in Settings) in addition to the batch total.
+  - Fixed Merchant `Sell (N)` button desyncs by hooking `MerchantFrame` `OnShow`/`OnHide`, tracking merchant open state reliably across `MERCHANT_SHOW`, and debouncing resyncs on `ITEM_LOCK_CHANGED`, `GET_ITEM_INFO_RECEIVED`, and post-sale completion.
+- **Performance, UX & Bag Addon Compatibility:**
+  - Debounced bag overlay refreshes (`ScheduleRefresh()`), eliminated double `UpdateItems` hooks, and paused redundant full scans mid-Auto-Sell.
+  - Enabled `LeftButton` pass-through (`SetPassThroughButtons`) on the vendor lock overlay in `SELL` mode so you can still move, `Shift+Link`, `Ctrl+DressUp`, or `Alt+Unlock` protected items while blocking `RightButton` sales (full block preserved for Disenchant/Milling/Prospecting).
+  - Added visual integration hooks for **Baganator** (native corner widget), **ElvUI**, **Bagnon**, and **BetterBags**, plus native minimap **Addon Compartment** support.
+  - Dynamic version resolution from `.toc` (`@project-version@`), expanded public `LockInventoryAPI`, and full UTF-8 accented `ptBR` localization.
+- **Bug Fixes & CI:**
+  - Fixed saved manual language preference (e.g., `ptBR` on an `enUS` client) being reset on `/reload` before external locale packs load, and updated `RefreshLocale()` to live-translate all tabs.
+  - Fixed false-positive Emergency Auto-Buyback when selling an unprotected duplicate of an equipped Equipment Set piece, plus improved 12-slot buyback cap and rapid multi-sale recovery.
+  - Fixed `HandleModifiedItemClick` fallback incorrectly matching `RightButton` keybinds.
+  - Made `Tests/run_tests.lua` portable, expanded coverage (Tests A–N including `enUS`/`ptBR` parity), and added GitHub Actions CI (`.github/workflows/ci.yml`).
+
 ## v0.2.0 (2026-12-13)
 - **Feature Milestone Release** consolidating all post-0.1.0 additions:
   - Added **Temporary Vendor Lock Bypass** toggle button (`[🔒]` next to `Sell (N)` + `/li bypass`) that pauses the vendor lock overlay and emergency buyback for the current NPC visit only (auto-resets on merchant close).

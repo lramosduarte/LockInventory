@@ -1,9 +1,9 @@
 ## Interface: 16001, 16002, 16003
 ## Title: Lock Inventory — Locale (ptBR)
 ## Notes: Brazilian Portuguese (ptBR) language pack for Lock Inventory.
-## Notes-ptBR: Pacote de idioma Portugues (Brasil) para o addon Lock Inventory.
+## Notes-ptBR: Pacote de idioma Português (Brasil) para o addon Lock Inventory.
 ## Author: Leonardo
-## Version: 0.2.0
+## Version: @project-version@
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\LockInventory\Media\Icon
 ## Dependencies: LockInventory

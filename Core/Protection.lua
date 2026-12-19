@@ -9,10 +9,34 @@ ns.Protection = Protection
 --   reasonCode  ("EQUIPMENT_SET" | "MANUAL_LOCK" | "DEFAULT_LIST" | "QUEST_ITEM" | nil)
 --   reasonText  (localized human string)
 --   categoryKey (string | nil)
+--   scope       ("CHARACTER" | "ACCOUNT" | nil)
+local function EvaluateLockEntry(db, settings, lockEntry, scope)
+    if not lockEntry then
+        return false, nil, nil, nil, nil
+    end
+    local catKey = lockEntry.category or "misc"
+    local cat = db.categories[catKey]
+
+    if lockEntry.isDefault and catKey == "essentials" and scope == "ACCOUNT" then
+        if settings.protectDefaultList and (not cat or cat.enabled) then
+            return true, "DEFAULT_LIST", ns.L.REASON_DEFAULT_LIST, catKey, "ACCOUNT"
+        end
+        return false, nil, nil, nil, nil
+    end
+
+    if not cat or cat.enabled then
+        local catName = ns.Database.GetCategoryDisplayName(catKey)
+        local scopeLabel = ns.Database.GetScopeDisplayName(scope)
+        local reason = string.format(ns.L.REASON_MANUAL_LOCK_SCOPE, catName, scopeLabel)
+        return true, "MANUAL_LOCK", reason, catKey, scope
+    end
+    return false, nil, nil, nil, nil
+end
+
 function Protection.Evaluate(bag, slot, itemID, itemLink)
     local db = ns.db
     if not db then
-        return false, nil, nil, nil
+        return false, nil, nil, nil, nil
     end
     local settings = db.settings
 
@@ -24,7 +48,7 @@ function Protection.Evaluate(bag, slot, itemID, itemLink)
         end
     end
     if not itemID then
-        return false, nil, nil, nil
+        return false, nil, nil, nil, nil
     end
 
     -- 1. Equipment Sets (highest priority protection)
@@ -37,25 +61,24 @@ function Protection.Evaluate(bag, slot, itemID, itemLink)
         end
         if inSet and setNames then
             local joined = table.concat(setNames, ", ")
-            return true, "EQUIPMENT_SET", string.format(ns.L.REASON_EQUIPMENT_SET, joined), "equipment"
+            return true, "EQUIPMENT_SET", string.format(ns.L.REASON_EQUIPMENT_SET, joined), "equipment", "CHARACTER"
         end
     end
 
-    -- 2. Locked Items List (grouped by category, including Default Essentials)
-    local lockEntry = db.lockedItems[itemID]
-    if lockEntry then
-        local catKey = lockEntry.category or "misc"
-        local cat = db.categories[catKey]
+    -- 2. Locked Items List: check Character scope first, then Account scope
+    local charEntry = ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID]
+    if charEntry then
+        local ok, rCode, rText, catKey, sc = EvaluateLockEntry(db, settings, charEntry, "CHARACTER")
+        if ok then
+            return ok, rCode, rText, catKey, sc
+        end
+    end
 
-        if lockEntry.isDefault and catKey == "essentials" then
-            if settings.protectDefaultList and (not cat or cat.enabled) then
-                return true, "DEFAULT_LIST", ns.L.REASON_DEFAULT_LIST, catKey
-            end
-        else
-            if not cat or cat.enabled then
-                local catName = ns.Database.GetCategoryDisplayName(catKey)
-                return true, "MANUAL_LOCK", string.format(ns.L.REASON_MANUAL_LOCK, catName), catKey
-            end
+    local accEntry = db.lockedItems[itemID]
+    if accEntry then
+        local ok, rCode, rText, catKey, sc = EvaluateLockEntry(db, settings, accEntry, "ACCOUNT")
+        if ok then
+            return ok, rCode, rText, catKey, sc
         end
     end
 
@@ -71,11 +94,11 @@ function Protection.Evaluate(bag, slot, itemID, itemLink)
             end
         end
         if isQuest then
-            return true, "QUEST_ITEM", ns.L.REASON_QUEST_ITEM, "quest"
+            return true, "QUEST_ITEM", ns.L.REASON_QUEST_ITEM, "quest", nil
         end
     end
 
-    return false, nil, nil, nil
+    return false, nil, nil, nil, nil
 end
 
 function Protection.IsProtected(bag, slot, itemID, itemLink)
@@ -100,26 +123,31 @@ function Protection.ShouldAutoSell(bag, slot, info)
         return false, nil
     end
 
-    -- Check actual vendor sell price via GetItemInfo (if cached and 0, skip)
-    local _, _, quality, _, _, _, _, _, _, _, sellPrice = ns.Api.GetItemInfo(info.hyperlink or info.itemID)
+    -- Check actual vendor sell price via GetItemInfo
+    local itemName, _, quality, _, _, _, _, _, _, _, sellPrice = ns.Api.GetItemInfo(info.hyperlink or info.itemID)
+    if itemName == nil then
+        -- Item not cached yet by WoW client: request async load so GET_ITEM_INFO_RECEIVED refreshes UI
+        ns.Api.RequestLoadItemDataByID(info.itemID)
+    end
     if sellPrice ~= nil and sellPrice <= 0 then
         return false, nil
     end
 
-    -- Absolute safety: NEVER auto-sell protected items (locked, default list, quest, or equipment sets)
+    -- Absolute safety: NEVER auto-sell protected items (Character or Account locked, default list, quest, or sets)
     if Protection.IsProtected(bag, slot, info.itemID, info.hyperlink) then
         return false, nil
     end
 
-    -- 1. Explicitly added to the Auto-Sell list (any quality: white, green, blue, grey, etc.)
-    if ns.Database.IsInAutoSellList(info.itemID) then
-        return true, "AUTOSELL_LIST", sellPrice or 0
+    -- 1. Explicitly added to the Auto-Sell list (Character or Account)
+    local inAutoSell, sellScope = ns.Database.IsInAutoSellList(info.itemID)
+    if inAutoSell then
+        return true, "AUTOSELL_LIST", sellPrice or 0, sellScope
     end
 
     -- 2. Poor / Grey junk items (if enabled in settings)
     local itemQuality = info.quality ~= nil and info.quality or quality
     if db.settings.sellGreyItems and itemQuality == 0 then
-        return true, "GREY_JUNK", sellPrice or 0
+        return true, "GREY_JUNK", sellPrice or 0, nil
     end
 
     return false, nil

@@ -244,7 +244,80 @@ function Api.IsInCombat()
 end
 
 function Api.IsMerchantOpen()
+    if ns.Guards and ns.Guards._merchantOpen ~= nil then
+        if ns.Guards._merchantOpen then
+            return true
+        end
+    end
     return (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false
+end
+
+function Api.RequestLoadItemDataByID(itemID)
+    if not itemID then
+        return
+    end
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+    end
+end
+
+function Api.RegisterAddonMessagePrefix(prefix)
+    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+        return C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+    end
+    if RegisterAddonMessagePrefix then
+        return RegisterAddonMessagePrefix(prefix)
+    end
+    return false
+end
+
+function Api.SendAddonMessage(prefix, message, chatType, target)
+    if C_ChatInfo and C_ChatInfo.SendAddonMessage then
+        return C_ChatInfo.SendAddonMessage(prefix, message, chatType, target)
+    end
+    if SendAddonMessage then
+        return SendAddonMessage(prefix, message, chatType, target)
+    end
+    return false
+end
+
+function Api.GetUnitName(unit)
+    if UnitName then
+        local name, realm = UnitName(unit or "player")
+        if name and realm and realm ~= "" then
+            return name .. "-" .. realm
+        end
+        return name
+    end
+    return "Player"
+end
+
+function Api.GetRealmName()
+    if GetRealmName then
+        return GetRealmName() or ""
+    end
+    return ""
+end
+
+function Api.IsInGroup()
+    if IsInGroup then
+        return IsInGroup() and true or false
+    end
+    return false
+end
+
+function Api.IsInRaid()
+    if IsInRaid then
+        return IsInRaid() and true or false
+    end
+    return false
+end
+
+function Api.IsInGuild()
+    if IsInGuild then
+        return IsInGuild() and true or false
+    end
+    return false
 end
 
 function Api.IsSpellTargeting()
@@ -280,6 +353,13 @@ end
 function Api.GetBuybackItemLink(index)
     if GetBuybackItemLink then
         return GetBuybackItemLink(index)
+    end
+    return nil
+end
+
+function Api.GetBuybackItemInfo(index)
+    if GetBuybackItemInfo then
+        return GetBuybackItemInfo(index)
     end
     return nil
 end

@@ -6,9 +6,16 @@ ns.ConfigFrame = UI
 UI.frame = nil
 UI.activeTab = 1
 UI.selectedCategoryFilter = "ALL"
+UI.selectedProtectedScopeFilter = "ALL"
+UI.selectedAutoSellScopeFilter = "ALL"
+UI.shareSource = "ALL_PROTECTED"
+UI.shareScopeFilter = "ALL"
+UI.shareChannel = "WHISPER"
+UI.importScope = "ACCOUNT"
+UI.importMode = "MERGE"
 
-local FRAME_W = 540
-local FRAME_H = 552
+local FRAME_W = 580
+local FRAME_H = 576
 
 local function CycleLanguage(currentCode)
     local ordered = { "AUTO" }
@@ -21,6 +28,27 @@ local function CycleLanguage(currentCode)
         end
     end
     return "AUTO"
+end
+
+local function CycleScopeFilter(current)
+    local ordered = { "ALL", "ACCOUNT", "CHARACTER" }
+    for i, sc in ipairs(ordered) do
+        if sc == current then
+            return ordered[(i % #ordered) + 1]
+        end
+    end
+    return "ALL"
+end
+
+local function ToggleScope(current)
+    return current == "CHARACTER" and "ACCOUNT" or "CHARACTER"
+end
+
+local function ScopeShortLabel(scope)
+    if scope == "CHARACTER" then
+        return "|cff80deea" .. ns.L.SCOPE_CHARACTER_SHORT .. "|r"
+    end
+    return "|cffffd54f" .. ns.L.SCOPE_ACCOUNT_SHORT .. "|r"
 end
 
 local function GetKeybindLabel(list, activeKey)
@@ -81,6 +109,57 @@ local function NextItemCategory(currentKey)
     return cats[1].key
 end
 
+local function CycleShareSource(current)
+    local ordered = { "ALL_PROTECTED", "AUTOSELL", "FULL" }
+    for _, cat in ipairs(ns.Database.GetOrderedCategories()) do
+        table.insert(ordered, "CAT:" .. cat.key)
+    end
+    for i, val in ipairs(ordered) do
+        if val == current then
+            return ordered[(i % #ordered) + 1]
+        end
+    end
+    return "ALL_PROTECTED"
+end
+
+local function GetShareSourceLabel(source)
+    if source == "ALL_PROTECTED" then
+        return ns.L.SHARE_SOURCE_ALL_PROTECTED
+    elseif source == "AUTOSELL" then
+        return ns.L.SHARE_SOURCE_AUTOSELL
+    elseif source == "FULL" then
+        return ns.L.SHARE_SOURCE_FULL
+    elseif type(source) == "string" and source:sub(1, 4) == "CAT:" then
+        return ns.Database.GetCategoryDisplayName(source:sub(5))
+    end
+    return ns.L.SHARE_SOURCE_ALL_PROTECTED
+end
+
+local function CycleShareChannel(current)
+    local ordered = { "WHISPER", "PARTY", "RAID", "GUILD" }
+    for i, ch in ipairs(ordered) do
+        if ch == current then
+            return ordered[(i % #ordered) + 1]
+        end
+    end
+    return "WHISPER"
+end
+
+local function GetShareChannelLabel(channel)
+    if channel == "PARTY" then return ns.L.SHARE_CHANNEL_PARTY end
+    if channel == "RAID" then return ns.L.SHARE_CHANNEL_RAID end
+    if channel == "GUILD" then return ns.L.SHARE_CHANNEL_GUILD end
+    return ns.L.SHARE_CHANNEL_WHISPER
+end
+
+local function FormatShareError(errCode)
+    if errCode == "MISSING_TARGET" then return ns.L.SHARE_ERR_MISSING_TARGET end
+    if errCode == "NOT_IN_GROUP" then return ns.L.SHARE_ERR_NOT_IN_GROUP end
+    if errCode == "NOT_IN_RAID" then return ns.L.SHARE_ERR_NOT_IN_RAID end
+    if errCode == "NOT_IN_GUILD" then return ns.L.SHARE_ERR_NOT_IN_GUILD end
+    return tostring(errCode or "ERROR")
+end
+
 local function ClearRowChildren(container)
     if not container._rows then
         container._rows = {}
@@ -115,7 +194,7 @@ local function AcquireRow(container, index, height)
 
         local textBtn = CreateFrame("Button", nil, row)
         textBtn:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        textBtn:SetPoint("RIGHT", row, "RIGHT", -186, 0)
+        textBtn:SetPoint("RIGHT", row, "RIGHT", -238, 0)
         textBtn:SetHeight(20)
         local fs = textBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fs:SetAllPoints(textBtn)
@@ -124,8 +203,13 @@ local function AcquireRow(container, index, height)
         row.textBtn = textBtn
         row.text = fs
 
+        local scopeBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        scopeBtn:SetSize(52, 18)
+        scopeBtn:SetPoint("RIGHT", row, "RIGHT", -180, 0)
+        row.scopeBtn = scopeBtn
+
         local catBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        catBtn:SetSize(110, 18)
+        catBtn:SetSize(108, 18)
         catBtn:SetPoint("RIGHT", row, "RIGHT", -68, 0)
         row.catBtn = catBtn
 
@@ -136,7 +220,7 @@ local function AcquireRow(container, index, height)
         row.delBtn = delBtn
 
         local rightText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        rightText:SetPoint("RIGHT", row, "RIGHT", -66, 0)
+        rightText:SetPoint("RIGHT", row, "RIGHT", -68, 0)
         rightText:SetJustifyH("RIGHT")
         row.rightText = rightText
 
@@ -194,7 +278,7 @@ local function CreateScrollArea(parent, topOffset, bottomOffset)
     return holder, scrollFrame, content
 end
 
-local function CreateDropInputBar(parent, yOffset, placeholderText, onAddItem)
+local function CreateDropInputBar(parent, yOffset, placeholderLocaleKey, onAddItem)
     local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, yOffset)
     bar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, yOffset)
@@ -218,7 +302,9 @@ local function CreateDropInputBar(parent, yOffset, placeholderText, onAddItem)
 
     local placeholder = edit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     placeholder:SetPoint("LEFT", edit, "LEFT", 4, 0)
-    placeholder:SetText(placeholderText)
+    placeholder:SetText(ns.L[placeholderLocaleKey])
+    bar.placeholder = placeholder
+    bar.placeholderLocaleKey = placeholderLocaleKey
 
     local function UpdatePlaceholder()
         if edit:GetText() == "" and not edit:HasFocus() then
@@ -271,6 +357,7 @@ local function CreateDropInputBar(parent, yOffset, placeholderText, onAddItem)
     addBtn:SetText(ns.L.UI_ADD)
     addBtn:SetScript("OnClick", SubmitCursorOrText)
     addBtn:SetScript("OnReceiveDrag", SubmitCursorOrText)
+    bar.addBtn = addBtn
 
     bar:EnableMouse(true)
     bar:SetScript("OnReceiveDrag", SubmitCursorOrText)
@@ -287,29 +374,50 @@ end
 -- TAB 1: PROTECTED ITEMS & CATEGORIES + EQUIPMENT SETS
 -- =========================================================================
 local function BuildProtectedTab(panel)
-    -- Row 1: Mouse-Lock Target Category & New Category creation
+    -- Row 1: Mouse-Lock Target Category + Add Scope + New Category creation
     local targetLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     targetLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -12)
     targetLabel:SetText(ns.L.UI_TARGET_CATEGORY)
+    panel.targetLabel = targetLabel
 
     local targetBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    targetBtn:SetSize(165, 22)
-    targetBtn:SetPoint("LEFT", targetLabel, "RIGHT", 6, 0)
+    targetBtn:SetSize(128, 22)
+    targetBtn:SetPoint("LEFT", targetLabel, "RIGHT", 4, 0)
     targetBtn:SetScript("OnClick", function()
         ns.db.settings.targetCategory = CycleTargetCategory(ns.db.settings.targetCategory)
         UI.Refresh()
     end)
     panel.targetBtn = targetBtn
 
+    local addScopeLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    addScopeLbl:SetPoint("LEFT", targetBtn, "RIGHT", 8, 0)
+    addScopeLbl:SetText(ns.L.UI_ADD_SCOPE)
+    panel.addScopeLbl = addScopeLbl
+
+    local addScopeBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    addScopeBtn:SetSize(82, 22)
+    addScopeBtn:SetPoint("LEFT", addScopeLbl, "RIGHT", 4, 0)
+    addScopeBtn:SetScript("OnClick", function()
+        ns.Database.SetDefaultScope(ToggleScope(ns.Database.GetDefaultScope()))
+        UI.Refresh()
+    end)
+    panel.addScopeBtn = addScopeBtn
+
+    local createCatBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    createCatBtn:SetSize(56, 22)
+    createCatBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -8)
+    createCatBtn:SetText(ns.L.UI_CREATE)
+    panel.createCatBtn = createCatBtn
+
     local newCatEdit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-    newCatEdit:SetSize(112, 20)
-    newCatEdit:SetPoint("RIGHT", panel, "RIGHT", -78, 0)
-    newCatEdit:SetPoint("TOP", panel, "TOP", 0, -10)
+    newCatEdit:SetSize(102, 20)
+    newCatEdit:SetPoint("RIGHT", createCatBtn, "LEFT", -6, 0)
     newCatEdit:SetAutoFocus(false)
 
     local newCatPh = newCatEdit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     newCatPh:SetPoint("LEFT", newCatEdit, "LEFT", 4, 0)
     newCatPh:SetText(ns.L.UI_NEW_CATEGORY)
+    panel.newCatPh = newCatPh
     newCatEdit:SetScript("OnTextChanged", function(self)
         newCatPh:SetShown(self:GetText() == "" and not self:HasFocus())
     end)
@@ -332,30 +440,40 @@ local function BuildProtectedTab(panel)
         end
     end
     newCatEdit:SetScript("OnEnterPressed", CreateCatFromInput)
-
-    local createCatBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    createCatBtn:SetSize(62, 22)
-    createCatBtn:SetPoint("LEFT", newCatEdit, "RIGHT", 4, 0)
-    createCatBtn:SetText(ns.L.UI_CREATE)
     createCatBtn:SetScript("OnClick", CreateCatFromInput)
 
-    -- Row 2: Filter Category + Enable toggle + Delete custom cat + Restore Defaults
+    -- Row 2: Filter Category + Scope Filter + Enable toggle + Delete custom cat
     local filterLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     filterLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -42)
     filterLabel:SetText(ns.L.UI_FILTER_CATEGORY)
+    panel.filterLabel = filterLabel
 
     local filterBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    filterBtn:SetSize(150, 22)
-    filterBtn:SetPoint("LEFT", filterLabel, "RIGHT", 6, 0)
+    filterBtn:SetSize(130, 22)
+    filterBtn:SetPoint("LEFT", filterLabel, "RIGHT", 4, 0)
     filterBtn:SetScript("OnClick", function()
         UI.selectedCategoryFilter = CycleFilterCategory(UI.selectedCategoryFilter)
         UI.Refresh()
     end)
     panel.filterBtn = filterBtn
 
+    local scopeFilterLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    scopeFilterLbl:SetPoint("LEFT", filterBtn, "RIGHT", 8, 0)
+    scopeFilterLbl:SetText(ns.L.UI_FILTER_SCOPE)
+    panel.scopeFilterLbl = scopeFilterLbl
+
+    local scopeFilterBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    scopeFilterBtn:SetSize(92, 22)
+    scopeFilterBtn:SetPoint("LEFT", scopeFilterLbl, "RIGHT", 4, 0)
+    scopeFilterBtn:SetScript("OnClick", function()
+        UI.selectedProtectedScopeFilter = CycleScopeFilter(UI.selectedProtectedScopeFilter)
+        UI.Refresh()
+    end)
+    panel.scopeFilterBtn = scopeFilterBtn
+
     local catEnableChk = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     catEnableChk:SetSize(22, 22)
-    catEnableChk:SetPoint("LEFT", filterBtn, "RIGHT", 8, 0)
+    catEnableChk:SetPoint("LEFT", scopeFilterBtn, "RIGHT", 6, 0)
     local catEnableLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     catEnableLbl:SetPoint("LEFT", catEnableChk, "RIGHT", 2, 0)
     catEnableLbl:SetText(ns.L.UI_CATEGORY_ENABLED)
@@ -369,8 +487,8 @@ local function BuildProtectedTab(panel)
     panel.catEnableLbl = catEnableLbl
 
     local delCatBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    delCatBtn:SetSize(84, 20)
-    delCatBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -14, -40)
+    delCatBtn:SetSize(78, 20)
+    delCatBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -39)
     delCatBtn:SetText(ns.L.UI_DELETE_CATEGORY)
     delCatBtn:SetScript("OnClick", function()
         local ok, deletedName = ns.Database.DeleteCategory(UI.selectedCategoryFilter)
@@ -383,19 +501,21 @@ local function BuildProtectedTab(panel)
     panel.delCatBtn = delCatBtn
 
     -- Row 3: Drag & Drop / ItemID input bar
-    CreateDropInputBar(panel, -70, ns.L.UI_DROP_PROTECTED, function(itemID, itemLink)
+    local dropBar = CreateDropInputBar(panel, -70, "UI_DROP_PROTECTED", function(itemID, itemLink)
         local targetCat = UI.selectedCategoryFilter ~= "ALL" and UI.selectedCategoryFilter or nil
-        local ok, resolvedCat, removedAutoSell = ns.Database.LockItem(itemID, targetCat, itemLink)
+        local targetScope = (UI.selectedProtectedScopeFilter ~= "ALL") and UI.selectedProtectedScopeFilter or ns.Database.GetDefaultScope()
+        local ok, resolvedCat, removedAutoSell, usedScope = ns.Database.LockItem(itemID, targetCat, itemLink, targetScope)
         if ok then
             local meta = ns.Api.GetItemNameAndLink(itemID, itemLink)
             if removedAutoSell then
                 ns.Print(ns.L.ITEM_AUTOSELL_REMOVED_FOR_LOCK, meta.link)
             end
-            ns.Print(ns.L.ITEM_LOCKED, meta.link, ns.Database.GetCategoryDisplayName(resolvedCat))
+            ns.Print(ns.L.ITEM_LOCKED_SCOPE, meta.link, ns.Database.GetCategoryDisplayName(resolvedCat), ns.Database.GetScopeDisplayName(usedScope))
             ns.PlayLockSound(true)
             UI.Refresh()
         end
     end)
+    panel.dropBar = dropBar
 
     -- Scroll list for Protected Items + Equipment Sets
     local _, _, content = CreateScrollArea(panel, -112, 40)
@@ -417,6 +537,7 @@ local function BuildProtectedTab(panel)
         ns.Print(ns.L.UI_DEFAULTS_RESTORED)
         UI.Refresh()
     end)
+    panel.restoreBtn = restoreBtn
 end
 
 local function RefreshProtectedTab(panel)
@@ -424,6 +545,8 @@ local function RefreshProtectedTab(panel)
         return
     end
     panel.targetBtn:SetText(ns.Database.GetCategoryDisplayName(ns.db.settings.targetCategory))
+    panel.addScopeBtn:SetText(ns.Database.GetScopeDisplayName(ns.Database.GetDefaultScope()))
+    panel.scopeFilterBtn:SetText(ns.Database.GetScopeDisplayName(UI.selectedProtectedScopeFilter))
 
     if UI.selectedCategoryFilter == "ALL" then
         panel.filterBtn:SetText(ns.L.UI_ALL_CATEGORIES)
@@ -449,12 +572,13 @@ local function RefreshProtectedTab(panel)
 
     local lockKey = GetKeybindLabel(ns.Constants.LOCK_KEYBINDS, ns.db.settings.lockKeybind)
     local autoKey = GetKeybindLabel(ns.Constants.AUTOSELL_KEYBINDS, ns.db.settings.autoSellKeybind)
-    panel.tipText:SetText(string.format(ns.L.UI_OPEN_BAGS_TIP, lockKey, autoKey))
+    local scopeName = ns.Database.GetScopeDisplayName(ns.Database.GetDefaultScope())
+    panel.tipText:SetText(string.format(ns.L.UI_OPEN_BAGS_TIP, lockKey, scopeName, autoKey))
 
     local content = panel.scrollContent
     ClearRowChildren(content)
 
-    local lockedItems = ns.Database.GetLockedItems(UI.selectedCategoryFilter)
+    local lockedItems = ns.Database.GetLockedItems(UI.selectedCategoryFilter, UI.selectedProtectedScopeFilter)
     local setItems = (ns.EquipmentSets and ns.EquipmentSets.GetSummaryList()) or {}
 
     local y = -4
@@ -468,6 +592,7 @@ local function RefreshProtectedTab(panel)
     hdr1:SetBackdropColor(0.12, 0.18, 0.28, 0.9)
     hdr1.icon:SetTexture(ns.Constants.ICONS.LOCK)
     hdr1.text:SetText("|cff4fc3f7" .. string.format(ns.L.UI_PROTECTED_ITEMS_HEADER, #lockedItems) .. "|r")
+    hdr1.scopeBtn:Hide()
     hdr1.catBtn:Hide()
     hdr1.delBtn:Hide()
     hdr1.rightText:Hide()
@@ -486,13 +611,21 @@ local function RefreshProtectedTab(panel)
         row.text:SetText(item.link or item.name)
         BindItemHover(row.textBtn, item.link, item.itemID)
 
+        row.scopeBtn:SetText(ScopeShortLabel(item.scope))
+        row.scopeBtn:Show()
+        row.scopeBtn:SetScript("OnClick", function()
+            local nextScope = ToggleScope(item.scope)
+            ns.Database.SetLockedItemScope(item.itemID, item.scope, nextScope)
+            UI.Refresh()
+        end)
+
         local cat = ns.Database.GetCategory(item.category)
         local catLabel = cat and cat.name or item.category
         row.catBtn:SetText(catLabel)
         row.catBtn:Show()
         row.catBtn:SetScript("OnClick", function()
             local nextCat = NextItemCategory(item.category)
-            ns.Database.MoveItemToCategory(item.itemID, nextCat)
+            ns.Database.MoveItemToCategory(item.itemID, nextCat, item.scope)
             UI.Refresh()
         end)
 
@@ -500,7 +633,7 @@ local function RefreshProtectedTab(panel)
         row.delBtn:SetText(ns.L.UI_REMOVE)
         row.delBtn:Show()
         row.delBtn:SetScript("OnClick", function()
-            ns.Database.UnlockItem(item.itemID)
+            ns.Database.UnlockItem(item.itemID, item.scope)
             ns.PlayLockSound(false)
             UI.Refresh()
         end)
@@ -517,6 +650,7 @@ local function RefreshProtectedTab(panel)
     hdr2:SetBackdropColor(0.10, 0.22, 0.24, 0.9)
     hdr2.icon:SetTexture(ns.Constants.ICONS.SET)
     hdr2.text:SetText("|cff80deea" .. string.format(ns.L.UI_EQUIP_SETS_HEADER, #setItems) .. "|r")
+    hdr2.scopeBtn:Hide()
     hdr2.catBtn:Hide()
     hdr2.delBtn:Hide()
     hdr2.rightText:Hide()
@@ -535,6 +669,7 @@ local function RefreshProtectedTab(panel)
         row.text:SetText(item.link or item.name)
         BindItemHover(row.textBtn, item.link, item.itemID)
 
+        row.scopeBtn:Hide()
         row.catBtn:Hide()
         row.delBtn:Hide()
         row.rightText:SetText("|cff80deea" .. item.setsText .. "|r")
@@ -552,8 +687,38 @@ end
 -- TAB 2: AUTO-SELL LIST
 -- =========================================================================
 local function BuildAutoSellTab(panel)
-    CreateDropInputBar(panel, -12, ns.L.UI_DROP_AUTOSELL, function(itemID, itemLink)
-        local ok, errCode, extra = ns.Database.AddAutoSellItem(itemID, itemLink)
+    -- Row 1: Scope Filter + Add Scope toggle
+    local filterLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    filterLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -14)
+    filterLbl:SetText(ns.L.UI_FILTER_SCOPE)
+    panel.scopeFilterLbl = filterLbl
+
+    local filterBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    filterBtn:SetSize(112, 22)
+    filterBtn:SetPoint("LEFT", filterLbl, "RIGHT", 6, 0)
+    filterBtn:SetScript("OnClick", function()
+        UI.selectedAutoSellScopeFilter = CycleScopeFilter(UI.selectedAutoSellScopeFilter)
+        UI.Refresh()
+    end)
+    panel.scopeFilterBtn = filterBtn
+
+    local addScopeLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    addScopeLbl:SetPoint("LEFT", filterBtn, "RIGHT", 16, 0)
+    addScopeLbl:SetText(ns.L.UI_ADD_SCOPE)
+    panel.addScopeLbl = addScopeLbl
+
+    local addScopeBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    addScopeBtn:SetSize(102, 22)
+    addScopeBtn:SetPoint("LEFT", addScopeLbl, "RIGHT", 6, 0)
+    addScopeBtn:SetScript("OnClick", function()
+        ns.Database.SetDefaultScope(ToggleScope(ns.Database.GetDefaultScope()))
+        UI.Refresh()
+    end)
+    panel.addScopeBtn = addScopeBtn
+
+    local dropBar = CreateDropInputBar(panel, -42, "UI_DROP_AUTOSELL", function(itemID, itemLink)
+        local targetScope = (UI.selectedAutoSellScopeFilter ~= "ALL") and UI.selectedAutoSellScopeFilter or ns.Database.GetDefaultScope()
+        local ok, errCode, extra, usedScope = ns.Database.AddAutoSellItem(itemID, itemLink, targetScope)
         local meta = ns.Api.GetItemNameAndLink(itemID, itemLink)
         if not ok then
             if errCode == "IN_SET" then
@@ -567,13 +732,14 @@ local function BuildAutoSellTab(panel)
         if extra then
             ns.Print(ns.L.ITEM_LOCKED_REMOVED_FOR_AUTOSELL, meta.link)
         else
-            ns.Print(ns.L.ITEM_AUTOSELL_ADDED, meta.link)
+            ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, ns.Database.GetScopeDisplayName(usedScope))
         end
         ns.PlayLockSound(true)
         UI.Refresh()
     end)
+    panel.dropBar = dropBar
 
-    local _, _, content = CreateScrollArea(panel, -54, 16)
+    local _, _, content = CreateScrollArea(panel, -84, 16)
     panel.scrollContent = content
 end
 
@@ -581,10 +747,13 @@ local function RefreshAutoSellTab(panel)
     if not ns.db then
         return
     end
+    panel.scopeFilterBtn:SetText(ns.Database.GetScopeDisplayName(UI.selectedAutoSellScopeFilter))
+    panel.addScopeBtn:SetText(ns.Database.GetScopeDisplayName(ns.Database.GetDefaultScope()))
+
     local content = panel.scrollContent
     ClearRowChildren(content)
 
-    local items = ns.Database.GetAutoSellItems()
+    local items = ns.Database.GetAutoSellItems(UI.selectedAutoSellScopeFilter)
     local y = -4
     local rowIdx = 1
 
@@ -594,6 +763,7 @@ local function RefreshAutoSellTab(panel)
     hdr:SetBackdropColor(0.24, 0.14, 0.10, 0.9)
     hdr.icon:SetTexture(ns.Constants.ICONS.AUTOSELL)
     hdr.text:SetText("|cffffab91" .. string.format(ns.L.UI_AUTOSELL_ITEMS_HEADER, #items) .. "|r")
+    hdr.scopeBtn:Hide()
     hdr.catBtn:Hide()
     hdr.delBtn:Hide()
     hdr.rightText:Hide()
@@ -612,6 +782,14 @@ local function RefreshAutoSellTab(panel)
         row.text:SetText(item.link or item.name)
         BindItemHover(row.textBtn, item.link, item.itemID)
 
+        row.scopeBtn:SetText(ScopeShortLabel(item.scope))
+        row.scopeBtn:Show()
+        row.scopeBtn:SetScript("OnClick", function()
+            local nextScope = ToggleScope(item.scope)
+            ns.Database.SetAutoSellItemScope(item.itemID, item.scope, nextScope)
+            UI.Refresh()
+        end)
+
         row.catBtn:Hide()
         row.rightText:ClearAllPoints()
         row.rightText:SetPoint("RIGHT", row, "RIGHT", -68, 0)
@@ -621,7 +799,7 @@ local function RefreshAutoSellTab(panel)
         row.delBtn:SetText(ns.L.UI_REMOVE)
         row.delBtn:Show()
         row.delBtn:SetScript("OnClick", function()
-            ns.Database.RemoveAutoSellItem(item.itemID)
+            ns.Database.RemoveAutoSellItem(item.itemID, item.scope)
             ns.PlayLockSound(false)
             UI.Refresh()
         end)
@@ -633,11 +811,346 @@ local function RefreshAutoSellTab(panel)
 end
 
 -- =========================================================================
--- TAB 3: SETTINGS
+-- TAB 3: SHARE / EXPORT / IMPORT (STRING + IN-GAME FRIENDS)
+-- =========================================================================
+local function GenerateCurrentExport()
+    if UI.shareSource == "ALL_PROTECTED" then
+        return ns.Share.ExportCategory("ALL", UI.shareScopeFilter)
+    elseif UI.shareSource == "AUTOSELL" then
+        return ns.Share.ExportAutoSell(UI.shareScopeFilter)
+    elseif UI.shareSource == "FULL" then
+        return ns.Share.ExportAll(UI.shareScopeFilter)
+    elseif type(UI.shareSource) == "string" and UI.shareSource:sub(1, 4) == "CAT:" then
+        return ns.Share.ExportCategory(UI.shareSource:sub(5), UI.shareScopeFilter)
+    end
+    return ns.Share.ExportCategory("ALL", UI.shareScopeFilter)
+end
+
+local function BuildShareTab(panel)
+    -- Incoming In-Game Share Offer Banner (shown only when a friend sends a list)
+    local offerBar = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    offerBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -10)
+    offerBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -10)
+    offerBar:SetHeight(34)
+    offerBar:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 8,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    offerBar:SetBackdropColor(0.08, 0.22, 0.14, 0.94)
+    offerBar:SetBackdropBorderColor(0.4, 0.9, 0.55, 0.9)
+    offerBar:Hide()
+    panel.offerBar = offerBar
+
+    local offerText = offerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    offerText:SetPoint("LEFT", offerBar, "LEFT", 8, 0)
+    offerText:SetPoint("RIGHT", offerBar, "RIGHT", -178, 0)
+    offerText:SetJustifyH("LEFT")
+    offerText:SetWordWrap(false)
+    panel.offerText = offerText
+
+    local offerDismissBtn = CreateFrame("Button", nil, offerBar, "UIPanelButtonTemplate")
+    offerDismissBtn:SetSize(72, 22)
+    offerDismissBtn:SetPoint("RIGHT", offerBar, "RIGHT", -6, 0)
+    offerDismissBtn:SetText(ns.L.SHARE_OFFER_DISMISS)
+    offerDismissBtn:SetScript("OnClick", function()
+        ns.Share.ClearPendingOffer()
+        UI.Refresh()
+    end)
+    panel.offerDismissBtn = offerDismissBtn
+
+    local offerImportBtn = CreateFrame("Button", nil, offerBar, "UIPanelButtonTemplate")
+    offerImportBtn:SetSize(94, 22)
+    offerImportBtn:SetPoint("RIGHT", offerDismissBtn, "LEFT", -4, 0)
+    offerImportBtn:SetText(ns.L.SHARE_OFFER_IMPORT)
+    offerImportBtn:SetScript("OnClick", function()
+        local offer = ns.Share.GetPendingOffer()
+        if not offer then
+            return
+        end
+        local ok, report = ns.Share.Import(offer.decoded, {
+            scope = UI.importScope,
+            mode = UI.importMode,
+        })
+        if ok and report then
+            local skipped = (report.skippedProtected or 0) + (report.skippedAutoSell or 0)
+            ns.Print(ns.L.SHARE_IMPORT_OK,
+                ns.Database.GetScopeDisplayName(report.scope),
+                report.addedProtected, report.addedAutoSell, skipped)
+            ns.PlayLockSound(true)
+            ns.Share.ClearPendingOffer()
+            UI.Refresh()
+        end
+    end)
+    panel.offerImportBtn = offerImportBtn
+
+    -- Row 1: Export Source + Scope Filter + Generate Button
+    local srcLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    srcLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -52)
+    srcLbl:SetText(ns.L.SHARE_SOURCE_LABEL)
+    panel.srcLbl = srcLbl
+
+    local srcBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    srcBtn:SetSize(166, 22)
+    srcBtn:SetPoint("LEFT", srcLbl, "RIGHT", 6, 0)
+    srcBtn:SetScript("OnClick", function()
+        UI.shareSource = CycleShareSource(UI.shareSource)
+        UI.Refresh()
+    end)
+    panel.srcBtn = srcBtn
+
+    local scopeLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    scopeLbl:SetPoint("LEFT", srcBtn, "RIGHT", 8, 0)
+    scopeLbl:SetText(ns.L.UI_FILTER_SCOPE)
+    panel.shareScopeLbl = scopeLbl
+
+    local scopeBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    scopeBtn:SetSize(94, 22)
+    scopeBtn:SetPoint("LEFT", scopeLbl, "RIGHT", 4, 0)
+    scopeBtn:SetScript("OnClick", function()
+        UI.shareScopeFilter = CycleScopeFilter(UI.shareScopeFilter)
+        UI.Refresh()
+    end)
+    panel.shareScopeBtn = scopeBtn
+
+    local exportBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    exportBtn:SetSize(112, 22)
+    exportBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -48)
+    exportBtn:SetText(ns.L.SHARE_EXPORT_BTN)
+    panel.exportBtn = exportBtn
+
+    -- Row 2: In-Game Share Channel + Whisper Target + Send In-Game Button
+    local chLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    chLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -84)
+    chLbl:SetText(ns.L.SHARE_CHANNEL_LABEL)
+    panel.chLbl = chLbl
+
+    local chBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    chBtn:SetSize(84, 22)
+    chBtn:SetPoint("LEFT", chLbl, "RIGHT", 6, 0)
+    chBtn:SetScript("OnClick", function()
+        UI.shareChannel = CycleShareChannel(UI.shareChannel)
+        UI.Refresh()
+    end)
+    panel.chBtn = chBtn
+
+    local targetEdit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    targetEdit:SetSize(150, 20)
+    targetEdit:SetPoint("LEFT", chBtn, "RIGHT", 10, 0)
+    targetEdit:SetAutoFocus(false)
+    panel.targetEdit = targetEdit
+
+    local targetPh = targetEdit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    targetPh:SetPoint("LEFT", targetEdit, "LEFT", 4, 0)
+    targetPh:SetText(ns.L.SHARE_TARGET_PLACEHOLDER)
+    panel.targetPh = targetPh
+    targetEdit:SetScript("OnTextChanged", function(self)
+        targetPh:SetShown(self:GetText() == "" and not self:HasFocus())
+    end)
+    targetEdit:SetScript("OnEditFocusGained", function() targetPh:Hide() end)
+    targetEdit:SetScript("OnEditFocusLost", function(self) targetPh:SetShown(self:GetText() == "") end)
+    targetEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+    local useTargetBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    useTargetBtn:SetSize(58, 22)
+    useTargetBtn:SetPoint("LEFT", targetEdit, "RIGHT", 6, 0)
+    useTargetBtn:SetText(ns.L.SHARE_USE_TARGET_BTN)
+    useTargetBtn:SetScript("OnClick", function()
+        if UnitExists and UnitIsPlayer and UnitExists("target") and UnitIsPlayer("target") then
+            local name = ns.Api.GetUnitName("target")
+            if name then
+                targetEdit:SetText(name)
+                targetPh:Hide()
+            end
+        end
+    end)
+    panel.useTargetBtn = useTargetBtn
+
+    local sendBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    sendBtn:SetSize(112, 22)
+    sendBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -80)
+    sendBtn:SetText(ns.L.SHARE_SEND_BTN)
+    panel.sendBtn = sendBtn
+
+    -- Center: Multi-line Scrollable Export / Import String Box
+    local holder = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    holder:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -114)
+    holder:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 54)
+    holder:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 12,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    holder:SetBackdropColor(0.04, 0.05, 0.07, 0.90)
+    holder:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.70)
+
+    local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", holder, "TOPLEFT", 8, -8)
+    scroll:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -28, 8)
+
+    local textBox = CreateFrame("EditBox", nil, scroll)
+    textBox:SetMultiLine(true)
+    textBox:SetAutoFocus(false)
+    textBox:SetFontObject("ChatFontNormal")
+    textBox:SetWidth(FRAME_W - 76)
+    textBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    scroll:SetScrollChild(textBox)
+    panel.textBox = textBox
+
+    local boxPh = holder:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    boxPh:SetPoint("TOPLEFT", holder, "TOPLEFT", 12, -12)
+    boxPh:SetPoint("TOPRIGHT", holder, "TOPRIGHT", -32, -12)
+    boxPh:SetJustifyH("LEFT")
+    boxPh:SetText(ns.L.SHARE_TEXT_PLACEHOLDER)
+    panel.boxPh = boxPh
+
+    textBox:SetScript("OnTextChanged", function(self)
+        boxPh:SetShown(self:GetText() == "")
+    end)
+    holder:EnableMouse(true)
+    holder:SetScript("OnMouseDown", function()
+        textBox:SetFocus()
+    end)
+
+    -- Wire Export & Send buttons
+    exportBtn:SetScript("OnClick", function()
+        local encoded, summary = GenerateCurrentExport()
+        if not encoded then
+            ns.Warn(ns.L.SHARE_EXPORT_EMPTY)
+            return
+        end
+        textBox:SetText(encoded)
+        boxPh:Hide()
+        textBox:SetFocus()
+        if textBox.HighlightText then
+            textBox:HighlightText()
+        end
+        ns.Print(ns.L.SHARE_EXPORT_OK, summary.protectedCount or 0, summary.autoSellCount or 0)
+    end)
+
+    sendBtn:SetScript("OnClick", function()
+        local payload = textBox:GetText()
+        if not payload or payload:match("^%s*$") then
+            local encoded = GenerateCurrentExport()
+            if not encoded then
+                ns.Warn(ns.L.SHARE_EXPORT_EMPTY)
+                return
+            end
+            payload = encoded
+            textBox:SetText(encoded)
+            boxPh:Hide()
+        end
+        local ok, res, decoded = ns.Share.SendInGame(payload, UI.shareChannel, targetEdit:GetText())
+        if not ok then
+            ns.Warn(ns.L.SHARE_SEND_FAILED, FormatShareError(res))
+            return
+        end
+        local summaryText = ns.Share.FormatSummary(decoded)
+        local dest = (UI.shareChannel == "WHISPER") and targetEdit:GetText() or GetShareChannelLabel(UI.shareChannel)
+        ns.Print(ns.L.SHARE_SENT_OK, summaryText, dest, res)
+    end)
+
+    -- Bottom Row: Import Scope + Import Mode + Import Button + Clear Button
+    local impScopeLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    impScopeLbl:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 14, 18)
+    impScopeLbl:SetText(ns.L.SHARE_IMPORT_SCOPE_LABEL)
+    panel.impScopeLbl = impScopeLbl
+
+    local impScopeBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    impScopeBtn:SetSize(92, 22)
+    impScopeBtn:SetPoint("LEFT", impScopeLbl, "RIGHT", 4, 0)
+    impScopeBtn:SetScript("OnClick", function()
+        UI.importScope = ToggleScope(UI.importScope)
+        UI.Refresh()
+    end)
+    panel.impScopeBtn = impScopeBtn
+
+    local impModeLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    impModeLbl:SetPoint("LEFT", impScopeBtn, "RIGHT", 10, 0)
+    impModeLbl:SetText(ns.L.SHARE_IMPORT_MODE_LABEL)
+    panel.impModeLbl = impModeLbl
+
+    local impModeBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    impModeBtn:SetSize(104, 22)
+    impModeBtn:SetPoint("LEFT", impModeLbl, "RIGHT", 4, 0)
+    impModeBtn:SetScript("OnClick", function()
+        UI.importMode = (UI.importMode == "MERGE") and "REPLACE" or "MERGE"
+        UI.Refresh()
+    end)
+    panel.impModeBtn = impModeBtn
+
+    local clearBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    clearBtn:SetSize(58, 22)
+    clearBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 14)
+    clearBtn:SetText(ns.L.SHARE_CLEAR_BTN)
+    clearBtn:SetScript("OnClick", function()
+        textBox:SetText("")
+        textBox:ClearFocus()
+        boxPh:Show()
+    end)
+    panel.clearBtn = clearBtn
+
+    local importBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    importBtn:SetSize(104, 22)
+    importBtn:SetPoint("RIGHT", clearBtn, "LEFT", -6, 0)
+    importBtn:SetText(ns.L.SHARE_IMPORT_BTN)
+    importBtn:SetScript("OnClick", function()
+        local raw = textBox:GetText()
+        local ok, res = ns.Share.Import(raw, {
+            scope = UI.importScope,
+            mode = UI.importMode,
+        })
+        if not ok then
+            ns.Warn(ns.L.SHARE_IMPORT_INVALID, tostring(res))
+            return
+        end
+        local skipped = (res.skippedProtected or 0) + (res.skippedAutoSell or 0)
+        ns.Print(ns.L.SHARE_IMPORT_OK,
+            ns.Database.GetScopeDisplayName(res.scope),
+            res.addedProtected, res.addedAutoSell, skipped)
+        ns.PlayLockSound(true)
+        UI.Refresh()
+    end)
+    panel.importBtn = importBtn
+end
+
+local function RefreshShareTab(panel)
+    if not ns.db or not panel then
+        return
+    end
+    panel.srcBtn:SetText(GetShareSourceLabel(UI.shareSource))
+    panel.shareScopeBtn:SetText(ns.Database.GetScopeDisplayName(UI.shareScopeFilter))
+    panel.chBtn:SetText(GetShareChannelLabel(UI.shareChannel))
+    panel.impScopeBtn:SetText(ns.Database.GetScopeDisplayName(UI.importScope))
+    panel.impModeBtn:SetText(UI.importMode == "REPLACE" and ns.L.SHARE_MODE_REPLACE or ns.L.SHARE_MODE_MERGE)
+
+    local isWhisper = (UI.shareChannel == "WHISPER")
+    panel.targetEdit:SetShown(isWhisper)
+    panel.useTargetBtn:SetShown(isWhisper)
+
+    local offer = ns.Share and ns.Share.GetPendingOffer()
+    if offer and offer.decoded then
+        local summary = ns.Share.FormatSummary(offer.decoded)
+        panel.offerText:SetText(string.format(ns.L.SHARE_OFFER_BANNER, offer.sender, summary))
+        panel.offerBar:Show()
+    else
+        panel.offerBar:Hide()
+    end
+end
+
+-- =========================================================================
+-- TAB 4: SETTINGS
 -- =========================================================================
 local SETTINGS_CHECKBOXES = {
     { key = "autoSellOnOpen",       localeKey = "SET_AUTOSELL_ON_OPEN" },
     { key = "sellGreyItems",        localeKey = "SET_SELL_GREY" },
+    { key = "logSoldItems",         localeKey = "SET_LOG_SOLD_ITEMS" },
     { key = "protectEquipmentSets", localeKey = "SET_PROTECT_SETS" },
     { key = "protectDefaultList",   localeKey = "SET_PROTECT_DEFAULT" },
     { key = "protectQuestItems",    localeKey = "SET_PROTECT_QUEST" },
@@ -650,16 +1163,17 @@ local SETTINGS_CHECKBOXES = {
     { key = "debug",                localeKey = "SET_DEBUG" },
 }
 
-local function BuildSettingsControls(panel, startY)
+local function BuildSettingsControls(panel, startY, targetContainer)
+    local host = targetContainer or panel
     panel.checkboxes = {}
     panel.checkboxLabels = {}
-    local y = startY or -12
+    local y = startY or -10
     for _, def in ipairs(SETTINGS_CHECKBOXES) do
-        local chk = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-        chk:SetSize(24, 24)
-        chk:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
+        local chk = CreateFrame("CheckButton", nil, host, "UICheckButtonTemplate")
+        chk:SetSize(22, 22)
+        chk:SetPoint("TOPLEFT", host, "TOPLEFT", 14, y)
 
-        local lbl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local lbl = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", chk, "RIGHT", 6, 0)
         lbl:SetText(ns.L[def.localeKey])
 
@@ -671,17 +1185,33 @@ local function BuildSettingsControls(panel, startY)
 
         panel.checkboxes[def.key] = chk
         panel.checkboxLabels[def.key] = { fs = lbl, localeKey = def.localeKey }
-        y = y - 26
+        y = y - 24
     end
 
+    -- Default scope selector (Account vs Character)
+    y = y - 6
+    local scopeLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    scopeLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
+    scopeLbl:SetText(ns.L.SET_DEFAULT_SCOPE)
+    panel.defaultScopeLbl = scopeLbl
+
+    local scopeBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    scopeBtn:SetSize(165, 22)
+    scopeBtn:SetPoint("LEFT", scopeLbl, "RIGHT", 10, 0)
+    scopeBtn:SetScript("OnClick", function()
+        ns.Database.SetDefaultScope(ToggleScope(ns.Database.GetDefaultScope()))
+        UI.Refresh()
+    end)
+    panel.defaultScopeBtn = scopeBtn
+
     -- Keybind selectors
-    y = y - 8
-    local lockLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    lockLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
+    y = y - 28
+    local lockLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    lockLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
     lockLbl:SetText(ns.L.SET_LOCK_KEYBIND)
     panel.lockKeyLbl = lockLbl
 
-    local lockBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local lockBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
     lockBtn:SetSize(185, 22)
     lockBtn:SetPoint("LEFT", lockLbl, "RIGHT", 10, 0)
     lockBtn:SetScript("OnClick", function()
@@ -691,13 +1221,13 @@ local function BuildSettingsControls(panel, startY)
     end)
     panel.lockKeyBtn = lockBtn
 
-    y = y - 30
-    local autoLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    autoLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
+    y = y - 28
+    local autoLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    autoLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
     autoLbl:SetText(ns.L.SET_AUTOSELL_KEYBIND)
     panel.autoKeyLbl = autoLbl
 
-    local autoBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local autoBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
     autoBtn:SetSize(185, 22)
     autoBtn:SetPoint("LEFT", autoLbl, "RIGHT", 10, 0)
     autoBtn:SetScript("OnClick", function()
@@ -708,13 +1238,13 @@ local function BuildSettingsControls(panel, startY)
     panel.autoKeyBtn = autoBtn
 
     -- Language selector (enUS built-in + any installed LockInventory_Locale_* extension)
-    y = y - 30
-    local langLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    langLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
+    y = y - 28
+    local langLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    langLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
     langLbl:SetText(ns.L.SET_LANGUAGE)
     panel.langLbl = langLbl
 
-    local langBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local langBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
     langBtn:SetSize(185, 22)
     langBtn:SetPoint("LEFT", langLbl, "RIGHT", 10, 0)
     langBtn:SetScript("OnClick", function()
@@ -722,10 +1252,15 @@ local function BuildSettingsControls(panel, startY)
         ns.SetLanguage(nextLang)
     end)
     panel.langBtn = langBtn
+
+    if targetContainer and targetContainer.SetHeight then
+        targetContainer:SetHeight(math.max(1, -y + 40))
+    end
 end
 
 local function BuildSettingsTab(panel)
-    BuildSettingsControls(panel, -12)
+    local _, _, content = CreateScrollArea(panel, -10, 12)
+    BuildSettingsControls(panel, -8, content)
 end
 
 local function RefreshSettingsTab(panel)
@@ -739,6 +1274,10 @@ local function RefreshSettingsTab(panel)
         for _, meta in pairs(panel.checkboxLabels) do
             meta.fs:SetText(ns.L[meta.localeKey])
         end
+    end
+    if panel.defaultScopeLbl then panel.defaultScopeLbl:SetText(ns.L.SET_DEFAULT_SCOPE) end
+    if panel.defaultScopeBtn then
+        panel.defaultScopeBtn:SetText(ns.Database.GetScopeDisplayName(ns.Database.GetDefaultScope()))
     end
     if panel.lockKeyLbl then panel.lockKeyLbl:SetText(ns.L.SET_LOCK_KEYBIND) end
     if panel.autoKeyLbl then panel.autoKeyLbl:SetText(ns.L.SET_AUTOSELL_KEYBIND) end
@@ -771,6 +1310,12 @@ function UI.SelectTab(index)
     UI.Refresh()
 end
 
+function UI.OpenTab(index)
+    local f = UI.Create()
+    f:Show()
+    UI.SelectTab(index)
+end
+
 function UI.Refresh()
     if UI.blizzPanel and UI.blizzPanel:IsShown() then
         RefreshSettingsTab(UI.blizzPanel)
@@ -783,7 +1328,9 @@ function UI.Refresh()
     elseif UI.activeTab == 2 then
         RefreshAutoSellTab(UI.frame.panels[2])
     elseif UI.activeTab == 3 then
-        RefreshSettingsTab(UI.frame.panels[3])
+        RefreshShareTab(UI.frame.panels[3])
+    elseif UI.activeTab == 4 then
+        RefreshSettingsTab(UI.frame.panels[4])
     end
 end
 
@@ -815,7 +1362,7 @@ function UI.RegisterBlizzardSettings()
     panel.desc = desc
 
     local openProtBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    openProtBtn:SetSize(150, 24)
+    openProtBtn:SetSize(140, 24)
     openProtBtn:SetPoint("TOPLEFT", iconTex, "BOTTOMLEFT", 0, -14)
     openProtBtn:SetText(ns.L.UI_OPEN_PROTECTED_BTN)
     panel.openProtBtn = openProtBtn
@@ -823,26 +1370,35 @@ function UI.RegisterBlizzardSettings()
         if HideUIPanel and SettingsPanel and SettingsPanel:IsShown() then
             HideUIPanel(SettingsPanel)
         end
-        local f = UI.Create()
-        f:Show()
-        UI.SelectTab(1)
+        UI.OpenTab(1)
     end)
 
     local openAutoBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    openAutoBtn:SetSize(150, 24)
-    openAutoBtn:SetPoint("LEFT", openProtBtn, "RIGHT", 10, 0)
+    openAutoBtn:SetSize(140, 24)
+    openAutoBtn:SetPoint("LEFT", openProtBtn, "RIGHT", 8, 0)
     openAutoBtn:SetText(ns.L.UI_OPEN_AUTOSELL_BTN)
     panel.openAutoBtn = openAutoBtn
     openAutoBtn:SetScript("OnClick", function()
         if HideUIPanel and SettingsPanel and SettingsPanel:IsShown() then
             HideUIPanel(SettingsPanel)
         end
-        local f = UI.Create()
-        f:Show()
-        UI.SelectTab(2)
+        UI.OpenTab(2)
     end)
 
-    BuildSettingsControls(panel, -104)
+    local openShareBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    openShareBtn:SetSize(140, 24)
+    openShareBtn:SetPoint("LEFT", openAutoBtn, "RIGHT", 8, 0)
+    openShareBtn:SetText(ns.L.UI_OPEN_SHARE_BTN)
+    panel.openShareBtn = openShareBtn
+    openShareBtn:SetScript("OnClick", function()
+        if HideUIPanel and SettingsPanel and SettingsPanel:IsShown() then
+            HideUIPanel(SettingsPanel)
+        end
+        UI.OpenTab(3)
+    end)
+
+    local _, _, scrollContent = CreateScrollArea(panel, -98, 12)
+    BuildSettingsControls(panel, -8, scrollContent)
 
     panel:SetScript("OnShow", function()
         RefreshSettingsTab(panel)
@@ -883,7 +1439,7 @@ function UI.Create()
     titleIcon:SetTexture(ns.Constants.ICONS.ADDON)
 
     local titleFs = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
-    if titleFs then
+    if titleFs and type(titleFs) == "table" and titleFs.SetText then
         titleFs:SetText(ns.title .. "  |cff9e9e9ev" .. ns.version .. "|r")
     end
 
@@ -892,14 +1448,14 @@ function UI.Create()
     end
 
     -- Top tab buttons
-    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_AUTOSELL, ns.L.TAB_SETTINGS }
+    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_AUTOSELL, ns.L.TAB_SHARE, ns.L.TAB_SETTINGS }
     f.tabButtons = {}
     f.panels = {}
 
     for i, label in ipairs(tabLabels) do
         local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        btn:SetSize(118, 24)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 124, -30)
+        btn:SetSize(126, 24)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 132, -30)
         btn:SetText(label)
         btn:SetScript("OnClick", function()
             UI.SelectTab(i)
@@ -915,7 +1471,8 @@ function UI.Create()
 
     BuildProtectedTab(f.panels[1])
     BuildAutoSellTab(f.panels[2])
-    BuildSettingsTab(f.panels[3])
+    BuildShareTab(f.panels[3])
+    BuildSettingsTab(f.panels[4])
 
     f:SetScript("OnShow", function()
         if ns.EquipmentSets then
@@ -934,15 +1491,59 @@ function UI.RefreshLocale()
         if UI.blizzPanel.desc then UI.blizzPanel.desc:SetText(ns.L.UI_BLIZZ_DESC) end
         if UI.blizzPanel.openProtBtn then UI.blizzPanel.openProtBtn:SetText(ns.L.UI_OPEN_PROTECTED_BTN) end
         if UI.blizzPanel.openAutoBtn then UI.blizzPanel.openAutoBtn:SetText(ns.L.UI_OPEN_AUTOSELL_BTN) end
+        if UI.blizzPanel.openShareBtn then UI.blizzPanel.openShareBtn:SetText(ns.L.UI_OPEN_SHARE_BTN) end
         RefreshSettingsTab(UI.blizzPanel)
     end
     if UI.frame then
-        local tabKeys = { "TAB_PROTECTED", "TAB_AUTOSELL", "TAB_SETTINGS" }
+        local tabKeys = { "TAB_PROTECTED", "TAB_AUTOSELL", "TAB_SHARE", "TAB_SETTINGS" }
         for i, btn in ipairs(UI.frame.tabButtons or {}) do
             btn:SetText(ns.L[tabKeys[i]])
         end
-        if UI.frame.panels and UI.frame.panels[3] then
-            RefreshSettingsTab(UI.frame.panels[3])
+        local p1 = UI.frame.panels and UI.frame.panels[1]
+        if p1 then
+            if p1.targetLabel then p1.targetLabel:SetText(ns.L.UI_TARGET_CATEGORY) end
+            if p1.addScopeLbl then p1.addScopeLbl:SetText(ns.L.UI_ADD_SCOPE) end
+            if p1.createCatBtn then p1.createCatBtn:SetText(ns.L.UI_CREATE) end
+            if p1.newCatPh then p1.newCatPh:SetText(ns.L.UI_NEW_CATEGORY) end
+            if p1.filterLabel then p1.filterLabel:SetText(ns.L.UI_FILTER_CATEGORY) end
+            if p1.scopeFilterLbl then p1.scopeFilterLbl:SetText(ns.L.UI_FILTER_SCOPE) end
+            if p1.catEnableLbl then p1.catEnableLbl:SetText(ns.L.UI_CATEGORY_ENABLED) end
+            if p1.delCatBtn then p1.delCatBtn:SetText(ns.L.UI_DELETE_CATEGORY) end
+            if p1.restoreBtn then p1.restoreBtn:SetText(ns.L.UI_RESTORE_DEFAULTS) end
+            if p1.dropBar then
+                if p1.dropBar.placeholder then p1.dropBar.placeholder:SetText(ns.L[p1.dropBar.placeholderLocaleKey]) end
+                if p1.dropBar.addBtn then p1.dropBar.addBtn:SetText(ns.L.UI_ADD) end
+            end
+        end
+        local p2 = UI.frame.panels and UI.frame.panels[2]
+        if p2 then
+            if p2.scopeFilterLbl then p2.scopeFilterLbl:SetText(ns.L.UI_FILTER_SCOPE) end
+            if p2.addScopeLbl then p2.addScopeLbl:SetText(ns.L.UI_ADD_SCOPE) end
+            if p2.dropBar then
+                if p2.dropBar.placeholder then p2.dropBar.placeholder:SetText(ns.L[p2.dropBar.placeholderLocaleKey]) end
+                if p2.dropBar.addBtn then p2.dropBar.addBtn:SetText(ns.L.UI_ADD) end
+            end
+        end
+        local p3 = UI.frame.panels and UI.frame.panels[3]
+        if p3 then
+            if p3.offerImportBtn then p3.offerImportBtn:SetText(ns.L.SHARE_OFFER_IMPORT) end
+            if p3.offerDismissBtn then p3.offerDismissBtn:SetText(ns.L.SHARE_OFFER_DISMISS) end
+            if p3.srcLbl then p3.srcLbl:SetText(ns.L.SHARE_SOURCE_LABEL) end
+            if p3.shareScopeLbl then p3.shareScopeLbl:SetText(ns.L.UI_FILTER_SCOPE) end
+            if p3.exportBtn then p3.exportBtn:SetText(ns.L.SHARE_EXPORT_BTN) end
+            if p3.chLbl then p3.chLbl:SetText(ns.L.SHARE_CHANNEL_LABEL) end
+            if p3.targetPh then p3.targetPh:SetText(ns.L.SHARE_TARGET_PLACEHOLDER) end
+            if p3.useTargetBtn then p3.useTargetBtn:SetText(ns.L.SHARE_USE_TARGET_BTN) end
+            if p3.sendBtn then p3.sendBtn:SetText(ns.L.SHARE_SEND_BTN) end
+            if p3.boxPh then p3.boxPh:SetText(ns.L.SHARE_TEXT_PLACEHOLDER) end
+            if p3.impScopeLbl then p3.impScopeLbl:SetText(ns.L.SHARE_IMPORT_SCOPE_LABEL) end
+            if p3.impModeLbl then p3.impModeLbl:SetText(ns.L.SHARE_IMPORT_MODE_LABEL) end
+            if p3.importBtn then p3.importBtn:SetText(ns.L.SHARE_IMPORT_BTN) end
+            if p3.clearBtn then p3.clearBtn:SetText(ns.L.SHARE_CLEAR_BTN) end
+        end
+        local p4 = UI.frame.panels and UI.frame.panels[4]
+        if p4 then
+            RefreshSettingsTab(p4)
         end
     end
     UI.Refresh()

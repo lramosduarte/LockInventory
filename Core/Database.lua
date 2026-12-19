@@ -6,6 +6,7 @@ ns.Database = DB
 local DEFAULT_SETTINGS = {
     autoSellOnOpen = false,          -- Manual button by default; toggleable to auto-sell on vendor open
     sellGreyItems = true,            -- Include poor (grey) items when selling
+    logSoldItems = true,             -- Log each sold item in chat when selling
     protectEquipmentSets = true,     -- Protect Blizzard + ItemRack sets
     protectDefaultList = true,       -- Protect built-in essentials category
     protectQuestItems = true,        -- Protect quest items automatically
@@ -18,6 +19,7 @@ local DEFAULT_SETTINGS = {
     lockKeybind = "ALT_LEFT",           -- Alt + Left Click
     autoSellKeybind = "SHIFT_ALT_LEFT", -- Shift + Alt + Left Click
     targetCategory = "AUTO",            -- "AUTO" or specific category key for mouse-lock
+    defaultScope = "ACCOUNT",           -- "ACCOUNT" or "CHARACTER" for new lock / auto-sell items
     language = "AUTO",                  -- "AUTO" (client locale) or registered locale code ("enUS", "ptBR", etc.)
     debug = false,
 }
@@ -65,6 +67,11 @@ function DB.Init()
     db.lockedItems = db.lockedItems or {}
     db.autoSellItems = db.autoSellItems or {}
 
+    local charDb = LockInventoryCharDB
+    charDb.version = charDb.version or 1
+    charDb.lockedItems = charDb.lockedItems or {}
+    charDb.autoSellItems = charDb.autoSellItems or {}
+
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
 
     -- Ensure built-in categories exist
@@ -97,11 +104,11 @@ function DB.Init()
     end
 
     ns.db = db
-    ns.charDb = LockInventoryCharDB
+    ns.charDb = charDb
 
-    -- Apply saved language preference (triggers category name refresh if overridden)
+    -- Apply saved language preference WITHOUT overwriting it if an external locale pack loads later
     if ns.SetLanguage then
-        ns.SetLanguage(db.settings.language or "AUTO")
+        ns.SetLanguage(db.settings.language or "AUTO", false)
     end
 
     return db
@@ -229,10 +236,17 @@ function DB.DeleteCategory(catKey)
         return false
     end
     local deletedName = cat.name
-    -- Move any items in this category to misc so nothing is lost
+    -- Move any items in this category to misc so nothing is lost (both Account and Character scopes)
     for _, entry in pairs(ns.db.lockedItems) do
         if entry.category == catKey then
             entry.category = "misc"
+        end
+    end
+    if ns.charDb and ns.charDb.lockedItems then
+        for _, entry in pairs(ns.charDb.lockedItems) do
+            if entry.category == catKey then
+                entry.category = "misc"
+            end
         end
     end
     ns.db.categories[catKey] = nil
@@ -241,6 +255,57 @@ function DB.DeleteCategory(catKey)
     end
     ns.FireCallback("DB_CHANGED", "category_deleted", catKey)
     return true, deletedName
+end
+
+-- Scope helpers ("ACCOUNT" | "CHARACTER")
+function DB.NormalizeScope(scope)
+    if type(scope) == "string" then
+        local up = scope:upper()
+        if up == "CHARACTER" or up == "CHAR" or up == "PERSONAGEM" then
+            return "CHARACTER"
+        elseif up == "ACCOUNT" or up == "ACC" or up == "CONTA" then
+            return "ACCOUNT"
+        end
+    end
+    local def = ns.db and ns.db.settings and ns.db.settings.defaultScope
+    if def == "CHARACTER" then
+        return "CHARACTER"
+    end
+    return "ACCOUNT"
+end
+
+function DB.GetDefaultScope()
+    return DB.NormalizeScope(ns.db and ns.db.settings and ns.db.settings.defaultScope)
+end
+
+function DB.SetDefaultScope(scope)
+    local norm = DB.NormalizeScope(scope)
+    if ns.db and ns.db.settings then
+        ns.db.settings.defaultScope = norm
+        ns.FireCallback("SETTINGS_CHANGED", "defaultScope")
+    end
+    return norm
+end
+
+function DB.GetScopeDisplayName(scope)
+    if scope == "CHARACTER" then
+        return ns.L.SCOPE_CHARACTER
+    elseif scope == "ACCOUNT" then
+        return ns.L.SCOPE_ACCOUNT
+    end
+    return ns.L.SCOPE_ALL
+end
+
+local function GetStore(scope)
+    if scope == "CHARACTER" then
+        if not ns.charDb then
+            ns.charDb = { version = 1, lockedItems = {}, autoSellItems = {} }
+        end
+        ns.charDb.lockedItems = ns.charDb.lockedItems or {}
+        ns.charDb.autoSellItems = ns.charDb.autoSellItems or {}
+        return ns.charDb
+    end
+    return ns.db
 end
 
 function DB.SetCategoryEnabled(catKey, enabled)
@@ -272,114 +337,232 @@ function DB.ResolveCategoryForItem(itemID, explicitCategoryKey)
     return "misc"
 end
 
--- Locked Items API
-function DB.GetLockedItem(itemID)
+-- Locked Items API (supports Account + Character scopes)
+function DB.GetLockedItem(itemID, scope)
     if not ns.db or not itemID then
-        return nil
+        return nil, nil
     end
-    return ns.db.lockedItems[itemID]
+    if scope == "CHARACTER" then
+        local entry = ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID]
+        return entry, entry and "CHARACTER" or nil
+    elseif scope == "ACCOUNT" then
+        local entry = ns.db.lockedItems[itemID]
+        return entry, entry and "ACCOUNT" or nil
+    end
+    -- Default lookup: Character first, then Account
+    if ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID] then
+        return ns.charDb.lockedItems[itemID], "CHARACTER"
+    end
+    if ns.db.lockedItems[itemID] then
+        return ns.db.lockedItems[itemID], "ACCOUNT"
+    end
+    return nil, nil
 end
 
-function DB.LockItem(itemID, categoryKey, itemLink)
+function DB.LockItem(itemID, categoryKey, itemLink, scope)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return false
     end
 
+    local targetScope = DB.NormalizeScope(scope)
+    local store = GetStore(targetScope)
     local resolvedCat = DB.ResolveCategoryForItem(itemID, categoryKey)
+
+    -- Remove from Auto-Sell within the same scope (character lock preserves account auto-sell for alts)
     local removedFromAutoSell = false
-    if ns.db.autoSellItems[itemID] then
-        ns.db.autoSellItems[itemID] = nil
+    if store.autoSellItems[itemID] then
+        store.autoSellItems[itemID] = nil
         removedFromAutoSell = true
     end
 
     local info = ns.Api.GetItemNameAndLink(itemID, itemLink)
-    ns.db.lockedItems[itemID] = {
+    store.lockedItems[itemID] = {
         itemID = itemID,
         category = resolvedCat,
         name = info.name,
         link = info.link,
+        scope = targetScope,
         addedAt = time and time() or 0,
     }
 
-    ns.FireCallback("DB_CHANGED", "item_locked", itemID)
-    return true, resolvedCat, removedFromAutoSell
+    ns.FireCallback("DB_CHANGED", "item_locked", itemID, targetScope)
+    return true, resolvedCat, removedFromAutoSell, targetScope
 end
 
-function DB.UnlockItem(itemID)
+function DB.UnlockItem(itemID, scope)
     itemID = ns.ExtractItemID(itemID)
-    if not itemID or not ns.db or not ns.db.lockedItems[itemID] then
-        return false
+    if not itemID or not ns.db then
+        return false, nil
     end
-    ns.db.lockedItems[itemID] = nil
-    ns.FireCallback("DB_CHANGED", "item_unlocked", itemID)
-    return true
+    if scope == "CHARACTER" or scope == "ACCOUNT" then
+        local store = GetStore(scope)
+        if not store or not store.lockedItems[itemID] then
+            return false, nil
+        end
+        store.lockedItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, scope)
+        return true, scope
+    end
+    -- No explicit scope: unlock Character first if present, otherwise Account
+    if ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID] then
+        ns.charDb.lockedItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "CHARACTER")
+        return true, "CHARACTER"
+    end
+    if ns.db.lockedItems[itemID] then
+        ns.db.lockedItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "ACCOUNT")
+        return true, "ACCOUNT"
+    end
+    return false, nil
 end
 
-function DB.ToggleLockItem(itemID, categoryKey, itemLink)
+function DB.ToggleLockItem(itemID, categoryKey, itemLink, scope)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return nil
     end
-    if ns.db.lockedItems[itemID] then
-        DB.UnlockItem(itemID)
-        return false
+    if scope == "CHARACTER" or scope == "ACCOUNT" then
+        local existing = DB.GetLockedItem(itemID, scope)
+        if existing then
+            DB.UnlockItem(itemID, scope)
+            return false, nil, false, scope
+        end
+        local _, catKey, removedAutoSell, usedScope = DB.LockItem(itemID, categoryKey, itemLink, scope)
+        return true, catKey, removedAutoSell, usedScope
+    end
+    local existing, foundScope = DB.GetLockedItem(itemID)
+    if existing then
+        DB.UnlockItem(itemID, foundScope)
+        return false, nil, false, foundScope
     else
-        local _, catKey, removedAutoSell = DB.LockItem(itemID, categoryKey, itemLink)
-        return true, catKey, removedAutoSell
+        local _, catKey, removedAutoSell, usedScope = DB.LockItem(itemID, categoryKey, itemLink, nil)
+        return true, catKey, removedAutoSell, usedScope
     end
 end
 
-function DB.MoveItemToCategory(itemID, newCategoryKey)
+function DB.SetLockedItemScope(itemID, fromScope, toScope)
     itemID = ns.ExtractItemID(itemID)
-    if not itemID or not ns.db or not ns.db.lockedItems[itemID] then
+    toScope = DB.NormalizeScope(toScope)
+    fromScope = DB.NormalizeScope(fromScope)
+    if not itemID or not ns.db or fromScope == toScope then
+        return false
+    end
+    local srcStore = GetStore(fromScope)
+    local dstStore = GetStore(toScope)
+    local entry = srcStore and srcStore.lockedItems and srcStore.lockedItems[itemID]
+    if not entry then
+        return false
+    end
+    if dstStore.autoSellItems[itemID] then
+        dstStore.autoSellItems[itemID] = nil
+    end
+    srcStore.lockedItems[itemID] = nil
+    dstStore.lockedItems[itemID] = {
+        itemID = itemID,
+        category = entry.category or "misc",
+        name = entry.name,
+        link = entry.link,
+        isDefault = (toScope == "ACCOUNT") and entry.isDefault or nil,
+        scope = toScope,
+        addedAt = entry.addedAt or (time and time() or 0),
+    }
+    ns.FireCallback("DB_CHANGED", "item_scope_changed", itemID, toScope)
+    return true, toScope
+end
+
+function DB.MoveItemToCategory(itemID, newCategoryKey, scope)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
         return false
     end
     if not DB.GetCategory(newCategoryKey) then
         return false
     end
-    ns.db.lockedItems[itemID].category = newCategoryKey
+    local entry = DB.GetLockedItem(itemID, scope)
+    if not entry then
+        return false
+    end
+    entry.category = newCategoryKey
     ns.FireCallback("DB_CHANGED", "item_moved", itemID)
     return true
 end
 
-function DB.GetLockedItems(categoryFilter)
+function DB.GetLockedItems(categoryFilter, scopeFilter)
     local list = {}
     if not ns.db then
         return list
     end
-    for itemID, entry in pairs(ns.db.lockedItems) do
-        if (not categoryFilter) or categoryFilter == "ALL" or entry.category == categoryFilter then
-            local info = ns.Api.GetItemNameAndLink(itemID, entry.link)
-            table.insert(list, {
-                itemID = itemID,
-                category = entry.category or "misc",
-                name = info.name,
-                link = info.link,
-                icon = info.icon,
-                quality = info.quality,
-                isDefault = entry.isDefault == true,
-            })
+
+    local function Collect(tbl, scope)
+        if not tbl then
+            return
+        end
+        for itemID, entry in pairs(tbl) do
+            if (not categoryFilter) or categoryFilter == "ALL" or entry.category == categoryFilter then
+                local info = ns.Api.GetItemNameAndLink(itemID, entry.link)
+                table.insert(list, {
+                    itemID = itemID,
+                    category = entry.category or "misc",
+                    scope = scope,
+                    name = info.name,
+                    link = info.link,
+                    icon = info.icon,
+                    quality = info.quality,
+                    isDefault = entry.isDefault == true,
+                })
+            end
         end
     end
+
+    if not scopeFilter or scopeFilter == "ALL" or scopeFilter == "CHARACTER" then
+        Collect(ns.charDb and ns.charDb.lockedItems, "CHARACTER")
+    end
+    if not scopeFilter or scopeFilter == "ALL" or scopeFilter == "ACCOUNT" then
+        Collect(ns.db.lockedItems, "ACCOUNT")
+    end
+
     table.sort(list, function(a, b)
         if a.category ~= b.category then
             return tostring(a.category) < tostring(b.category)
         end
-        return tostring(a.name):lower() < tostring(b.name):lower()
+        local na, nb = tostring(a.name):lower(), tostring(b.name):lower()
+        if na ~= nb then
+            return na < nb
+        end
+        return tostring(a.scope) < tostring(b.scope)
     end)
     return list
 end
 
--- Auto-Sell List API
-function DB.IsInAutoSellList(itemID)
+-- Auto-Sell List API (supports Account + Character scopes)
+function DB.GetAutoSellEntry(itemID, scope)
     if not ns.db or not itemID then
-        return false
+        return nil, nil
     end
-    return ns.db.autoSellItems[itemID] ~= nil
+    if scope == "CHARACTER" then
+        local entry = ns.charDb and ns.charDb.autoSellItems and ns.charDb.autoSellItems[itemID]
+        return entry, entry and "CHARACTER" or nil
+    elseif scope == "ACCOUNT" then
+        local entry = ns.db.autoSellItems[itemID]
+        return entry, entry and "ACCOUNT" or nil
+    end
+    if ns.charDb and ns.charDb.autoSellItems and ns.charDb.autoSellItems[itemID] then
+        return ns.charDb.autoSellItems[itemID], "CHARACTER"
+    end
+    if ns.db.autoSellItems[itemID] then
+        return ns.db.autoSellItems[itemID], "ACCOUNT"
+    end
+    return nil, nil
 end
 
-function DB.AddAutoSellItem(itemID, itemLink)
+function DB.IsInAutoSellList(itemID, scope)
+    local entry, foundScope = DB.GetAutoSellEntry(itemID, scope)
+    return entry ~= nil, foundScope
+end
+
+function DB.AddAutoSellItem(itemID, itemLink, scope)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return false, "INVALID"
@@ -393,68 +576,149 @@ function DB.AddAutoSellItem(itemID, itemLink)
         end
     end
 
+    local targetScope = DB.NormalizeScope(scope)
+    local store = GetStore(targetScope)
+
     local removedFromLock = false
-    if ns.db.lockedItems[itemID] then
-        ns.db.lockedItems[itemID] = nil
+    if store.lockedItems[itemID] then
+        store.lockedItems[itemID] = nil
         removedFromLock = true
     end
 
     local info = ns.Api.GetItemNameAndLink(itemID, itemLink)
-    ns.db.autoSellItems[itemID] = {
+    store.autoSellItems[itemID] = {
         itemID = itemID,
         name = info.name,
         link = info.link,
+        scope = targetScope,
         addedAt = time and time() or 0,
     }
-    ns.FireCallback("DB_CHANGED", "autosell_added", itemID)
-    return true, nil, removedFromLock
+    ns.FireCallback("DB_CHANGED", "autosell_added", itemID, targetScope)
+    return true, nil, removedFromLock, targetScope
 end
 
-function DB.RemoveAutoSellItem(itemID)
+function DB.RemoveAutoSellItem(itemID, scope)
     itemID = ns.ExtractItemID(itemID)
-    if not itemID or not ns.db or not ns.db.autoSellItems[itemID] then
-        return false
+    if not itemID or not ns.db then
+        return false, nil
     end
-    ns.db.autoSellItems[itemID] = nil
-    ns.FireCallback("DB_CHANGED", "autosell_removed", itemID)
-    return true
+    if scope == "CHARACTER" or scope == "ACCOUNT" then
+        local store = GetStore(scope)
+        if not store or not store.autoSellItems[itemID] then
+            return false, nil
+        end
+        store.autoSellItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "autosell_removed", itemID, scope)
+        return true, scope
+    end
+    if ns.charDb and ns.charDb.autoSellItems and ns.charDb.autoSellItems[itemID] then
+        ns.charDb.autoSellItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "autosell_removed", itemID, "CHARACTER")
+        return true, "CHARACTER"
+    end
+    if ns.db.autoSellItems[itemID] then
+        ns.db.autoSellItems[itemID] = nil
+        ns.FireCallback("DB_CHANGED", "autosell_removed", itemID, "ACCOUNT")
+        return true, "ACCOUNT"
+    end
+    return false, nil
 end
 
-function DB.ToggleAutoSellItem(itemID, itemLink)
+function DB.ToggleAutoSellItem(itemID, itemLink, scope)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return nil, "INVALID"
     end
-    if ns.db.autoSellItems[itemID] then
-        DB.RemoveAutoSellItem(itemID)
-        return false
-    else
-        local ok, reason, extra = DB.AddAutoSellItem(itemID, itemLink)
+    if scope == "CHARACTER" or scope == "ACCOUNT" then
+        local existing = DB.GetAutoSellEntry(itemID, scope)
+        if existing then
+            DB.RemoveAutoSellItem(itemID, scope)
+            return false, nil, false, scope
+        end
+        local ok, reason, extra, usedScope = DB.AddAutoSellItem(itemID, itemLink, scope)
         if not ok then
             return nil, reason, extra
         end
-        return true, nil, extra
+        return true, nil, extra, usedScope
+    end
+    local existing, foundScope = DB.GetAutoSellEntry(itemID)
+    if existing then
+        DB.RemoveAutoSellItem(itemID, foundScope)
+        return false, nil, false, foundScope
+    else
+        local ok, reason, extra, usedScope = DB.AddAutoSellItem(itemID, itemLink, nil)
+        if not ok then
+            return nil, reason, extra
+        end
+        return true, nil, extra, usedScope
     end
 end
 
-function DB.GetAutoSellItems()
+function DB.SetAutoSellItemScope(itemID, fromScope, toScope)
+    itemID = ns.ExtractItemID(itemID)
+    toScope = DB.NormalizeScope(toScope)
+    fromScope = DB.NormalizeScope(fromScope)
+    if not itemID or not ns.db or fromScope == toScope then
+        return false
+    end
+    local srcStore = GetStore(fromScope)
+    local dstStore = GetStore(toScope)
+    local entry = srcStore and srcStore.autoSellItems and srcStore.autoSellItems[itemID]
+    if not entry then
+        return false
+    end
+    if dstStore.lockedItems[itemID] then
+        dstStore.lockedItems[itemID] = nil
+    end
+    srcStore.autoSellItems[itemID] = nil
+    dstStore.autoSellItems[itemID] = {
+        itemID = itemID,
+        name = entry.name,
+        link = entry.link,
+        scope = toScope,
+        addedAt = entry.addedAt or (time and time() or 0),
+    }
+    ns.FireCallback("DB_CHANGED", "autosell_scope_changed", itemID, toScope)
+    return true, toScope
+end
+
+function DB.GetAutoSellItems(scopeFilter)
     local list = {}
     if not ns.db then
         return list
     end
-    for itemID, entry in pairs(ns.db.autoSellItems) do
-        local info = ns.Api.GetItemNameAndLink(itemID, entry.link)
-        table.insert(list, {
-            itemID = itemID,
-            name = info.name,
-            link = info.link,
-            icon = info.icon,
-            quality = info.quality,
-            sellPrice = info.sellPrice,
-        })
+
+    local function Collect(tbl, scope)
+        if not tbl then
+            return
+        end
+        for itemID, entry in pairs(tbl) do
+            local info = ns.Api.GetItemNameAndLink(itemID, entry.link)
+            table.insert(list, {
+                itemID = itemID,
+                scope = scope,
+                name = info.name,
+                link = info.link,
+                icon = info.icon,
+                quality = info.quality,
+                sellPrice = info.sellPrice,
+            })
+        end
     end
+
+    if not scopeFilter or scopeFilter == "ALL" or scopeFilter == "CHARACTER" then
+        Collect(ns.charDb and ns.charDb.autoSellItems, "CHARACTER")
+    end
+    if not scopeFilter or scopeFilter == "ALL" or scopeFilter == "ACCOUNT" then
+        Collect(ns.db.autoSellItems, "ACCOUNT")
+    end
+
     table.sort(list, function(a, b)
-        return tostring(a.name):lower() < tostring(b.name):lower()
+        local na, nb = tostring(a.name):lower(), tostring(b.name):lower()
+        if na ~= nb then
+            return na < nb
+        end
+        return tostring(a.scope) < tostring(b.scope)
     end)
     return list
 end

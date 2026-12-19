@@ -5,6 +5,8 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("ITEM_LOCK_CHANGED")
+eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
 eventFrame:RegisterEvent("MERCHANT_CLOSED")
 eventFrame:RegisterEvent("MERCHANT_UPDATE")
@@ -12,13 +14,14 @@ eventFrame:RegisterEvent("CURRENT_SPELL_CAST_CHANGED")
 eventFrame:RegisterEvent("DELETE_ITEM_CONFIRM")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 
 local function RefreshAllViews()
     if ns.BagOverlays then
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
     end
-    if ns.MerchantButton then
-        ns.MerchantButton.Update()
+    if ns.MerchantButton and ns.Api.IsMerchantOpen() then
+        ns.MerchantButton.ScheduleUpdate(0.05)
     end
     if ns.ConfigFrame then
         ns.ConfigFrame.Refresh()
@@ -35,17 +38,67 @@ ns.RegisterCallback("LOCALE_CHANGED", function()
 end)
 ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
     if ns.BagOverlays then
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
     end
-    if ns.MerchantButton then
+    if ns.MerchantButton and ns.Api.IsMerchantOpen() then
         ns.MerchantButton.Update()
     end
 end)
-ns.RegisterCallback("AUTOSELL_FINISHED", RefreshAllViews)
+ns.RegisterCallback("AUTOSELL_FINISHED", function()
+    if ns.BagOverlays then
+        ns.BagOverlays.ScheduleRefresh()
+    end
+    if ns.MerchantButton and ns.Api.IsMerchantOpen() then
+        ns.MerchantButton.Update()
+    end
+    if ns.ConfigFrame then
+        ns.ConfigFrame.Refresh()
+    end
+end)
+ns.RegisterCallback("SHARE_RECEIVED", function(offer)
+    if not offer or not offer.decoded then
+        return
+    end
+    local summary = ns.Share and ns.Share.FormatSummary(offer.decoded) or ""
+    ns.Print(ns.L.SHARE_RECEIVED_CHAT, offer.sender, summary)
+    ns.PlayLockSound(true)
+    if ns.ConfigFrame then
+        ns.ConfigFrame.Refresh()
+    end
+end)
 
-eventFrame:SetScript("OnEvent", function(_, event, arg1)
+-- Optional public API extensions for WeakAuras / third-party addons
+LockInventoryAPI = LockInventoryAPI or {}
+function LockInventoryAPI.IsProtected(bag, slot, itemID, itemLink)
+    return ns.Protection and ns.Protection.Evaluate(bag, slot, itemID, itemLink) or false
+end
+function LockInventoryAPI.IsAutoSell(itemID)
+    return ns.Database and ns.Database.IsInAutoSellList(itemID) or false
+end
+function LockInventoryAPI.LockItem(itemID, categoryKey, itemLink, scope)
+    return ns.Database and ns.Database.LockItem(itemID, categoryKey, itemLink, scope) or false
+end
+function LockInventoryAPI.UnlockItem(itemID, scope)
+    return ns.Database and ns.Database.UnlockItem(itemID, scope) or false
+end
+function LockInventoryAPI.ExportCategory(catKey, scopeFilter)
+    return ns.Share and ns.Share.ExportCategory(catKey, scopeFilter) or nil
+end
+function LockInventoryAPI.ImportString(str, opts)
+    return ns.Share and ns.Share.Import(str, opts) or false
+end
+
+-- Blizzard Addon Compartment entry point (minimap drawer)
+function LockInventory_OnAddonCompartmentClick()
+    if ns.ConfigFrame then
+        ns.ConfigFrame.Toggle()
+    end
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ns.Database.Init()
+        ns.Share.Init()
         ns.Guards.InstallHooks()
         ns.BagOverlays.InstallHooks()
         ns.Tooltip.InstallHooks()
@@ -54,6 +107,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         ns.Print(ns.L.ADDON_LOADED, ns.version)
 
     elseif event == "PLAYER_ENTERING_WORLD" then
+        if ns.BagOverlays and ns.BagOverlays.RegisterThirdPartyBagHooks then
+            ns.BagOverlays.RegisterThirdPartyBagHooks()
+        end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
 
@@ -62,27 +118,45 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         RefreshAllViews()
 
     elseif event == "BAG_UPDATE_DELAYED" then
+        if ns.AutoSell and ns.AutoSell.isSelling then
+            return
+        end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
+
+    elseif event == "ITEM_LOCK_CHANGED" then
+        if ns.Api.IsMerchantOpen() and not (ns.AutoSell and ns.AutoSell.isSelling) then
+            ns.MerchantButton.ScheduleUpdate(0.05)
+        end
+
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        if ns.Api.IsMerchantOpen() and not (ns.AutoSell and ns.AutoSell.isSelling) then
+            ns.MerchantButton.ScheduleUpdate(0.1)
+        end
+        if ns.ConfigFrame and ns.ConfigFrame.frame and ns.ConfigFrame.frame:IsShown() then
+            ns.ConfigFrame.Refresh()
+        end
 
     elseif event == "MERCHANT_SHOW" then
         ns.EquipmentSets.Refresh()
         ns.Guards.OnMerchantShow()
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
         ns.MerchantButton.OnMerchantShow()
         ns.AutoSell.OnMerchantShow()
 
     elseif event == "MERCHANT_CLOSED" then
         ns.Guards.OnMerchantClosed()
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
         ns.MerchantButton.OnMerchantClosed()
 
     elseif event == "MERCHANT_UPDATE" then
         ns.Guards.CheckEmergencyBuyback()
-        ns.MerchantButton.Update()
+        if not (ns.AutoSell and ns.AutoSell.isSelling) then
+            ns.MerchantButton.ScheduleUpdate(0.05)
+        end
 
     elseif event == "CURRENT_SPELL_CAST_CHANGED" then
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
 
     elseif event == "DELETE_ITEM_CONFIRM" then
         ns.Guards.CheckAndBlockDelete("DELETE_ITEM")
@@ -92,9 +166,30 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         ns.BagOverlays.HideAllBlockers()
 
     elseif event == "PLAYER_REGEN_ENABLED" then
-        ns.BagOverlays.RefreshAll()
+        ns.BagOverlays.ScheduleRefresh()
+
+    elseif event == "CHAT_MSG_ADDON" then
+        if ns.Share then
+            ns.Share.OnAddonMessage(arg1, arg2, arg3, arg4)
+        end
     end
 end)
+
+local function ParseOptionalScope(rest)
+    if type(rest) ~= "string" then
+        return nil, ""
+    end
+    local first, remainder = rest:match("^(%S+)%s+(.*)$")
+    if first then
+        local low = first:lower()
+        if low == "char" or low == "character" or low == "personagem" then
+            return "CHARACTER", remainder
+        elseif low == "acc" or low == "account" or low == "conta" then
+            return "ACCOUNT", remainder
+        end
+    end
+    return nil, rest
+end
 
 -- Slash commands: /li, /lockinv, /lockinventory
 SLASH_LOCKINVENTORY1 = "/li"
@@ -118,28 +213,76 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         if ns.Api.IsMerchantOpen() then
             ns.Guards.ToggleVendorBypass()
         else
-            ns.Print(ns.L.SLASH_HELP)
+            ns.Warn(ns.L.VENDOR_BYPASS_NO_MERCHANT)
         end
 
     elseif cmd == "sets" then
         ns.EquipmentSets.Refresh()
         ns.Print(ns.L.SETS_REFRESHED, ns.EquipmentSets.totalSetItems)
 
+    elseif cmd == "share" or cmd == "export" or cmd == "import" then
+        if rest == "" or cmd == "import" then
+            ns.ConfigFrame.OpenTab(3)
+            return
+        end
+        local groupArg, destArg = rest:match("^(%S+)%s*(.*)$")
+        if not groupArg or destArg == "" then
+            ns.ConfigFrame.OpenTab(3)
+            return
+        end
+        local encoded
+        local lowGroup = groupArg:lower()
+        if lowGroup == "all" then
+            encoded = ns.Share.ExportAll("ALL")
+        elseif lowGroup == "autosell" then
+            encoded = ns.Share.ExportAutoSell("ALL")
+        elseif lowGroup == "protected" then
+            encoded = ns.Share.ExportCategory("ALL", "ALL")
+        else
+            local foundKey = groupArg
+            for _, cat in ipairs(ns.Database.GetOrderedCategories()) do
+                if cat.key:lower() == lowGroup or cat.name:lower() == lowGroup then
+                    foundKey = cat.key
+                    break
+                end
+            end
+            encoded = ns.Share.ExportCategory(foundKey, "ALL")
+        end
+        if not encoded then
+            ns.Warn(ns.L.SHARE_EXPORT_EMPTY)
+            return
+        end
+        local lowDest = destArg:lower()
+        local channel, target = "WHISPER", destArg
+        if lowDest == "party" or lowDest == "raid" or lowDest == "guild" then
+            channel = lowDest:upper()
+            target = nil
+        end
+        local ok, res, decoded = ns.Share.SendInGame(encoded, channel, target)
+        if ok then
+            ns.Print(ns.L.SHARE_SENT_OK, ns.Share.FormatSummary(decoded), target or channel, res)
+        else
+            ns.Warn(ns.L.SHARE_SEND_FAILED, tostring(res))
+        end
+
     elseif cmd == "lock" then
-        local itemID = ns.ExtractItemID(rest)
+        local scope, itemText = ParseOptionalScope(rest)
+        local itemID = ns.ExtractItemID(itemText)
         if not itemID then
             ns.Warn(ns.L.UI_INVALID_ITEM)
             return
         end
-        local ok, catKey = ns.Database.LockItem(itemID, nil, rest:find("|H") and rest or nil)
+        local link = itemText:find("|H") and itemText or nil
+        local ok, catKey, _, usedScope = ns.Database.LockItem(itemID, nil, link, scope)
         if ok then
-            local meta = ns.Api.GetItemNameAndLink(itemID, rest:find("|H") and rest or nil)
-            ns.Print(ns.L.ITEM_LOCKED, meta.link, ns.Database.GetCategoryDisplayName(catKey))
+            local meta = ns.Api.GetItemNameAndLink(itemID, link)
+            ns.Print(ns.L.ITEM_LOCKED_SCOPE, meta.link, ns.Database.GetCategoryDisplayName(catKey), ns.Database.GetScopeDisplayName(usedScope))
         end
 
     elseif cmd == "unlock" then
-        local itemID = ns.ExtractItemID(rest)
-        if itemID and ns.Database.UnlockItem(itemID) then
+        local scope, itemText = ParseOptionalScope(rest)
+        local itemID = ns.ExtractItemID(itemText)
+        if itemID and ns.Database.UnlockItem(itemID, scope) then
             local meta = ns.Api.GetItemNameAndLink(itemID)
             ns.Print(ns.L.ITEM_UNLOCKED, meta.link)
         else
@@ -147,17 +290,19 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         end
 
     elseif cmd == "autosell" then
-        local itemID = ns.ExtractItemID(rest)
+        local scope, itemText = ParseOptionalScope(rest)
+        local itemID = ns.ExtractItemID(itemText)
         if not itemID then
             ns.Warn(ns.L.UI_INVALID_ITEM)
             return
         end
-        local added, errCode, extra = ns.Database.ToggleAutoSellItem(itemID, rest:find("|H") and rest or nil)
-        local meta = ns.Api.GetItemNameAndLink(itemID, rest:find("|H") and rest or nil)
+        local link = itemText:find("|H") and itemText or nil
+        local added, errCode, extra, usedScope = ns.Database.ToggleAutoSellItem(itemID, link, scope)
+        local meta = ns.Api.GetItemNameAndLink(itemID, link)
         if added == nil and errCode == "IN_SET" then
             ns.Warn(ns.L.ITEM_IN_SET_CANNOT_AUTOSELL, meta.link, tostring(extra))
         elseif added then
-            ns.Print(ns.L.ITEM_AUTOSELL_ADDED, meta.link)
+            ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, ns.Database.GetScopeDisplayName(usedScope))
         else
             ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
         end

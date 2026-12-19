@@ -6,7 +6,9 @@ ns.EquipmentSets = Sets
 -- Caches updated on EQUIPMENT_SETS_CHANGED / BAG_UPDATE_DELAYED
 Sets.byBagSlot = {}      -- ["bag:slot"] = { setName1, setName2, ... }
 Sets.byItemID = {}       -- [itemID] = { setName1, setName2, ... } (all items referenced in any set)
-Sets.fuzzyItemIDs = {}   -- [itemID] = { setName1, ... } (for ItemRack / fallback without exact bag:slot)
+Sets.fuzzyItemIDs = {}   -- [itemID] = { setName1, ... } (for ItemRack / fallback without exact location packing)
+Sets.locatedItemIDs = {} -- [itemID] = true (currently found equipped / in bags / in bank via Blizzard locations)
+Sets.missingItemIDs = {} -- [itemID] = { setName1, ... } (referenced in Blizzard set but currently missing)
 Sets.hasExactBlizzardLocations = false
 Sets.totalSetItems = 0
 
@@ -48,14 +50,20 @@ local function ScanBlizzardSets()
                         local bagItemID = itemID or ns.Api.GetContainerItemID(unpacked.bag, unpacked.slot)
                         if bagItemID and bagItemID > 0 then
                             AddSetName(Sets.byItemID, bagItemID, setName)
+                            Sets.locatedItemIDs[bagItemID] = true
                         end
                     elseif itemID and itemID > 0 then
                         -- Equipped or in bank
                         AddSetName(Sets.byItemID, itemID, setName)
+                        Sets.locatedItemIDs[itemID] = true
                     end
                 elseif itemID and itemID > 0 then
                     AddSetName(Sets.byItemID, itemID, setName)
-                    AddSetName(Sets.fuzzyItemIDs, itemID, setName)
+                    if loc == -1 or loc == 0 or loc == nil then
+                        AddSetName(Sets.missingItemIDs, itemID, setName)
+                    else
+                        AddSetName(Sets.fuzzyItemIDs, itemID, setName)
+                    end
                 end
             end
         elseif type(itemIDs) == "table" then
@@ -94,6 +102,8 @@ function Sets.Refresh()
     Sets.byBagSlot = {}
     Sets.byItemID = {}
     Sets.fuzzyItemIDs = {}
+    Sets.locatedItemIDs = {}
+    Sets.missingItemIDs = {}
     Sets.hasExactBlizzardLocations = false
 
     ScanBlizzardSets()
@@ -139,6 +149,21 @@ function Sets.IsItemIDInSet(itemID)
         return true, Sets.byItemID[itemID]
     end
     return false, nil
+end
+
+-- True when an itemID belongs to a set and is currently located (equipped/bank/bags)
+-- without being missing — useful to avoid false-positive buyback on sold duplicates.
+function Sets.IsDuplicateSafeForBuyback(itemID)
+    if not itemID or not Sets.hasExactBlizzardLocations then
+        return false
+    end
+    if Sets.fuzzyItemIDs[itemID] then
+        return false
+    end
+    if Sets.missingItemIDs[itemID] then
+        return false
+    end
+    return Sets.locatedItemIDs[itemID] == true
 end
 
 function Sets.GetSummaryList()

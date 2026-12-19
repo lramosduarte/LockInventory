@@ -3,6 +3,13 @@ local _, ns = ...
 ns.RegisterLocale("enUS", "English (US)", {
     ADDON_LOADED = "Loaded v%s. Type /li or /lockinv to open settings.",
 
+    -- Scopes
+    SCOPE_ACCOUNT = "Account",
+    SCOPE_CHARACTER = "Character",
+    SCOPE_ACCOUNT_SHORT = "Acc",
+    SCOPE_CHARACTER_SHORT = "Char",
+    SCOPE_ALL = "All Scopes",
+
     -- Categories
     CAT_AUTO = "Auto (Item Type)",
     CAT_EQUIPMENT = "Equipment",
@@ -16,12 +23,14 @@ ns.RegisterLocale("enUS", "English (US)", {
 
     -- Lock & Protection Messages
     ITEM_LOCKED = "Locked %s |cff9e9e9e(Category: %s)|r",
+    ITEM_LOCKED_SCOPE = "Locked %s |cff9e9e9e(Category: %s — %s)|r",
     ITEM_UNLOCKED = "Unlocked %s",
     ITEM_LOCKED_BY_SET_NOTICE = "%s is also protected by Equipment Set (%s).",
     ITEM_IN_SET_CANNOT_AUTOSELL = "Cannot add %s to Auto-Sell: item belongs to Equipment Set (%s).",
     ITEM_LOCKED_REMOVED_FOR_AUTOSELL = "Removed %s from Lock list and added to Auto-Sell.",
     ITEM_AUTOSELL_REMOVED_FOR_LOCK = "Removed %s from Auto-Sell and added to Lock list.",
     ITEM_AUTOSELL_ADDED = "Added %s to Auto-Sell list.",
+    ITEM_AUTOSELL_ADDED_SCOPE = "Added %s to Auto-Sell list |cff9e9e9e(%s)|r.",
     ITEM_AUTOSELL_REMOVED = "Removed %s from Auto-Sell list.",
     SETS_REFRESHED = "Equipment sets refreshed (%d items).",
 
@@ -33,6 +42,7 @@ ns.RegisterLocale("enUS", "English (US)", {
 
     -- Reasons
     REASON_MANUAL_LOCK = "Locked: %s",
+    REASON_MANUAL_LOCK_SCOPE = "Locked: %s (%s)",
     REASON_DEFAULT_LIST = "Default Protected List",
     REASON_EQUIPMENT_SET = "Equipment Set: %s",
     REASON_QUEST_ITEM = "Quest Item",
@@ -40,7 +50,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     -- Tooltip
     TOOLTIP_PROTECTED = "Protected",
     TOOLTIP_AUTOSELL = "Auto-Sell: Marked to sell at vendor",
-    TOOLTIP_HINT_LOCK = "Alt+LeftClick to lock/unlock",
+    TOOLTIP_AUTOSELL_SCOPE = "Auto-Sell (%s): Marked to sell at vendor",
 
     -- Auto-Sell
     SELL_BTN_LABEL = "Sell (%d)",
@@ -53,11 +63,12 @@ ns.RegisterLocale("enUS", "English (US)", {
     SELL_PREVIEW_TOTAL = "Estimated Sale Total:",
     SELL_PREVIEW_GREY = "Grey / Junk (%d):",
     SELL_PREVIEW_LIST = "Auto-Sell List (%d):",
-    SELL_BTN_TOOLTIP_BREAKDOWN = "Grey/Junk: %d  |  Auto-Sell List: %d",
     SELL_BTN_TOOLTIP_MORE = "... and %d more item(s)",
     SELL_BTN_TOOLTIP_AUTO_ON = "Auto-Sell on vendor open: |cff4caf50ENABLED|r",
     SELL_BTN_TOOLTIP_AUTO_OFF = "Auto-Sell on vendor open: |cffff9800MANUAL (button only)|r",
     SELL_BTN_TOOLTIP_HINT = "Left-Click: Sell queued items  |  Right-Click: Open Lock Inventory",
+    SELL_LOG_ITEM = "Sold %s%s — %s",
+    SELL_LOG_ITEM_STACK = "Sold %s%s x%d — %s",
     SELL_DONE = "Sold %d item stack(s) for %s.",
     SELL_NONE = "No items to sell.",
     SELL_IN_PROGRESS = "Selling is already in progress...",
@@ -66,6 +77,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     -- Temporary Vendor Lock Bypass
     VENDOR_BYPASS_ENABLED = "Vendor lock |cffff9800temporarily paused|r for this merchant visit (re-enables when closing the vendor).",
     VENDOR_BYPASS_DISABLED = "Vendor lock protection |cff4caf50re-enabled|r.",
+    VENDOR_BYPASS_NO_MERCHANT = "Open a merchant window first to toggle temporary vendor bypass.",
     BYPASS_TOOLTIP_TITLE = "Lock Inventory — Vendor Lock",
     BYPASS_TOOLTIP_ACTIVE = "Status: |cff4caf50ACTIVE|r (protected items are blocked from selling)",
     BYPASS_TOOLTIP_PAUSED = "Status: |cffff5252TEMPORARILY PAUSED|r (this vendor visit only)",
@@ -75,6 +87,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     -- UI Tabs & Controls
     TAB_PROTECTED = "Protected",
     TAB_AUTOSELL = "Auto-Sell",
+    TAB_SHARE = "Share",
     TAB_SETTINGS = "Settings",
 
     UI_DROP_PROTECTED = "Drag item here or enter ItemID/Link to Lock",
@@ -85,8 +98,10 @@ ns.RegisterLocale("enUS", "English (US)", {
     UI_CREATE = "Create",
     UI_DELETE_CATEGORY = "Delete Cat.",
     UI_ALL_CATEGORIES = "All Categories",
-    UI_TARGET_CATEGORY = "Mouse-Lock Target:",
+    UI_TARGET_CATEGORY = "Target Cat.:",
     UI_FILTER_CATEGORY = "Category:",
+    UI_FILTER_SCOPE = "Scope:",
+    UI_ADD_SCOPE = "Add To:",
     UI_EQUIP_SETS_HEADER = "Protected Equipment Sets (%d items)",
     UI_PROTECTED_ITEMS_HEADER = "Locked Items (%d)",
     UI_AUTOSELL_ITEMS_HEADER = "Auto-Sell List (%d items)",
@@ -97,15 +112,54 @@ ns.RegisterLocale("enUS", "English (US)", {
     UI_CAT_DELETED = "Category '%s' deleted (items moved to Misc).",
     UI_CAT_EMPTY_NAME = "Enter a category name.",
     UI_INVALID_ITEM = "Invalid item. Drag an item or paste a valid ItemID/Link.",
-    UI_CATEGORY_ENABLED = "Category protection active",
-    UI_OPEN_BAGS_TIP = "Tip: Use %s on any bag item to Lock/Unlock, or %s to toggle Auto-Sell.",
-    UI_BLIZZ_DESC = "Protect items from selling, deleting, and disenchanting using mouse-lock, categories, equipment sets, and configurable Auto-Sell.",
+    UI_CATEGORY_ENABLED = "Active",
+    UI_OPEN_BAGS_TIP = "Tip: %s to Lock/Unlock (%s), %s for Auto-Sell.",
+    UI_BLIZZ_DESC = "Protect items from selling, deleting, and disenchanting using mouse-lock, categories, Account/Character scopes, equipment sets, Auto-Sell, and list sharing.",
     UI_OPEN_PROTECTED_BTN = "Protected Items",
     UI_OPEN_AUTOSELL_BTN = "Auto-Sell List",
+    UI_OPEN_SHARE_BTN = "Export / Share",
+
+    -- Share / Export / Import
+    SHARE_EXPORT_HEADER = "Export & Share Lists",
+    SHARE_SOURCE_LABEL = "Export Group:",
+    SHARE_SOURCE_ALL_PROTECTED = "All Protected",
+    SHARE_SOURCE_AUTOSELL = "Auto-Sell List",
+    SHARE_SOURCE_FULL = "Full (Protected + Auto-Sell)",
+    SHARE_EXPORT_BTN = "Generate String",
+    SHARE_SEND_BTN = "Send In-Game",
+    SHARE_CHANNEL_LABEL = "Channel:",
+    SHARE_CHANNEL_WHISPER = "Whisper",
+    SHARE_CHANNEL_PARTY = "Party",
+    SHARE_CHANNEL_RAID = "Raid",
+    SHARE_CHANNEL_GUILD = "Guild",
+    SHARE_TARGET_PLACEHOLDER = "Player name (Whisper)",
+    SHARE_USE_TARGET_BTN = "Target",
+    SHARE_TEXT_PLACEHOLDER = "Click 'Generate String' to export, or paste a shared string here to import...",
+    SHARE_IMPORT_SCOPE_LABEL = "Import Into:",
+    SHARE_IMPORT_MODE_LABEL = "Mode:",
+    SHARE_MODE_MERGE = "Merge",
+    SHARE_MODE_REPLACE = "Replace Group",
+    SHARE_IMPORT_BTN = "Import String",
+    SHARE_CLEAR_BTN = "Clear",
+    SHARE_EXPORT_OK = "Exported %d protected and %d Auto-Sell item(s). Press Ctrl+C to copy.",
+    SHARE_EXPORT_EMPTY = "Nothing to export in the selected group/scope.",
+    SHARE_IMPORT_OK = "Imported into %s: +%d protected, +%d Auto-Sell (%d skipped).",
+    SHARE_IMPORT_INVALID = "Invalid or corrupted share string (%s).",
+    SHARE_SENT_OK = "Shared list (%s) via %s (%d chunk(s)).",
+    SHARE_SEND_FAILED = "Could not send shared list: %s.",
+    SHARE_ERR_MISSING_TARGET = "enter a player name for Whisper",
+    SHARE_ERR_NOT_IN_GROUP = "you are not in a Party",
+    SHARE_ERR_NOT_IN_RAID = "you are not in a Raid",
+    SHARE_ERR_NOT_IN_GUILD = "you are not in a Guild",
+    SHARE_RECEIVED_CHAT = "%s shared a Lock Inventory list (%s). Open /li -> Share to review and import.",
+    SHARE_OFFER_BANNER = "Incoming from %s: %s",
+    SHARE_OFFER_IMPORT = "Import Offer",
+    SHARE_OFFER_DISMISS = "Dismiss",
 
     -- Settings
     SET_AUTOSELL_ON_OPEN = "Auto-Sell automatically when opening a vendor",
     SET_SELL_GREY = "Include Grey (Poor/Junk) items when selling",
+    SET_LOG_SOLD_ITEMS = "Log each sold item individually in chat",
     SET_PROTECT_SETS = "Protect all items in Equipment Sets (Blizzard + ItemRack)",
     SET_PROTECT_DEFAULT = "Protect built-in Default Essentials list (Hearthstone, tools, etc.)",
     SET_PROTECT_QUEST = "Protect Quest items automatically",
@@ -116,6 +170,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_SHOW_BAG_ICONS = "Show padlock / set / coin icons on bag slots",
     SET_SHOW_TOOLTIP = "Show protection & Auto-Sell status in item tooltips",
     SET_DEBUG = "Enable debug logs in chat",
+    SET_DEFAULT_SCOPE = "Default scope for new Lock / Auto-Sell items:",
     SET_LOCK_KEYBIND = "Mouse shortcut to Lock / Unlock:",
     SET_AUTOSELL_KEYBIND = "Mouse shortcut for Auto-Sell list:",
     SET_LANGUAGE = "Language (install Locale packs for more):",
@@ -129,5 +184,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell (sell now) | /li sets (rescan sets) | /li lock <itemLink/ID> | /li unlock <itemLink/ID> | /li autosell <itemLink/ID> | /li cat add <name>",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li bypass | /li sets | /li share | /li lock [char|acc] <item> | /li unlock [char|acc] <item> | /li autosell [char|acc] <item> | /li cat add <name>",
 })

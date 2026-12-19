@@ -46,16 +46,21 @@ function ns.GetLanguageSetting()
     return activeOverride or "AUTO"
 end
 
-function ns.SetLanguage(code)
+function ns.SetLanguage(code, persist)
+    if persist == nil then
+        persist = true
+    end
     if not code or code == "AUTO" then
         activeOverride = "AUTO"
-    elseif locales[code] then
+    elseif type(code) == "string" and code ~= "" then
+        -- Keep requested locale even if an external language pack hasn't loaded yet;
+        -- ResolveActiveLocale() falls back to client/enUS until RegisterLocale() runs.
         activeOverride = code
     else
         activeOverride = "AUTO"
     end
 
-    if ns.db and ns.db.settings then
+    if persist and ns.db and ns.db.settings then
         ns.db.settings.language = activeOverride
     end
     if ns.Database and ns.Database.RefreshCategoryNames then

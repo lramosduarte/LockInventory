@@ -6,6 +6,8 @@ ns.MerchantButton = MerchantBtn
 MerchantBtn.button = nil
 MerchantBtn.preview = nil
 MerchantBtn.bypassBtn = nil
+MerchantBtn._updateScheduled = false
+MerchantBtn._merchantHooksInstalled = false
 
 local function ShowButtonTooltip(anchor)
     if not GameTooltip then
@@ -209,6 +211,16 @@ function MerchantBtn.Init()
     MerchantBtn.bypassBtn = bypassBtn
     MerchantBtn.button = btn
     MerchantBtn.preview = preview
+
+    if not MerchantBtn._merchantHooksInstalled and MerchantFrame.HookScript then
+        MerchantBtn._merchantHooksInstalled = true
+        MerchantFrame:HookScript("OnShow", function()
+            MerchantBtn.ScheduleUpdate(0)
+        end)
+        MerchantFrame:HookScript("OnHide", function()
+            MerchantBtn.OnMerchantClosed()
+        end)
+    end
 end
 
 local function UpdateBypassVisual()
@@ -230,6 +242,17 @@ local function UpdateBypassVisual()
     end
 end
 
+function MerchantBtn.ScheduleUpdate(delay)
+    if MerchantBtn._updateScheduled then
+        return
+    end
+    MerchantBtn._updateScheduled = true
+    ns.Api.After(delay or 0.05, function()
+        MerchantBtn._updateScheduled = false
+        MerchantBtn.Update()
+    end)
+end
+
 function MerchantBtn.Update()
     if not MerchantBtn.button then
         MerchantBtn.Init()
@@ -241,6 +264,10 @@ function MerchantBtn.Update()
         return
     end
     if not ns.Api.IsMerchantOpen() then
+        return
+    end
+    -- Avoid thrashing scans per-slot while AutoSell batch is running
+    if ns.AutoSell and ns.AutoSell.isSelling then
         return
     end
 
@@ -284,6 +311,12 @@ function MerchantBtn.OnMerchantShow()
         MerchantBtn.button:Show()
         MerchantBtn.Update()
     end
+    -- Deferred safety sync in case MerchantFrame / bag locks / item cache settle 1-2 frames after MERCHANT_SHOW
+    ns.Api.After(0.15, function()
+        if ns.Api.IsMerchantOpen() then
+            MerchantBtn.Update()
+        end
+    end)
 end
 
 function MerchantBtn.OnMerchantClosed()

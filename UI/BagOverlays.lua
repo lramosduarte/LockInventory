@@ -4,9 +4,11 @@ local Overlays = {}
 ns.BagOverlays = Overlays
 
 Overlays._hookedButtons = setmetatable({}, { __mode = "k" })
-Overlays._managedButtons = {} -- Weak-referenced list of discovered Blizzard container buttons
+Overlays._managedButtons = setmetatable({}, { __mode = "v" }) -- Weak-referenced list of discovered container buttons
 Overlays._lastClickStamp = { bag = nil, slot = nil, at = 0 }
 Overlays._hooksInstalled = false
+Overlays._refreshScheduled = false
+Overlays._baganatorRegistered = false
 
 local function Now()
     return (GetTime and GetTime()) or (os.clock and os.clock()) or 0
@@ -42,11 +44,15 @@ local function GetBagAndSlotFromButton(btn)
         bag = btn:GetBagID()
     elseif btn.bagID ~= nil then
         bag = btn.bagID
+    elseif type(btn.bag) == "number" then
+        bag = btn.bag
     elseif btn.GetParent then
         local parent = btn:GetParent()
         if parent then
             if parent.GetBagID then
                 bag = parent:GetBagID()
+            elseif parent.bagID ~= nil then
+                bag = parent.bagID
             elseif parent.GetID then
                 bag = parent:GetID()
             end
@@ -57,6 +63,8 @@ local function GetBagAndSlotFromButton(btn)
         slot = btn:GetSlotIndex()
     elseif btn.slotID ~= nil then
         slot = btn.slotID
+    elseif type(btn.slot) == "number" then
+        slot = btn.slot
     elseif btn.GetID then
         slot = btn:GetID()
     end
@@ -98,14 +106,15 @@ function Overlays.TryHandleModifiedClick(bag, slot, mouseButton)
     last.at = now
 
     if isLockClick then
-        local nowLocked, catKey, removedAutoSell = ns.Database.ToggleLockItem(itemID, nil, meta.link)
+        local nowLocked, catKey, removedAutoSell, usedScope = ns.Database.ToggleLockItem(itemID, nil, meta.link)
         ns.PlayLockSound(nowLocked)
         if nowLocked then
             local catName = ns.Database.GetCategoryDisplayName(catKey)
+            local scopeName = ns.Database.GetScopeDisplayName(usedScope)
             if removedAutoSell then
                 ns.Print(ns.L.ITEM_AUTOSELL_REMOVED_FOR_LOCK, meta.link)
             end
-            ns.Print(ns.L.ITEM_LOCKED, meta.link, catName)
+            ns.Print(ns.L.ITEM_LOCKED_SCOPE, meta.link, catName, scopeName)
         else
             ns.Print(ns.L.ITEM_UNLOCKED, meta.link)
             if ns.db.settings.protectEquipmentSets and ns.EquipmentSets then
@@ -115,7 +124,7 @@ function Overlays.TryHandleModifiedClick(bag, slot, mouseButton)
                 end
             end
         end
-        Overlays.RefreshAll()
+        Overlays.ScheduleRefresh()
         if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() and GameTooltip.SetBagItem then
             pcall(GameTooltip.SetBagItem, GameTooltip, bag, slot)
         end
@@ -127,7 +136,7 @@ function Overlays.TryHandleModifiedClick(bag, slot, mouseButton)
         if StackSplitFrame and StackSplitFrame.IsShown and StackSplitFrame:IsShown() then
             StackSplitFrame:Hide()
         end
-        local added, errCode, extra = ns.Database.ToggleAutoSellItem(itemID, meta.link)
+        local added, errCode, extra, usedScope = ns.Database.ToggleAutoSellItem(itemID, meta.link)
         if added == nil and errCode == "IN_SET" then
             ns.PlayBlockedSound()
             ns.Warn(ns.L.ITEM_IN_SET_CANNOT_AUTOSELL, meta.link, tostring(extra))
@@ -135,15 +144,16 @@ function Overlays.TryHandleModifiedClick(bag, slot, mouseButton)
         end
         ns.PlayLockSound(added == true)
         if added then
+            local scopeName = ns.Database.GetScopeDisplayName(usedScope)
             if extra then
                 ns.Print(ns.L.ITEM_LOCKED_REMOVED_FOR_AUTOSELL, meta.link)
             else
-                ns.Print(ns.L.ITEM_AUTOSELL_ADDED, meta.link)
+                ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, scopeName)
             end
         else
             ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
         end
-        Overlays.RefreshAll()
+        Overlays.ScheduleRefresh()
         if GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown() and GameTooltip.SetBagItem then
             pcall(GameTooltip.SetBagItem, GameTooltip, bag, slot)
         end
@@ -298,9 +308,21 @@ function Overlays.UpdateButton(btn)
             if mode == "DISENCHANT" then
                 blocker.dim:SetColorTexture(0.28, 0.05, 0.35, 0.55)
                 blocker.lockTex:SetVertexColor(1.0, 0.35, 0.35, 1.0)
+                if blocker.SetPassThroughButtons then
+                    blocker:SetPassThroughButtons()
+                end
+                blocker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             else
                 blocker.dim:SetColorTexture(0.06, 0.06, 0.09, 0.50)
                 blocker.lockTex:SetVertexColor(1.0, 0.84, 0.25, 1.0)
+                -- In SELL mode, pass LeftButton through so players can still drag, Shift+Link,
+                -- Ctrl+DressUp, and Alt+Unlock without toggling bypass; only RightButton sells.
+                if blocker.SetPassThroughButtons then
+                    blocker:SetPassThroughButtons("LeftButton")
+                    blocker:RegisterForClicks("RightButtonUp")
+                else
+                    blocker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                end
             end
             -- Hide corner badge while centered blocker padlock is visible to avoid double padlock overlap
             badge:Hide()
@@ -315,16 +337,72 @@ function Overlays.HideAllBlockers()
     if ns.Api.IsInCombat() then
         return
     end
-    for i = 1, #Overlays._managedButtons do
-        local btn = Overlays._managedButtons[i]
+    for _, btn in pairs(Overlays._managedButtons) do
         if btn and btn._lockInvBlocker then
             btn._lockInvBlocker:Hide()
         end
     end
 end
 
+function Overlays.RefreshContainerFrame(frame)
+    if not frame or not ns.db then
+        return
+    end
+    if ns.AutoSell and ns.AutoSell.isSelling then
+        return
+    end
+    if frame.EnumerateValidItems then
+        for _, itemButton in frame:EnumerateValidItems() do
+            Overlays.UpdateButton(itemButton)
+        end
+    elseif frame.size and frame.GetName then
+        local baseName = frame:GetName()
+        if baseName then
+            for j = 1, frame.size do
+                local btn = _G[baseName .. "Item" .. j]
+                if btn then
+                    Overlays.UpdateButton(btn)
+                end
+            end
+        end
+    end
+end
+
+local function RefreshThirdPartyBagAddons()
+    -- 1. ElvUI Container Slots
+    if _G.ElvUI_ContainerFrame and type(_G.ElvUI_ContainerFrame.Bags) == "table" then
+        for _, bagTable in pairs(_G.ElvUI_ContainerFrame.Bags) do
+            if type(bagTable) == "table" then
+                for _, slotBtn in pairs(bagTable) do
+                    if type(slotBtn) == "table" and slotBtn.GetObjectType then
+                        Overlays.UpdateButton(slotBtn)
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2. Baganator (refresh registered corner widgets + any discovered managed buttons)
+    if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
+        pcall(_G.Baganator.API.RequestItemButtonsRefresh)
+    end
+
+    -- 3. Any already-discovered Bagnon / BetterBags / custom buttons
+    for _, btn in pairs(Overlays._managedButtons) do
+        if btn and btn.IsShown and btn:IsShown() then
+            local bag, slot = GetBagAndSlotFromButton(btn)
+            if bag ~= nil and slot ~= nil then
+                Overlays.UpdateButton(btn)
+            end
+        end
+    end
+end
+
 function Overlays.RefreshAll()
     if not ns.db then
+        return
+    end
+    if ns.AutoSell and ns.AutoSell.isSelling then
         return
     end
 
@@ -339,28 +417,107 @@ function Overlays.RefreshAll()
     local numFrames = NUM_CONTAINER_FRAMES or 13
     for i = 1, numFrames do
         local frame = _G["ContainerFrame" .. i]
-        if frame then
-            if frame.EnumerateValidItems then
-                for _, itemButton in frame:EnumerateValidItems() do
-                    Overlays.UpdateButton(itemButton)
-                end
-            elseif frame.size then
-                for j = 1, frame.size do
-                    local btn = _G["ContainerFrame" .. i .. "Item" .. j]
-                    if btn then
-                        Overlays.UpdateButton(btn)
+        if frame and (not frame.IsShown or frame:IsShown()) then
+            Overlays.RefreshContainerFrame(frame)
+        end
+    end
+
+    -- 3. Third-party bag addons (ElvUI, Baganator, Bagnon, BetterBags)
+    RefreshThirdPartyBagAddons()
+end
+
+-- Coalesced 1-frame debounced refresh to prevent refresh storms on BAG_UPDATE_DELAYED / UpdateItems
+function Overlays.ScheduleRefresh()
+    if Overlays._refreshScheduled then
+        return
+    end
+    Overlays._refreshScheduled = true
+    ns.Api.After(0, function()
+        Overlays._refreshScheduled = false
+        Overlays.RefreshAll()
+    end)
+end
+
+local function RegisterThirdPartyBagHooks()
+    -- Baganator native Corner Widget API
+    if not Overlays._baganatorRegistered and _G.Baganator and _G.Baganator.API and _G.Baganator.API.RegisterCornerWidget then
+        Overlays._baganatorRegistered = true
+        pcall(function()
+            _G.Baganator.API.RegisterCornerWidget(
+                "Lock Inventory",
+                "lockinventory_status",
+                function(widget, details)
+                    if not ns.db or not ns.db.settings.showBagIcons or not details or not details.itemID then
+                        widget:Hide()
+                        return false
                     end
+                    local bag = details.bagID
+                    local slot = details.slotID
+                    local isProt, reasonCode = ns.Protection.Evaluate(bag, slot, details.itemID, details.itemLink)
+                    if isProt then
+                        if reasonCode == "EQUIPMENT_SET" then
+                            widget:SetTexture(ns.Constants.ICONS.SET)
+                            widget:SetVertexColor(0.4, 0.85, 1.0, 1.0)
+                        else
+                            widget:SetTexture(ns.Constants.ICONS.LOCK)
+                            widget:SetVertexColor(1.0, 0.84, 0.25, 1.0)
+                        end
+                        widget:Show()
+                        return true
+                    elseif ns.Database.IsInAutoSellList(details.itemID) then
+                        widget:SetTexture(ns.Constants.ICONS.AUTOSELL)
+                        widget:SetVertexColor(1.0, 0.85, 0.2, 1.0)
+                        widget:Show()
+                        return true
+                    end
+                    widget:Hide()
+                    return false
+                end,
+                function(itemButton)
+                    local tex = itemButton:CreateTexture(nil, "OVERLAY")
+                    tex:SetSize(14, 14)
+                    return tex
+                end,
+                { corner = "top_left", priority = 2 }
+            )
+        end)
+    end
+
+    -- Bagnon / Combuctor ItemSlot update hook
+    if hooksecurefunc and _G.Bagnon and _G.Bagnon.Item and _G.Bagnon.Item.Update then
+        hooksecurefunc(_G.Bagnon.Item, "Update", function(self)
+            Overlays.UpdateButton(self)
+        end)
+    end
+
+    -- BetterBags item button update hook (if global AceAddon registered)
+    if hooksecurefunc and _G.LibStub then
+        local ok, ace = pcall(_G.LibStub, "AceAddon-3.0", true)
+        if ok and ace and ace.GetAddon then
+            local bbOk, betterBags = pcall(ace.GetAddon, ace, "BetterBags", true)
+            if bbOk and betterBags and betterBags.GetModule then
+                local modOk, itemsMod = pcall(betterBags.GetModule, betterBags, "ItemFrame", true)
+                if modOk and itemsMod and itemsMod.itemProto and itemsMod.itemProto.SetItem then
+                    hooksecurefunc(itemsMod.itemProto, "SetItem", function(self)
+                        if self.button then
+                            Overlays.UpdateButton(self.button)
+                        end
+                    end)
                 end
             end
         end
     end
 end
 
+Overlays.RegisterThirdPartyBagHooks = RegisterThirdPartyBagHooks
+
 function Overlays.InstallHooks()
     if Overlays._hooksInstalled then
         return
     end
     Overlays._hooksInstalled = true
+
+    RegisterThirdPartyBagHooks()
 
     if not hooksecurefunc then
         return
@@ -390,26 +547,32 @@ function Overlays.InstallHooks()
             if focus then
                 local bag, slot = GetBagAndSlotFromButton(focus)
                 if bag ~= nil and slot ~= nil then
-                    Overlays.TryHandleModifiedClick(bag, slot, nil)
+                    -- HandleModifiedItemClick only fires on LeftButton modified clicks in WoW;
+                    -- pass actual clicked button so RightButton keybinds don't false-trigger.
+                    local clickedBtn = (GetMouseButtonClicked and GetMouseButtonClicked()) or "LeftButton"
+                    Overlays.TryHandleModifiedClick(bag, slot, clickedBtn)
                 end
             end
         end)
     end
 
-    -- Hook container updates so badges & blockers stay synced when bags open/update
-    if ContainerFrameCombinedBags and ContainerFrameCombinedBags.UpdateItems then
-        hooksecurefunc(ContainerFrameCombinedBags, "UpdateItems", function()
-            Overlays.RefreshAll()
-        end)
-    end
+    -- Hook container updates (avoid double-hooking ContainerFrameCombinedBags when ContainerFrameMixin exists)
     if ContainerFrameMixin and ContainerFrameMixin.UpdateItems then
-        hooksecurefunc(ContainerFrameMixin, "UpdateItems", function()
-            Overlays.RefreshAll()
+        hooksecurefunc(ContainerFrameMixin, "UpdateItems", function(frame)
+            Overlays.RefreshContainerFrame(frame)
+        end)
+    elseif ContainerFrameCombinedBags and ContainerFrameCombinedBags.UpdateItems then
+        hooksecurefunc(ContainerFrameCombinedBags, "UpdateItems", function(frame)
+            Overlays.RefreshContainerFrame(frame)
         end)
     end
     if ContainerFrame_Update then
-        hooksecurefunc("ContainerFrame_Update", function()
-            Overlays.RefreshAll()
+        hooksecurefunc("ContainerFrame_Update", function(frame)
+            if frame then
+                Overlays.RefreshContainerFrame(frame)
+            else
+                Overlays.ScheduleRefresh()
+            end
         end)
     end
 end

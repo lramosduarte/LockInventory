@@ -5,11 +5,17 @@ ns.Guards = Guards
 
 Guards._lastPicked = nil         -- { bag, slot, itemID, link, at }
 Guards._lastDestructiveCast = nil -- { name, at }
+Guards._lastSoldAttempts = {}    -- Ring/queue of recent UseContainerItem / cursor sell attempts during vendor visit
 Guards._buybackSnapshotCount = 0
 Guards._buybackSnapshotLastLink = nil
+Guards._buybackSnapshotSig = nil
 Guards._buybackInProgress = false
+Guards._buybackPendingItemID = nil
 Guards._tempVendorBypass = false
+Guards._merchantOpen = false
 Guards._hooksInstalled = false
+
+local MAX_BUYBACK_SLOTS = 12
 
 local function Now()
     return (GetTime and GetTime()) or (os.clock and os.clock()) or 0
@@ -177,25 +183,112 @@ function Guards.CheckAndBlockDelete(popupName)
     return true
 end
 
+local function BuildBuybackSignature(count)
+    if count <= 0 then
+        return "0"
+    end
+    local parts = { tostring(count) }
+    for i = 1, count do
+        local link = ns.Api.GetBuybackItemLink(i) or ""
+        local _, _, price, qty = ns.Api.GetBuybackItemInfo(i)
+        table.insert(parts, link .. ":" .. tostring(qty or "") .. ":" .. tostring(price or ""))
+    end
+    return table.concat(parts, "|")
+end
+
+local function PruneSoldAttempts(now)
+    local kept = {}
+    for i = 1, #Guards._lastSoldAttempts do
+        local entry = Guards._lastSoldAttempts[i]
+        if (now - entry.at) <= 5 then
+            table.insert(kept, entry)
+        end
+    end
+    Guards._lastSoldAttempts = kept
+end
+
+local function ConsumeSoldAttempt(itemID)
+    local now = Now()
+    PruneSoldAttempts(now)
+    for i = #Guards._lastSoldAttempts, 1, -1 do
+        local entry = Guards._lastSoldAttempts[i]
+        if entry.itemID == itemID then
+            table.remove(Guards._lastSoldAttempts, i)
+            return entry
+        end
+    end
+    return nil
+end
+
+local function HasProtectedSoldAttempt(itemID)
+    local now = Now()
+    PruneSoldAttempts(now)
+    for i = #Guards._lastSoldAttempts, 1, -1 do
+        local entry = Guards._lastSoldAttempts[i]
+        if entry.itemID == itemID and entry.isProtected then
+            return true
+        end
+    end
+    return false
+end
+
+function Guards.RecordSellAttempt(bag, slot, itemID, link)
+    if not ns.Api.IsMerchantOpen() or Guards._tempVendorBypass then
+        return
+    end
+    if ns.AutoSell and ns.AutoSell.isSelling then
+        return
+    end
+    itemID = itemID or (bag ~= nil and slot ~= nil and ns.Api.GetContainerItemID(bag, slot)) or ns.ExtractItemID(link)
+    if not itemID then
+        return
+    end
+    link = link or (bag ~= nil and slot ~= nil and ns.Api.GetContainerItemLink(bag, slot))
+    local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
+    local now = Now()
+    PruneSoldAttempts(now)
+    table.insert(Guards._lastSoldAttempts, {
+        bag = bag,
+        slot = slot,
+        itemID = itemID,
+        link = link,
+        isProtected = isProt == true,
+        reasonCode = reasonCode,
+        reasonText = reasonText,
+        at = now,
+    })
+    while #Guards._lastSoldAttempts > 16 do
+        table.remove(Guards._lastSoldAttempts, 1)
+    end
+end
+
 function Guards.OnMerchantShow()
+    Guards._merchantOpen = true
     local count = ns.Api.GetNumBuybackItems()
     Guards._buybackSnapshotCount = count
     Guards._buybackSnapshotLastLink = count > 0 and ns.Api.GetBuybackItemLink(count) or nil
+    Guards._buybackSnapshotSig = BuildBuybackSignature(count)
     Guards._buybackInProgress = false
+    Guards._buybackPendingItemID = nil
+    Guards._lastSoldAttempts = {}
     Guards._tempVendorBypass = false
 end
 
 function Guards.OnMerchantClosed()
+    Guards._merchantOpen = false
     Guards._buybackSnapshotCount = 0
     Guards._buybackSnapshotLastLink = nil
+    Guards._buybackSnapshotSig = nil
     Guards._buybackInProgress = false
+    Guards._buybackPendingItemID = nil
+    Guards._lastSoldAttempts = {}
     if Guards._tempVendorBypass then
         Guards._tempVendorBypass = false
         ns.FireCallback("BLOCK_MODE_CHANGED")
     end
 end
 
--- Emergency safety net: if a protected item is sold via macro or another addon,
+-- Emergency safety net: if a protected item is sold via macro, drag-drop, or another addon,
 -- immediately buy it back on MERCHANT_UPDATE.
 function Guards.CheckEmergencyBuyback()
     if not ns.db or not ns.db.settings.autoBuyback then
@@ -212,43 +305,79 @@ function Guards.CheckEmergencyBuyback()
     if count <= 0 then
         Guards._buybackSnapshotCount = 0
         Guards._buybackSnapshotLastLink = nil
+        Guards._buybackSnapshotSig = "0"
         return false
     end
 
     local latestLink = ns.Api.GetBuybackItemLink(count)
+    local latestSig = BuildBuybackSignature(count)
+    local itemID = ns.ExtractItemID(latestLink)
+
     local isNewSale = (count > Guards._buybackSnapshotCount) or
-                      (latestLink ~= nil and latestLink ~= Guards._buybackSnapshotLastLink)
+                      (latestLink ~= nil and latestLink ~= Guards._buybackSnapshotLastLink) or
+                      (latestSig ~= Guards._buybackSnapshotSig) or
+                      (count >= MAX_BUYBACK_SLOTS and itemID ~= nil and HasProtectedSoldAttempt(itemID))
 
     if not isNewSale then
         return false
     end
 
     -- Update snapshot before acting
+    local prevCount = Guards._buybackSnapshotCount
     Guards._buybackSnapshotCount = count
     Guards._buybackSnapshotLastLink = latestLink
+    Guards._buybackSnapshotSig = latestSig
 
-    local itemID = ns.ExtractItemID(latestLink)
     if not itemID then
         return false
     end
 
-    local isProt, _, reasonText = ns.Protection.Evaluate(nil, nil, itemID, latestLink)
+    -- Check if we recorded exact bag/slot protection state right before the sale
+    local attempt = ConsumeSoldAttempt(itemID)
+    local isProt, reasonCode, reasonText
+    if attempt ~= nil then
+        isProt = attempt.isProtected
+        reasonCode = attempt.reasonCode
+        reasonText = attempt.reasonText
+    else
+        isProt, reasonCode, reasonText = ns.Protection.Evaluate(nil, nil, itemID, latestLink)
+        -- Avoid false-positive buyback when selling an unprotected duplicate of an equipped Equipment Set piece
+        if isProt and reasonCode == "EQUIPMENT_SET" and ns.EquipmentSets then
+            ns.EquipmentSets.Refresh()
+            if ns.EquipmentSets.IsDuplicateSafeForBuyback(itemID) then
+                isProt = false
+            end
+        end
+    end
+
     if not isProt then
         return false
     end
 
     Guards._buybackInProgress = true
+    Guards._buybackPendingItemID = itemID
     ns.Api.BuybackItem(count)
     ns.PlayBlockedSound()
     ns.Warn(ns.L.AUTO_BUYBACK_TRIGGERED, latestLink, reasonText or ns.L.TOOLTIP_PROTECTED)
 
-    -- Refresh snapshot after buyback resolves
+    -- Refresh snapshot after buyback resolves and check if another protected item was sold right before it
+    local expectedMinCount = math.max(0, prevCount)
     ns.Api.After(0.15, function()
         Guards._buybackInProgress = false
+        Guards._buybackPendingItemID = nil
         if ns.Api.IsMerchantOpen() then
             local newCount = ns.Api.GetNumBuybackItems()
-            Guards._buybackSnapshotCount = newCount
-            Guards._buybackSnapshotLastLink = newCount > 0 and ns.Api.GetBuybackItemLink(newCount) or nil
+            if newCount > expectedMinCount then
+                -- Keep snapshot at expectedMinCount so a second rapid sale in the same tick is also caught
+                Guards._buybackSnapshotCount = expectedMinCount
+                Guards._buybackSnapshotLastLink = expectedMinCount > 0 and ns.Api.GetBuybackItemLink(expectedMinCount) or nil
+                Guards._buybackSnapshotSig = BuildBuybackSignature(expectedMinCount)
+                Guards.CheckEmergencyBuyback()
+            else
+                Guards._buybackSnapshotCount = newCount
+                Guards._buybackSnapshotLastLink = newCount > 0 and ns.Api.GetBuybackItemLink(newCount) or nil
+                Guards._buybackSnapshotSig = BuildBuybackSignature(newCount)
+            end
         end
     end)
     return true
@@ -281,7 +410,7 @@ function Guards.InstallHooks()
     Guards._hooksInstalled = true
 
     if hooksecurefunc then
-        -- Track last picked up bag slot for accurate Delete protection
+        -- Track last picked up bag slot for accurate Delete & Drag-Sell protection
         if C_Container and C_Container.PickupContainerItem then
             hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
                 Guards.OnPickupContainerItem(bag, slot)
@@ -289,6 +418,32 @@ function Guards.InstallHooks()
         elseif PickupContainerItem then
             hooksecurefunc("PickupContainerItem", function(bag, slot)
                 Guards.OnPickupContainerItem(bag, slot)
+            end)
+        end
+
+        -- Track UseContainerItem calls while vendor is open for accurate bag/slot Emergency Buyback
+        if C_Container and C_Container.UseContainerItem then
+            hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+                Guards.RecordSellAttempt(bag, slot)
+            end)
+        elseif UseContainerItem then
+            hooksecurefunc("UseContainerItem", function(bag, slot)
+                Guards.RecordSellAttempt(bag, slot)
+            end)
+        end
+
+        -- Track cursor sales (e.g. dragging an item onto MerchantFrame)
+        if SellCursorItem then
+            hooksecurefunc("SellCursorItem", function()
+                local cursorType, cursorItemID, cursorLink = ns.Api.GetCursorInfo()
+                if cursorType == "item" and cursorItemID then
+                    local bag, slot
+                    if Guards._lastPicked and Guards._lastPicked.itemID == cursorItemID and (Now() - Guards._lastPicked.at) <= 15 then
+                        bag = Guards._lastPicked.bag
+                        slot = Guards._lastPicked.slot
+                    end
+                    Guards.RecordSellAttempt(bag, slot, cursorItemID, cursorLink)
+                end
             end)
         end
 
