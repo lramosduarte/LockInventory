@@ -56,6 +56,9 @@ local function ShowButtonTooltip(anchor)
             if entry.stackCount and entry.stackCount > 1 then
                 label = label .. " x" .. tostring(entry.stackCount)
             end
+            if entry.minKeep and entry.minKeep > 0 then
+                label = label .. " |cff80cbc4(" .. string.format(ns.L.SELL_BTN_KEEP_SUFFIX, entry.minKeep) .. ")|r"
+            end
             local tag = entry.source == "AUTOSELL_LIST" and ns.L.SELL_BTN_TAG_LIST or ns.L.SELL_BTN_TAG_JUNK
             GameTooltip:AddDoubleLine(tag .. label, ns.FormatMoney(entry.totalPrice), 1, 1, 1, 1, 0.85, 0.25)
         end

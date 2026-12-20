@@ -37,6 +37,9 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     ITEM_AUTOSELL_ADDED = "%s adicionado à lista de Auto-Sell.",
     ITEM_AUTOSELL_ADDED_SCOPE = "%s adicionado à lista de Auto-Sell |cff9e9e9e(%s)|r.",
     ITEM_AUTOSELL_REMOVED = "%s removido da lista de Auto-Sell.",
+    ITEM_MIN_KEEP_UPDATED = "Quantidade mínima de %s atualizada para %d.",
+    ITEM_MIN_KEEP_CLEARED_LOCKED = "Atualizado %s para proteger todas as cópias.",
+    ITEM_MIN_KEEP_CLEARED_AUTOSELL = "Atualizado %s para vender todas as cópias no Auto-Sell.",
     SETS_REFRESHED = "Sets de equipamento atualizados (%d itens).",
 
     -- Guard Warnings
@@ -48,20 +51,28 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     -- Reasons
     REASON_MANUAL_LOCK = "Bloqueado: %s",
     REASON_MANUAL_LOCK_SCOPE = "Bloqueado: %s (%s)",
+    REASON_MANUAL_LOCK_SCOPE_MIN = "Bloqueado: %s (%s) — Mín: %d",
     REASON_DEFAULT_LIST = "Lista Padrão de Proteção",
+    REASON_DEFAULT_LIST_MIN = "Lista Padrão de Proteção — Mín: %d",
+    REASON_AUTOSELL_MIN_KEEP = "Reserva Protegida (%s) — Mín: %d",
     REASON_EQUIPMENT_SET = "Set de Equipamento: %s",
     REASON_QUEST_ITEM = "Item de Missão",
 
     -- Tooltip
     TOOLTIP_PROTECTED = "Protegido",
+    TOOLTIP_PROTECTED_PARTIAL_SELL = "Protegido (Mín: %d) — Auto-Sell venderá %d de excesso",
+    TOOLTIP_EXCESS_UNLOCKED = "Excesso liberado para venda (mantendo %d de %d)",
     TOOLTIP_AUTOSELL = "Auto-Sell: Marcado para venda no NPC",
     TOOLTIP_AUTOSELL_SCOPE = "Auto-Sell (%s): Marcado para venda no NPC",
+    TOOLTIP_AUTOSELL_EXCESS_SCOPE = "Auto-Sell (%s): Excesso (mantendo %d)",
+    TOOLTIP_AUTOSELL_KEEP_SCOPE = "Auto-Sell (%s): Manter mín. %d (vender excesso)",
 
     -- Auto-Sell
     SELL_BTN_LABEL = "Vender (%d)",
     SELL_BTN_EMPTY = "Vender (0)",
     SELL_BTN_TAG_LIST = "|cffff8a65[Lista]|r ",
     SELL_BTN_TAG_JUNK = "|cff9e9e9e[Junk]|r ",
+    SELL_BTN_KEEP_SUFFIX = "manter %d",
     SELL_BTN_TOOLTIP_TITLE = "Lock Inventory — Vender Itens",
     SELL_BTN_TOOLTIP_EMPTY = "Nenhum item vendável (cinza ou lista Auto-Sell) encontrado nas bolsas.",
     SELL_BTN_TOOLTIP_SUMMARY = "%d slot(s) na fila de venda",
@@ -99,6 +110,10 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     UI_DROP_AUTOSELL = "Arraste um item aqui ou digite ItemID/Link para Auto-Sell",
     UI_ADD = "Adicionar",
     UI_REMOVE = "Remover",
+    UI_MIN_KEEP_LABEL = "Mín:",
+    UI_MIN_KEEP_ALL = "Todos",
+    UI_MIN_KEEP_TIP_LOCKED = "Quantidade mínima para manter nas bolsas (0 ou vazio = proteger todos). Cópias excedentes acima desse valor ficam liberadas para venda.",
+    UI_MIN_KEEP_TIP_AUTOSELL = "Quantidade mínima para manter nas bolsas (0 ou vazio = vender todos). O Auto-Sell vende apenas o excesso acima desse valor e protege o mínimo.",
     UI_NEW_CATEGORY = "Nova Categoria",
     UI_CREATE = "Criar",
     UI_DELETE_CATEGORY = "Excluir Cat.",
@@ -189,5 +204,5 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     KEY_DISABLED = "Desativado",
 
     -- Slash help
-    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li bypass | /li sets | /li share | /li lock [char|acc] <item> | /li unlock [char|acc] <item> | /li autosell [char|acc] <item> | /li cat add <nome>",
+    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li bypass | /li sets | /li share | /li lock [char|acc] <item> [minKeep] | /li unlock [char|acc] <item> | /li autosell [char|acc] <item> [minKeep] | /li cat add <nome>",
 })

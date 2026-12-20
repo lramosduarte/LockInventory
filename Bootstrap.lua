@@ -75,11 +75,20 @@ end
 function LockInventoryAPI.IsAutoSell(itemID)
     return ns.Database and ns.Database.IsInAutoSellList(itemID) or false
 end
-function LockInventoryAPI.LockItem(itemID, categoryKey, itemLink, scope)
-    return ns.Database and ns.Database.LockItem(itemID, categoryKey, itemLink, scope) or false
+function LockInventoryAPI.LockItem(itemID, categoryKey, itemLink, scope, minKeep)
+    return ns.Database and ns.Database.LockItem(itemID, categoryKey, itemLink, scope, minKeep) or false
 end
 function LockInventoryAPI.UnlockItem(itemID, scope)
     return ns.Database and ns.Database.UnlockItem(itemID, scope) or false
+end
+function LockInventoryAPI.SetMinKeep(itemID, minKeep, listType, scope)
+    if not ns.Database then
+        return false
+    end
+    if type(listType) == "string" and listType:upper() == "AUTOSELL" then
+        return ns.Database.SetAutoSellItemMinKeep(itemID, minKeep, scope)
+    end
+    return ns.Database.SetLockedItemMinKeep(itemID, minKeep, scope)
 end
 function LockInventoryAPI.ExportCategory(catKey, scopeFilter)
     return ns.Share and ns.Share.ExportCategory(catKey, scopeFilter) or nil
@@ -191,6 +200,30 @@ local function ParseOptionalScope(rest)
     return nil, rest
 end
 
+local function ParseItemAndOptionalMinKeep(text)
+    if type(text) ~= "string" then
+        return nil, nil, nil
+    end
+    local trimmed = text:match("^%s*(.-)%s*$")
+    if trimmed == "" then
+        return nil, nil, nil
+    end
+    -- Case 1: WoW item link followed by optional trailing number: "|c...|Hitem:...|h[Name]|h|r 20"
+    local linkPart, trailingNum = trimmed:match("^(.-|r)%s+(%d+)$")
+    if linkPart and linkPart:find("|H") then
+        return ns.ExtractItemID(linkPart), linkPart, tonumber(trailingNum)
+    end
+    if trimmed:find("|H") then
+        return ns.ExtractItemID(trimmed), trimmed, nil
+    end
+    -- Case 2: Numeric ItemID followed by optional minKeep: "4001 20"
+    local idStr, keepStr = trimmed:match("^(%d+)%s+(%d+)$")
+    if idStr then
+        return tonumber(idStr), nil, tonumber(keepStr)
+    end
+    return ns.ExtractItemID(trimmed), nil, nil
+end
+
 -- Slash commands: /li, /lockinv, /lockinventory
 SLASH_LOCKINVENTORY1 = "/li"
 SLASH_LOCKINVENTORY2 = "/lockinv"
@@ -267,16 +300,23 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     elseif cmd == "lock" then
         local scope, itemText = ParseOptionalScope(rest)
-        local itemID = ns.ExtractItemID(itemText)
+        local itemID, link, minKeep = ParseItemAndOptionalMinKeep(itemText)
         if not itemID then
             ns.Warn(ns.L.UI_INVALID_ITEM)
             return
         end
-        local link = itemText:find("|H") and itemText or nil
-        local ok, catKey, _, usedScope = ns.Database.LockItem(itemID, nil, link, scope)
+        local ok, catKey, _, usedScope = ns.Database.LockItem(itemID, nil, link, scope, minKeep)
         if ok then
             local meta = ns.Api.GetItemNameAndLink(itemID, link)
             ns.Print(ns.L.ITEM_LOCKED_SCOPE, meta.link, ns.Database.GetCategoryDisplayName(catKey), ns.Database.GetScopeDisplayName(usedScope))
+            if minKeep ~= nil then
+                local norm = ns.Database.NormalizeMinKeep(minKeep)
+                if norm > 0 then
+                    ns.Print(ns.L.ITEM_MIN_KEEP_UPDATED, meta.link, norm)
+                else
+                    ns.Print(ns.L.ITEM_MIN_KEEP_CLEARED_LOCKED, meta.link)
+                end
+            end
         end
 
     elseif cmd == "unlock" then
@@ -291,20 +331,34 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     elseif cmd == "autosell" then
         local scope, itemText = ParseOptionalScope(rest)
-        local itemID = ns.ExtractItemID(itemText)
+        local itemID, link, minKeep = ParseItemAndOptionalMinKeep(itemText)
         if not itemID then
             ns.Warn(ns.L.UI_INVALID_ITEM)
             return
         end
-        local link = itemText:find("|H") and itemText or nil
-        local added, errCode, extra, usedScope = ns.Database.ToggleAutoSellItem(itemID, link, scope)
         local meta = ns.Api.GetItemNameAndLink(itemID, link)
-        if added == nil and errCode == "IN_SET" then
-            ns.Warn(ns.L.ITEM_IN_SET_CANNOT_AUTOSELL, meta.link, tostring(extra))
-        elseif added then
-            ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, ns.Database.GetScopeDisplayName(usedScope))
+        if minKeep ~= nil then
+            local ok, errCode, extra, usedScope = ns.Database.AddAutoSellItem(itemID, link, scope, minKeep)
+            if not ok and errCode == "IN_SET" then
+                ns.Warn(ns.L.ITEM_IN_SET_CANNOT_AUTOSELL, meta.link, tostring(extra))
+            elseif ok then
+                ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, ns.Database.GetScopeDisplayName(usedScope))
+                local norm = ns.Database.NormalizeMinKeep(minKeep)
+                if norm > 0 then
+                    ns.Print(ns.L.ITEM_MIN_KEEP_UPDATED, meta.link, norm)
+                else
+                    ns.Print(ns.L.ITEM_MIN_KEEP_CLEARED_AUTOSELL, meta.link)
+                end
+            end
         else
-            ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
+            local added, errCode, extra, usedScope = ns.Database.ToggleAutoSellItem(itemID, link, scope)
+            if added == nil and errCode == "IN_SET" then
+                ns.Warn(ns.L.ITEM_IN_SET_CANNOT_AUTOSELL, meta.link, tostring(extra))
+            elseif added then
+                ns.Print(ns.L.ITEM_AUTOSELL_ADDED_SCOPE, meta.link, ns.Database.GetScopeDisplayName(usedScope))
+            else
+                ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
+            end
         end
 
     elseif cmd == "cat" then

@@ -96,6 +96,7 @@ local state = {
     equipmentSets = {},
     buyback = {},
     soldSlots = {},
+    splitSells = {},
     boughtBackIndices = {},
     hiddenPopups = {},
     cursorCleared = 0,
@@ -198,7 +199,7 @@ local function NewWidget()
             elseif k == "CreateTexture" or k == "CreateFontString" then return function() return NewWidget() end
             elseif k == "HasFocus" then return function() return false end
             elseif k == "TitleText" or k == "TitleContainer"
-                or k == "_lockInvBadge" or k == "_lockInvBlocker"
+                or k == "_lockInvBadge" or k == "_lockInvBlocker" or k == "_rows"
                 or k == "GetBagID" or k == "GetSlotIndex" or k == "GetParent" or k == "GetID" then
                 return nil
             else return function() end end
@@ -270,11 +271,33 @@ C_Container = {
     UseContainerItem = function(bag, slot)
         local item = state.bags[bag] and state.bags[bag][slot]
         if item then
-            table.insert(state.soldSlots, { bag = bag, slot = slot, itemID = item.itemID })
+            table.insert(state.soldSlots, { bag = bag, slot = slot, itemID = item.itemID, count = item.stackCount or 1 })
             state.bags[bag][slot] = nil
         end
     end,
+    SplitContainerItem = function(bag, slot, amount)
+        local item = state.bags[bag] and state.bags[bag][slot]
+        if item and amount and amount > 0 and amount < (item.stackCount or 1) then
+            local meta = state.items[item.itemID]
+            state.cursor = { "item", item.itemID, item.hyperlink or (meta and meta.link), amount, bag, slot }
+        end
+    end,
 }
+
+SellCursorItem = function()
+    if state.cursor and state.cursor[1] == "item" then
+        local itemID, amount, bag, slot = state.cursor[2], state.cursor[4] or 1, state.cursor[5], state.cursor[6]
+        if bag ~= nil and slot ~= nil and state.bags[bag] and state.bags[bag][slot] then
+            local cur = state.bags[bag][slot]
+            cur.stackCount = (cur.stackCount or 1) - amount
+            if cur.stackCount <= 0 then
+                state.bags[bag][slot] = nil
+            end
+        end
+        table.insert(state.splitSells, { bag = bag, slot = slot, itemID = itemID, count = amount })
+        state.cursor = nil
+    end
+end
 
 C_Item = {
     GetItemInfo = function(item)
@@ -891,6 +914,217 @@ do
     ns.BagOverlays.RegisterThirdPartyBagHooks()
     assertTrue(baganatorRegistered, "Must register Baganator corner widget when Baganator API is present")
     print("[PASS] Test N: BagOverlays LeftButton pass-through in SELL mode, DISENCHANT full block, and Baganator API")
+end
+
+-- Test O: Minimum Keep (minKeep) on Protected Items (manual excess selling + grey excess + scope switch)
+do
+    state.bags = { [0] = {} }
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+    ns.Database.UnlockItem(4001, "CHARACTER")
+    ns.Database.RemoveAutoSellItem(4001, "ACCOUNT")
+    ns.Database.RemoveAutoSellItem(4001, "CHARACTER")
+
+    -- Lock Major Healing Potion (4001) keeping at least 20
+    ns.Database.LockItem(4001, "consumable", nil, "ACCOUNT", 20)
+    assertEq(ns.Database.GetLockedItem(4001, "ACCOUNT").minKeep, 20, "Locked item stores minKeep=20")
+
+    -- Bags have 20 + 5 = 25 potions -> stack of 20 protected, stack of 5 unlocked (excess)
+    state.bags[0][1] = { itemID = 4001, stackCount = 20 }
+    state.bags[0][2] = { itemID = 4001, stackCount = 5 }
+
+    local protFull, rCode, rText = ns.Protection.Evaluate(0, 1, 4001)
+    assertTrue(protFull, "Stack of 20 must be protected to keep min 20")
+    assertEq(rCode, "MANUAL_LOCK", "Reason code stays MANUAL_LOCK")
+    assertTrue(tostring(rText):find("20") ~= nil, "Reason text mentions minKeep 20")
+
+    local protExcess = ns.Protection.Evaluate(0, 2, 4001)
+    assertFalse(protExcess, "Excess stack of 5 must be unlocked for manual selling")
+
+    -- Locked item NOT in Auto-Sell and NOT grey -> Auto-Sell must NOT sell the excess stack
+    local sellCountLockedOnly = ns.Protection.GetAutoSellAmount(0, 2)
+    assertEq(sellCountLockedOnly, 0, "Locked-only item excess must not be auto-sold unless in Auto-Sell or grey")
+
+    -- Single stack of 20 with minKeep=15 -> slot must remain protected against right-click selling whole stack
+    state.bags[0] = { [1] = { itemID = 4001, stackCount = 20 } }
+    ns.Database.SetLockedItemMinKeep(4001, 15, "ACCOUNT")
+    assertTrue(ns.Protection.Evaluate(0, 1, 4001), "Partial stack 20 with minKeep=15 must stay manually protected")
+
+    -- Moving scope preserves minKeep
+    local moved = ns.Database.SetLockedItemScope(4001, "ACCOUNT", "CHARACTER")
+    assertTrue(moved, "Scope switch succeeded")
+    assertEq(ns.Database.GetLockedItem(4001, "CHARACTER").minKeep, 15, "minKeep preserved across scope switch")
+
+    -- Locked Grey Junk with minKeep=10 and 15 in bags -> protects 10, Auto-Sell sells 5 excess
+    ns.Database.LockItem(1001, "misc", nil, "ACCOUNT", 10)
+    state.bags[0] = {
+        [1] = { itemID = 1001, stackCount = 10 },
+        [2] = { itemID = 1001, stackCount = 5 },
+    }
+    ns.db.settings.sellGreyItems = true
+    assertTrue(ns.Protection.Evaluate(0, 1, 1001), "Grey stack of 10 protected by minKeep=10")
+    assertFalse(ns.Protection.Evaluate(0, 2, 1001), "Grey excess stack of 5 unlocked")
+    local greySellAmt, greySource = ns.Protection.GetAutoSellAmount(0, 2)
+    assertEq(greySellAmt, 5, "Auto-Sell queues 5 excess grey units")
+    assertEq(greySource, "GREY_JUNK", "Source is GREY_JUNK")
+
+    ns.Database.UnlockItem(4001, "CHARACTER")
+    ns.Database.UnlockItem(1001, "ACCOUNT")
+    print("[PASS] Test O: Protected items minKeep (reserve lock, excess unlock, grey excess, scope persistence)")
+end
+
+-- Test P: Auto-Sell with minKeep (partial stack auto-split, multi-stack excess, reserve guard & buyback)
+do
+    state.merchantOpen = true
+    state.soldSlots = {}
+    state.splitSells = {}
+    state.buyback = {}
+    state.boughtBackIndices = {}
+    state.cursor = nil
+    ns.Guards.OnMerchantShow()
+
+    -- Add Linen Cloth (2001, 50c each) to Auto-Sell with minKeep = 15
+    ns.Database.AddAutoSellItem(2001, nil, "ACCOUNT", 15)
+    assertEq(ns.Database.GetAutoSellEntry(2001, "ACCOUNT").minKeep, 15, "Auto-Sell stores minKeep=15")
+
+    -- Case 1: Single stack of 20 -> manually protected, Auto-Sell splits & sells 5, leaving exactly 15!
+    state.bags = { [0] = { [1] = { itemID = 2001, stackCount = 20 } } }
+    local isProtManual, rCode = ns.Protection.Evaluate(0, 1, 2001)
+    assertTrue(isProtManual, "Single stack of 20 with Auto-Sell minKeep=15 must be protected against manual right-click")
+    assertEq(rCode, "AUTOSELL_MIN_KEEP", "Reason code is AUTOSELL_MIN_KEEP")
+
+    local queue, stats = ns.AutoSell.ScanSellableItems()
+    assertEq(stats.count, 1, "1 partial entry queued")
+    assertEq(queue[1].stackCount, 5, "Queued sell count must be exactly 5 excess units")
+    assertTrue(queue[1].isPartial, "Queued entry flagged as partial split")
+    assertEq(stats.totalCopper, 5 * 50, "Gold preview reflects only the 5 excess units (250c)")
+
+    local ok, soldStacks, earned = ns.AutoSell.SellAll(false)
+    assertTrue(ok, "SellAll partial split succeeded")
+    assertEq(soldStacks, 1, "Sold 1 partial stack")
+    assertEq(earned, 250, "Earned exactly 250c for 5 units")
+    assertEq(#state.splitSells, 1, "Used SplitContainerItem + SellCursorItem once")
+    assertEq(state.splitSells[1].count, 5, "Split sold exactly 5 units")
+    assertEq(state.bags[0][1].stackCount, 15, "Exactly 15 units remain in bag!")
+
+    -- Running Auto-Sell again with exactly 15 in bag sells nothing
+    local _, statsAfter = ns.AutoSell.ScanSellableItems()
+    assertEq(statsAfter.count, 0, "Nothing queued when bag count == minKeep")
+
+    -- Case 2: Multi-stack (12 + 8 + 5 = 25) with minKeep = 15 -> sells full stack of 5 first, then splits 5 from 8 -> leaves 12 + 3 = 15!
+    state.soldSlots = {}
+    state.splitSells = {}
+    state.bags = {
+        [0] = {
+            [1] = { itemID = 2001, stackCount = 12 },
+            [2] = { itemID = 2001, stackCount = 8 },
+            [3] = { itemID = 2001, stackCount = 5 },
+        },
+    }
+    assertTrue(ns.Protection.Evaluate(0, 1, 2001), "Stack 12 protected")
+    assertTrue(ns.Protection.Evaluate(0, 2, 2001), "Stack 8 protected manually (needed to reach 15)")
+    assertFalse(ns.Protection.Evaluate(0, 3, 2001), "Stack 5 unlocked (pure excess)")
+
+    local qMulti, sMulti = ns.AutoSell.ScanSellableItems()
+    assertEq(sMulti.count, 2, "2 slots queued (whole stack of 5 + partial split of 5)")
+    assertEq(qMulti[1].slot, 3, "Whole excess stack (slot 3) ordered before partial split")
+    assertFalse(qMulti[1].isPartial, "First entry is whole stack")
+    assertEq(qMulti[2].slot, 2, "Partial split (slot 2) ordered second")
+    assertTrue(qMulti[2].isPartial, "Second entry is partial split")
+    assertEq(sMulti.totalCopper, 10 * 50, "Total preview equals 10 excess units (500c)")
+
+    local ok2, sold2, earned2 = ns.AutoSell.SellAll(false)
+    assertTrue(ok2, "Multi-stack SellAll succeeded")
+    assertEq(sold2, 2, "Sold 2 entries (1 whole + 1 split)")
+    assertEq(earned2, 500, "Earned 500c for 10 units")
+    assertEq(state.bags[0][3], nil, "Whole excess stack of 5 completely sold")
+    assertEq(state.bags[0][1].stackCount, 12, "Protected stack of 12 untouched")
+    assertEq(state.bags[0][2].stackCount, 3, "Partial stack reduced from 8 to 3 (12 + 3 = 15)")
+    assertEq(ns.Protection.GetItemTotalBagCount(2001), 15, "Total remaining in bags is exactly 15")
+
+    -- Case 3: Emergency buyback respects minKeep (ignores excess sales, recovers drops below minKeep)
+    state.buyback = {}
+    state.boughtBackIndices = {}
+    ns.Guards.OnMerchantShow()
+
+    -- Another addon sold excess leaving 15 in bags (>= minKeep 15) -> NO false buyback
+    table.insert(state.buyback, state.items[2001].link)
+    assertFalse(ns.Guards.CheckEmergencyBuyback(), "Must NOT buyback when remaining >= minKeep")
+
+    -- Another addon sold stack dropping bags to 10 (< minKeep 15) -> MUST trigger buyback!
+    state.bags[0][1].stackCount = 10
+    state.bags[0][2] = nil
+    table.insert(state.buyback, state.items[2001].link)
+    assertTrue(ns.Guards.CheckEmergencyBuyback(), "MUST buyback when external sale drops count below minKeep")
+    assertEq(#state.boughtBackIndices, 1, "BuybackItem called once")
+
+    -- Case 4: Account Auto-Sell (minKeep=0) + Character Lock (minKeep=10) -> keeps 10 and auto-sells excess!
+    ns.Database.SetAutoSellItemMinKeep(2001, 0, "ACCOUNT")
+    ns.Database.LockItem(2001, "reagent", nil, "CHARACTER", 10)
+    state.bags = { [0] = { [1] = { itemID = 2001, stackCount = 14 } } }
+    local crossSell, crossSrc, _, _, crossPartial, crossMin = ns.Protection.GetAutoSellAmount(0, 1)
+    assertEq(crossSell, 4, "Cross-scope Character minKeep=10 + Account Auto-Sell sells 4 excess")
+    assertEq(crossSrc, "AUTOSELL_LIST", "Cross-scope source is AUTOSELL_LIST")
+    assertTrue(crossPartial, "Cross-scope sell is partial")
+    assertEq(crossMin, 10, "Effective minKeep is 10")
+
+    ns.Database.UnlockItem(2001, "CHARACTER")
+    ns.Database.RemoveAutoSellItem(2001, "ACCOUNT")
+    print("[PASS] Test P: Auto-Sell minKeep (partial split, multi-stack excess, emergency buyback, cross-scope)")
+end
+
+-- Test Q: Share Export/Import with minKeep + Slash Commands + ConfigFrame minKeep UI
+do
+    local okCat, keepCatKey = ns.Database.CreateCategory("Consumables Keep")
+    assertTrue(okCat, "Create category for minKeep share test")
+    ns.Database.LockItem(4001, keepCatKey, nil, "ACCOUNT", 20)
+    ns.Database.AddAutoSellItem(2001, nil, "ACCOUNT", 15)
+
+    local encoded = ns.Share.ExportBundle({ categories = { keepCatKey }, includeAutoSell = true, scopeFilter = "ALL" })
+    assertTrue(encoded ~= nil, "Export with minKeep succeeds")
+    assertTrue(encoded:find("4001=20") ~= nil, "Export encodes protected minKeep as id=20")
+    assertTrue(encoded:find("2001=15") ~= nil, "Export encodes Auto-Sell minKeep as id=15")
+
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+    ns.Database.RemoveAutoSellItem(2001, "ACCOUNT")
+
+    local impOk = ns.Share.Import(encoded, { scope = "CHARACTER", mode = "MERGE" })
+    assertTrue(impOk, "Import with minKeep succeeds")
+    assertEq(ns.Database.GetLockedItem(4001, "CHARACTER").minKeep, 20, "Imported protected item restores minKeep=20")
+    assertEq(ns.Database.GetAutoSellEntry(2001, "CHARACTER").minKeep, 15, "Imported Auto-Sell item restores minKeep=15")
+
+    -- Slash commands with optional minKeep
+    SlashCmdList["LOCKINVENTORY"]("lock acc 3001 3")
+    assertEq(ns.Database.GetLockedItem(3001, "ACCOUNT").minKeep, 3, "Slash /li lock acc 3001 3 sets minKeep=3")
+    SlashCmdList["LOCKINVENTORY"]("autosell char 6001 2")
+    assertEq(ns.Database.GetAutoSellEntry(6001, "CHARACTER").minKeep, 2, "Slash /li autosell char 6001 2 sets minKeep=2")
+
+    -- Verify ConfigFrame refreshes both tabs cleanly with minKeep controls & interactive edit commit
+    ns.ConfigFrame.OpenTab(1)
+    local p1Rows = ns.ConfigFrame.frame.panels[1].scrollContent._rows
+    assertTrue(type(p1Rows) == "table" and #p1Rows >= 2, "Tab 1 populated rows")
+    ns.ConfigFrame.OpenTab(2)
+    local p2Rows = ns.ConfigFrame.frame.panels[2].scrollContent._rows
+    assertTrue(type(p2Rows) == "table" and #p2Rows >= 2, "Tab 2 populated rows")
+    -- Find row for item 2001 in Tab 2 and simulate typing "25" + pressing Enter
+    local edited2001 = false
+    for i = 2, #p2Rows do
+        local r = p2Rows[i]
+        if r and r:IsShown() and r.minKeepEdit and r.minKeepEdit:IsShown() and r.minKeepEdit:GetText() == "15" then
+            r.minKeepEdit:SetText("25")
+            r.minKeepEdit._scripts["OnEnterPressed"](r.minKeepEdit)
+            edited2001 = true
+            break
+        end
+    end
+    assertTrue(edited2001, "Simulated editing minKeepEdit in Auto-Sell tab")
+    assertEq(ns.Database.GetAutoSellEntry(2001, "CHARACTER").minKeep, 25, "UI edit updated minKeep in DB to 25")
+
+    ns.Database.DeleteCategory(keepCatKey)
+    ns.Database.UnlockItem(4001, "CHARACTER")
+    ns.Database.RemoveAutoSellItem(2001, "CHARACTER")
+    ns.Database.UnlockItem(3001, "ACCOUNT")
+    ns.Database.RemoveAutoSellItem(6001, "CHARACTER")
+    print("[PASS] Test Q: Share Export/Import with minKeep, slash commands, and ConfigFrame refresh")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

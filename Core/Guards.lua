@@ -262,12 +262,16 @@ function Guards.RecordSellAttempt(bag, slot, itemID, link)
     end
 end
 
-function Guards.OnMerchantShow()
-    Guards._merchantOpen = true
+function Guards.SyncBuybackSnapshot()
     local count = ns.Api.GetNumBuybackItems()
     Guards._buybackSnapshotCount = count
     Guards._buybackSnapshotLastLink = count > 0 and ns.Api.GetBuybackItemLink(count) or nil
     Guards._buybackSnapshotSig = BuildBuybackSignature(count)
+end
+
+function Guards.OnMerchantShow()
+    Guards._merchantOpen = true
+    Guards.SyncBuybackSnapshot()
     Guards._buybackInProgress = false
     Guards._buybackPendingItemID = nil
     Guards._lastSoldAttempts = {}
@@ -298,6 +302,10 @@ function Guards.CheckEmergencyBuyback()
         return false
     end
     if Guards._buybackInProgress or not ns.Api.IsMerchantOpen() then
+        return false
+    end
+    if ns.AutoSell and ns.AutoSell.isSelling then
+        Guards.SyncBuybackSnapshot()
         return false
     end
 
@@ -340,7 +348,7 @@ function Guards.CheckEmergencyBuyback()
         reasonCode = attempt.reasonCode
         reasonText = attempt.reasonText
     else
-        isProt, reasonCode, reasonText = ns.Protection.Evaluate(nil, nil, itemID, latestLink)
+        isProt, reasonCode, reasonText = ns.Protection.EvaluateForBuyback(itemID, latestLink)
         -- Avoid false-positive buyback when selling an unprotected duplicate of an equipped Equipment Set piece
         if isProt and reasonCode == "EQUIPMENT_SET" and ns.EquipmentSets then
             ns.EquipmentSets.Refresh()

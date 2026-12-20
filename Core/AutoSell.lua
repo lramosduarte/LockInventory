@@ -23,21 +23,24 @@ function AutoSell.ScanSellableItems()
         return queue, stats
     end
 
+    local planCache = {}
     local maxBag = ns.Api.GetMaxBagIndex()
+    local orderSeq = 0
     for bag = 0, maxBag do
         local numSlots = ns.Api.GetContainerNumSlots(bag)
         for slot = 1, numSlots do
             local info = ns.Api.GetContainerItemInfo(bag, slot)
             if info and info.itemID and not info.isLocked then
-                local shouldSell, source, unitPrice, sellScope = ns.Protection.ShouldAutoSell(bag, slot, info)
-                if shouldSell then
-                    local stackCount = info.stackCount or 1
+                local sellCount, source, unitPrice, sellScope, isPartial, minKeep =
+                    ns.Protection.GetAutoSellAmount(bag, slot, info, planCache)
+                if sellCount and sellCount > 0 then
                     local itemMeta = ns.Api.GetItemNameAndLink(info.itemID, info.hyperlink)
                     local resolvedUnitPrice = unitPrice or itemMeta.sellPrice or 0
                     if resolvedUnitPrice == 0 then
                         stats.hasUncached = true
                     end
-                    local totalPrice = resolvedUnitPrice * stackCount
+                    local totalPrice = resolvedUnitPrice * sellCount
+                    orderSeq = orderSeq + 1
 
                     table.insert(queue, {
                         bag = bag,
@@ -45,11 +48,15 @@ function AutoSell.ScanSellableItems()
                         itemID = info.itemID,
                         link = info.hyperlink or itemMeta.link,
                         name = itemMeta.name,
-                        stackCount = stackCount,
+                        stackCount = sellCount,
+                        slotStackCount = info.stackCount or 1,
+                        isPartial = isPartial == true,
+                        minKeep = minKeep or 0,
                         unitPrice = resolvedUnitPrice,
                         totalPrice = totalPrice,
                         source = source,
                         scope = sellScope,
+                        _order = orderSeq,
                     })
 
                     stats.count = stats.count + 1
@@ -65,6 +72,14 @@ function AutoSell.ScanSellableItems()
             end
         end
     end
+
+    -- Sell whole excess stacks before partial stack splits so each tick revalidates cleanly
+    table.sort(queue, function(a, b)
+        if a.isPartial ~= b.isPartial then
+            return not a.isPartial
+        end
+        return a._order < b._order
+    end)
 
     return queue, stats
 end
@@ -120,6 +135,9 @@ function AutoSell.SellAll(isAutoTrigger)
 
     local function Finish(interruptedByCombat)
         AutoSell.isSelling = false
+        if ns.Guards and ns.Guards.SyncBuybackSnapshot then
+            ns.Guards.SyncBuybackSnapshot()
+        end
         if interruptedByCombat then
             ns.Warn(ns.L.SELL_CANCELLED_COMBAT)
         end
@@ -129,6 +147,9 @@ function AutoSell.SellAll(isAutoTrigger)
         ns.FireCallback("AUTOSELL_FINISHED", soldStacks, earnedCopper, AutoSell.lastSoldEntries)
         -- Follow-up sync after server clears the final sold slots
         ns.Api.After(0.25, function()
+            if ns.Guards and ns.Guards.SyncBuybackSnapshot and ns.Api.IsMerchantOpen() then
+                ns.Guards.SyncBuybackSnapshot()
+            end
             if ns.MerchantButton and ns.Api.IsMerchantOpen() then
                 ns.MerchantButton.Update()
             end
@@ -155,22 +176,43 @@ function AutoSell.SellAll(isAutoTrigger)
         end
         index = index + 1
 
-        -- Re-validate slot right before calling UseContainerItem
+        -- Re-validate slot & current excess quantity right before selling
         local currentInfo = ns.Api.GetContainerItemInfo(entry.bag, entry.slot)
         if currentInfo and currentInfo.itemID == entry.itemID and not currentInfo.isLocked then
-            local stillSafe, _, freshUnitPrice = ns.Protection.ShouldAutoSell(entry.bag, entry.slot, currentInfo)
-            if stillSafe then
-                local stackCount = currentInfo.stackCount or entry.stackCount or 1
+            local sellCount, _, freshUnitPrice, _, isPartial =
+                ns.Protection.GetAutoSellAmount(entry.bag, entry.slot, currentInfo)
+            if sellCount and sellCount > 0 then
                 local unitPrice = (freshUnitPrice and freshUnitPrice > 0) and freshUnitPrice or (entry.unitPrice or 0)
-                local lineTotal = unitPrice * stackCount
-                entry.stackCount = stackCount
-                entry.totalPrice = lineTotal
+                local lineTotal = unitPrice * sellCount
+                local didSell = false
 
-                ns.Api.UseContainerItem(entry.bag, entry.slot)
-                soldStacks = soldStacks + 1
-                earnedCopper = earnedCopper + lineTotal
-                table.insert(AutoSell.lastSoldEntries, entry)
-                LogSoldEntry(entry, lineTotal)
+                if isPartial then
+                    -- Split exact excess onto cursor and sell it without touching the protected reserve
+                    if ns.Api.GetCursorInfo() == nil then
+                        ns.Api.SplitContainerItem(entry.bag, entry.slot, sellCount)
+                        local cursorType = ns.Api.GetCursorInfo()
+                        if cursorType == "item" then
+                            ns.Api.SellCursorItem()
+                            didSell = true
+                        end
+                    end
+                else
+                    ns.Api.UseContainerItem(entry.bag, entry.slot)
+                    didSell = true
+                end
+
+                if didSell then
+                    entry.stackCount = sellCount
+                    entry.isPartial = isPartial == true
+                    entry.totalPrice = lineTotal
+                    soldStacks = soldStacks + 1
+                    earnedCopper = earnedCopper + lineTotal
+                    table.insert(AutoSell.lastSoldEntries, entry)
+                    LogSoldEntry(entry, lineTotal)
+                    if ns.Guards and ns.Guards.SyncBuybackSnapshot then
+                        ns.Guards.SyncBuybackSnapshot()
+                    end
+                end
             end
         end
 

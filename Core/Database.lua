@@ -258,6 +258,14 @@ function DB.DeleteCategory(catKey)
 end
 
 -- Scope helpers ("ACCOUNT" | "CHARACTER")
+function DB.NormalizeMinKeep(val)
+    local n = tonumber(val)
+    if not n or n <= 0 then
+        return 0
+    end
+    return math.floor(n)
+end
+
 function DB.NormalizeScope(scope)
     if type(scope) == "string" then
         local up = scope:upper()
@@ -359,7 +367,7 @@ function DB.GetLockedItem(itemID, scope)
     return nil, nil
 end
 
-function DB.LockItem(itemID, categoryKey, itemLink, scope)
+function DB.LockItem(itemID, categoryKey, itemLink, scope, minKeep)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return false
@@ -376,6 +384,16 @@ function DB.LockItem(itemID, categoryKey, itemLink, scope)
         removedFromAutoSell = true
     end
 
+    local existing = store.lockedItems[itemID]
+    local resolvedMinKeep
+    if minKeep ~= nil then
+        resolvedMinKeep = DB.NormalizeMinKeep(minKeep)
+    elseif existing and existing.minKeep then
+        resolvedMinKeep = DB.NormalizeMinKeep(existing.minKeep)
+    else
+        resolvedMinKeep = 0
+    end
+
     local info = ns.Api.GetItemNameAndLink(itemID, itemLink)
     store.lockedItems[itemID] = {
         itemID = itemID,
@@ -383,6 +401,7 @@ function DB.LockItem(itemID, categoryKey, itemLink, scope)
         name = info.name,
         link = info.link,
         scope = targetScope,
+        minKeep = resolvedMinKeep > 0 and resolvedMinKeep or nil,
         addedAt = time and time() or 0,
     }
 
@@ -466,10 +485,26 @@ function DB.SetLockedItemScope(itemID, fromScope, toScope)
         link = entry.link,
         isDefault = (toScope == "ACCOUNT") and entry.isDefault or nil,
         scope = toScope,
+        minKeep = entry.minKeep and entry.minKeep > 0 and entry.minKeep or nil,
         addedAt = entry.addedAt or (time and time() or 0),
     }
     ns.FireCallback("DB_CHANGED", "item_scope_changed", itemID, toScope)
     return true, toScope
+end
+
+function DB.SetLockedItemMinKeep(itemID, minKeep, scope)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
+        return false, 0
+    end
+    local entry, foundScope = DB.GetLockedItem(itemID, scope)
+    if not entry then
+        return false, 0
+    end
+    local norm = DB.NormalizeMinKeep(minKeep)
+    entry.minKeep = norm > 0 and norm or nil
+    ns.FireCallback("DB_CHANGED", "item_minkeep_changed", itemID, foundScope)
+    return true, norm, foundScope
 end
 
 function DB.MoveItemToCategory(itemID, newCategoryKey, scope)
@@ -511,6 +546,7 @@ function DB.GetLockedItems(categoryFilter, scopeFilter)
                     icon = info.icon,
                     quality = info.quality,
                     isDefault = entry.isDefault == true,
+                    minKeep = DB.NormalizeMinKeep(entry.minKeep),
                 })
             end
         end
@@ -562,7 +598,7 @@ function DB.IsInAutoSellList(itemID, scope)
     return entry ~= nil, foundScope
 end
 
-function DB.AddAutoSellItem(itemID, itemLink, scope)
+function DB.AddAutoSellItem(itemID, itemLink, scope, minKeep)
     itemID = ns.ExtractItemID(itemID or itemLink)
     if not itemID or not ns.db then
         return false, "INVALID"
@@ -585,12 +621,23 @@ function DB.AddAutoSellItem(itemID, itemLink, scope)
         removedFromLock = true
     end
 
+    local existing = store.autoSellItems[itemID]
+    local resolvedMinKeep
+    if minKeep ~= nil then
+        resolvedMinKeep = DB.NormalizeMinKeep(minKeep)
+    elseif existing and existing.minKeep then
+        resolvedMinKeep = DB.NormalizeMinKeep(existing.minKeep)
+    else
+        resolvedMinKeep = 0
+    end
+
     local info = ns.Api.GetItemNameAndLink(itemID, itemLink)
     store.autoSellItems[itemID] = {
         itemID = itemID,
         name = info.name,
         link = info.link,
         scope = targetScope,
+        minKeep = resolvedMinKeep > 0 and resolvedMinKeep or nil,
         addedAt = time and time() or 0,
     }
     ns.FireCallback("DB_CHANGED", "autosell_added", itemID, targetScope)
@@ -676,10 +723,26 @@ function DB.SetAutoSellItemScope(itemID, fromScope, toScope)
         name = entry.name,
         link = entry.link,
         scope = toScope,
+        minKeep = entry.minKeep and entry.minKeep > 0 and entry.minKeep or nil,
         addedAt = entry.addedAt or (time and time() or 0),
     }
     ns.FireCallback("DB_CHANGED", "autosell_scope_changed", itemID, toScope)
     return true, toScope
+end
+
+function DB.SetAutoSellItemMinKeep(itemID, minKeep, scope)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
+        return false, 0
+    end
+    local entry, foundScope = DB.GetAutoSellEntry(itemID, scope)
+    if not entry then
+        return false, 0
+    end
+    local norm = DB.NormalizeMinKeep(minKeep)
+    entry.minKeep = norm > 0 and norm or nil
+    ns.FireCallback("DB_CHANGED", "autosell_minkeep_changed", itemID, foundScope)
+    return true, norm, foundScope
 end
 
 function DB.GetAutoSellItems(scopeFilter)
@@ -702,6 +765,7 @@ function DB.GetAutoSellItems(scopeFilter)
                 icon = info.icon,
                 quality = info.quality,
                 sellPrice = info.sellPrice,
+                minKeep = DB.NormalizeMinKeep(entry.minKeep),
             })
         end
     end

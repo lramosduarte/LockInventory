@@ -14,7 +14,7 @@ UI.shareChannel = "WHISPER"
 UI.importScope = "ACCOUNT"
 UI.importMode = "MERGE"
 
-local FRAME_W = 580
+local FRAME_W = 630
 local FRAME_H = 576
 
 local function CycleLanguage(currentCode)
@@ -194,7 +194,7 @@ local function AcquireRow(container, index, height)
 
         local textBtn = CreateFrame("Button", nil, row)
         textBtn:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        textBtn:SetPoint("RIGHT", row, "RIGHT", -238, 0)
+        textBtn:SetPoint("RIGHT", row, "RIGHT", -298, 0)
         textBtn:SetHeight(20)
         local fs = textBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fs:SetAllPoints(textBtn)
@@ -204,23 +204,48 @@ local function AcquireRow(container, index, height)
         row.text = fs
 
         local scopeBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        scopeBtn:SetSize(52, 18)
-        scopeBtn:SetPoint("RIGHT", row, "RIGHT", -180, 0)
+        scopeBtn:SetSize(48, 18)
+        scopeBtn:SetPoint("RIGHT", row, "RIGHT", -246, 0)
         row.scopeBtn = scopeBtn
 
+        local minKeepEdit = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+        minKeepEdit:SetSize(42, 18)
+        minKeepEdit:SetPoint("RIGHT", row, "RIGHT", -168, 0)
+        minKeepEdit:SetAutoFocus(false)
+        if minKeepEdit.SetNumeric then
+            minKeepEdit:SetNumeric(true)
+        end
+        if minKeepEdit.SetMaxLetters then
+            minKeepEdit:SetMaxLetters(4)
+        end
+        if minKeepEdit.SetJustifyH then
+            minKeepEdit:SetJustifyH("CENTER")
+        end
+        local minKeepPh = minKeepEdit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        minKeepPh:SetPoint("CENTER", minKeepEdit, "CENTER", -1, 0)
+        minKeepEdit.placeholder = minKeepPh
+        minKeepEdit:Hide()
+        row.minKeepEdit = minKeepEdit
+
+        local minKeepLbl = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        minKeepLbl:SetPoint("RIGHT", minKeepEdit, "LEFT", -6, 0)
+        minKeepLbl:SetText(ns.L.UI_MIN_KEEP_LABEL)
+        minKeepLbl:Hide()
+        row.minKeepLbl = minKeepLbl
+
         local catBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        catBtn:SetSize(108, 18)
-        catBtn:SetPoint("RIGHT", row, "RIGHT", -68, 0)
+        catBtn:SetSize(96, 18)
+        catBtn:SetPoint("RIGHT", row, "RIGHT", -66, 0)
         row.catBtn = catBtn
 
         local delBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        delBtn:SetSize(60, 18)
+        delBtn:SetSize(58, 18)
         delBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
         delBtn:SetText(ns.L.UI_REMOVE)
         row.delBtn = delBtn
 
         local rightText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        rightText:SetPoint("RIGHT", row, "RIGHT", -68, 0)
+        rightText:SetPoint("RIGHT", row, "RIGHT", -66, 0)
         rightText:SetJustifyH("RIGHT")
         row.rightText = rightText
 
@@ -230,6 +255,101 @@ local function AcquireRow(container, index, height)
     row:SetHeight(height or 24)
     row:Show()
     return row
+end
+
+local function BindMinKeepControl(row, item, isAutoSell)
+    local edit = row.minKeepEdit
+    local lbl = row.minKeepLbl
+    local currentVal = ns.Database.NormalizeMinKeep(item.minKeep)
+
+    lbl:SetText(ns.L.UI_MIN_KEEP_LABEL)
+    lbl:Show()
+
+    edit:ClearAllPoints()
+    if isAutoSell then
+        edit:SetPoint("RIGHT", row, "RIGHT", -144, 0)
+    else
+        edit:SetPoint("RIGHT", row, "RIGHT", -168, 0)
+    end
+    lbl:ClearAllPoints()
+    lbl:SetPoint("RIGHT", edit, "LEFT", -6, 0)
+
+    row.scopeBtn:ClearAllPoints()
+    row.scopeBtn:SetPoint("RIGHT", lbl, "LEFT", -6, 0)
+
+    row.textBtn:ClearAllPoints()
+    row.textBtn:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.textBtn:SetPoint("RIGHT", row.scopeBtn, "LEFT", -6, 0)
+
+    local phText = isAutoSell and "0" or ns.L.UI_MIN_KEEP_ALL
+    edit.placeholder:SetText(phText)
+
+    local function UpdatePh(self)
+        local focused = self.HasFocus and self:HasFocus()
+        self.placeholder:SetShown((self:GetText() == "") and not focused)
+    end
+
+    edit:SetScript("OnTextChanged", nil)
+    edit:SetScript("OnEditFocusGained", nil)
+    edit:SetScript("OnEditFocusLost", nil)
+    edit:SetScript("OnEnterPressed", nil)
+    edit:SetScript("OnEscapePressed", nil)
+
+    edit:SetText(currentVal > 0 and tostring(currentVal) or "")
+    edit.placeholder:SetShown(currentVal <= 0)
+    edit:Show()
+
+    local function Commit(self)
+        local raw = self:GetText()
+        local newVal = ns.Database.NormalizeMinKeep(raw)
+        if newVal ~= currentVal then
+            currentVal = newVal
+            if isAutoSell then
+                ns.Database.SetAutoSellItemMinKeep(item.itemID, newVal, item.scope)
+            else
+                ns.Database.SetLockedItemMinKeep(item.itemID, newVal, item.scope)
+            end
+        else
+            self:SetText(currentVal > 0 and tostring(currentVal) or "")
+            UpdatePh(self)
+        end
+    end
+
+    edit:SetScript("OnTextChanged", UpdatePh)
+    edit:SetScript("OnEditFocusGained", function(self)
+        self.placeholder:Hide()
+        if self.HighlightText then
+            self:HighlightText()
+        end
+    end)
+    edit:SetScript("OnEditFocusLost", function(self)
+        Commit(self)
+        UpdatePh(self)
+    end)
+    edit:SetScript("OnEnterPressed", function(self)
+        Commit(self)
+        self:ClearFocus()
+    end)
+    edit:SetScript("OnEscapePressed", function(self)
+        self:SetText(currentVal > 0 and tostring(currentVal) or "")
+        self:ClearFocus()
+        UpdatePh(self)
+    end)
+    edit:SetScript("OnEnter", function(self)
+        if not GameTooltip then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine(ns.L.UI_MIN_KEEP_LABEL, 0.31, 0.76, 0.97)
+        GameTooltip:AddLine(isAutoSell and ns.L.UI_MIN_KEEP_TIP_AUTOSELL or ns.L.UI_MIN_KEEP_TIP_LOCKED, 0.9, 0.9, 0.9, true)
+        GameTooltip:Show()
+    end)
+    edit:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
 end
 
 local function BindItemHover(btn, itemLink, itemID)
@@ -592,7 +712,12 @@ local function RefreshProtectedTab(panel)
     hdr1:SetBackdropColor(0.12, 0.18, 0.28, 0.9)
     hdr1.icon:SetTexture(ns.Constants.ICONS.LOCK)
     hdr1.text:SetText("|cff4fc3f7" .. string.format(ns.L.UI_PROTECTED_ITEMS_HEADER, #lockedItems) .. "|r")
+    hdr1.textBtn:ClearAllPoints()
+    hdr1.textBtn:SetPoint("LEFT", hdr1.icon, "RIGHT", 6, 0)
+    hdr1.textBtn:SetPoint("RIGHT", hdr1, "RIGHT", -8, 0)
     hdr1.scopeBtn:Hide()
+    hdr1.minKeepLbl:Hide()
+    hdr1.minKeepEdit:Hide()
     hdr1.catBtn:Hide()
     hdr1.delBtn:Hide()
     hdr1.rightText:Hide()
@@ -618,6 +743,8 @@ local function RefreshProtectedTab(panel)
             ns.Database.SetLockedItemScope(item.itemID, item.scope, nextScope)
             UI.Refresh()
         end)
+
+        BindMinKeepControl(row, item, false)
 
         local cat = ns.Database.GetCategory(item.category)
         local catLabel = cat and cat.name or item.category
@@ -650,7 +777,12 @@ local function RefreshProtectedTab(panel)
     hdr2:SetBackdropColor(0.10, 0.22, 0.24, 0.9)
     hdr2.icon:SetTexture(ns.Constants.ICONS.SET)
     hdr2.text:SetText("|cff80deea" .. string.format(ns.L.UI_EQUIP_SETS_HEADER, #setItems) .. "|r")
+    hdr2.textBtn:ClearAllPoints()
+    hdr2.textBtn:SetPoint("LEFT", hdr2.icon, "RIGHT", 6, 0)
+    hdr2.textBtn:SetPoint("RIGHT", hdr2, "RIGHT", -8, 0)
     hdr2.scopeBtn:Hide()
+    hdr2.minKeepLbl:Hide()
+    hdr2.minKeepEdit:Hide()
     hdr2.catBtn:Hide()
     hdr2.delBtn:Hide()
     hdr2.rightText:Hide()
@@ -668,8 +800,13 @@ local function RefreshProtectedTab(panel)
         row.icon:SetTexture(item.icon)
         row.text:SetText(item.link or item.name)
         BindItemHover(row.textBtn, item.link, item.itemID)
+        row.textBtn:ClearAllPoints()
+        row.textBtn:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+        row.textBtn:SetPoint("RIGHT", row, "RIGHT", -130, 0)
 
         row.scopeBtn:Hide()
+        row.minKeepLbl:Hide()
+        row.minKeepEdit:Hide()
         row.catBtn:Hide()
         row.delBtn:Hide()
         row.rightText:SetText("|cff80deea" .. item.setsText .. "|r")
@@ -763,7 +900,12 @@ local function RefreshAutoSellTab(panel)
     hdr:SetBackdropColor(0.24, 0.14, 0.10, 0.9)
     hdr.icon:SetTexture(ns.Constants.ICONS.AUTOSELL)
     hdr.text:SetText("|cffffab91" .. string.format(ns.L.UI_AUTOSELL_ITEMS_HEADER, #items) .. "|r")
+    hdr.textBtn:ClearAllPoints()
+    hdr.textBtn:SetPoint("LEFT", hdr.icon, "RIGHT", 6, 0)
+    hdr.textBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
     hdr.scopeBtn:Hide()
+    hdr.minKeepLbl:Hide()
+    hdr.minKeepEdit:Hide()
     hdr.catBtn:Hide()
     hdr.delBtn:Hide()
     hdr.rightText:Hide()
@@ -790,9 +932,11 @@ local function RefreshAutoSellTab(panel)
             UI.Refresh()
         end)
 
+        BindMinKeepControl(row, item, true)
+
         row.catBtn:Hide()
         row.rightText:ClearAllPoints()
-        row.rightText:SetPoint("RIGHT", row, "RIGHT", -68, 0)
+        row.rightText:SetPoint("RIGHT", row, "RIGHT", -66, 0)
         row.rightText:SetText(ns.FormatMoney(item.sellPrice or 0))
         row.rightText:Show()
 
@@ -1454,8 +1598,8 @@ function UI.Create()
 
     for i, label in ipairs(tabLabels) do
         local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        btn:SetSize(126, 24)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 132, -30)
+        btn:SetSize(144, 24)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 150, -30)
         btn:SetText(label)
         btn:SetScript("OnClick", function()
             UI.SelectTab(i)

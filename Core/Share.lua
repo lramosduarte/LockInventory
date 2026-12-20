@@ -56,18 +56,61 @@ local function CollectLockedByCategory(scopeFilter)
     for _, item in ipairs(items) do
         local catKey = item.category or "misc"
         byCat[catKey] = byCat[catKey] or {}
-        byCat[catKey][item.itemID] = true
+        local prev = byCat[catKey][item.itemID]
+        local mk = ns.Database.NormalizeMinKeep(item.minKeep)
+        if prev == nil then
+            byCat[catKey][item.itemID] = mk
+        elseif prev == 0 or mk == 0 then
+            -- Full lock (0) takes precedence if both scopes exist
+            byCat[catKey][item.itemID] = 0
+        else
+            byCat[catKey][item.itemID] = math.max(prev, mk)
+        end
     end
     return byCat
 end
 
-local function CollectAutoSellIDs(scopeFilter)
-    local idSet = {}
+local function CollectAutoSellMap(scopeFilter)
+    local idMap = {}
     local items = ns.Database.GetAutoSellItems(scopeFilter or "ALL")
     for _, item in ipairs(items) do
-        idSet[item.itemID] = true
+        local prev = idMap[item.itemID]
+        local mk = ns.Database.NormalizeMinKeep(item.minKeep)
+        if prev == nil then
+            idMap[item.itemID] = mk
+        else
+            idMap[item.itemID] = math.max(prev, mk)
+        end
     end
-    return SortedUniqueIDs(idSet)
+    return idMap, SortedUniqueIDs(idMap)
+end
+
+local function FormatIDToken(id, minKeep)
+    if minKeep and minKeep > 0 then
+        return tostring(id) .. "=" .. tostring(math.floor(minKeep))
+    end
+    return tostring(id)
+end
+
+local function ParseItemTokens(idsPart)
+    local items = {}
+    local minKeeps = {}
+    local seen = {}
+    for token in (idsPart .. ","):gmatch("([^,]*),") do
+        if token ~= "" then
+            local idStr, keepStr = token:match("^(%d+)=(%d+)$")
+            local id = tonumber(idStr or token:match("^(%d+)$"))
+            local mk = tonumber(keepStr) or 0
+            if id and id > 0 and not seen[id] then
+                seen[id] = true
+                table.insert(items, id)
+                if mk > 0 then
+                    minKeeps[id] = math.floor(mk)
+                end
+            end
+        end
+    end
+    return items, minKeeps
 end
 
 function Share.Init()
@@ -112,15 +155,15 @@ function Share.ExportBundle(opts)
         end
 
         for _, catKey in ipairs(targetKeys) do
-            local idSet = byCat[catKey]
-            local ids = idSet and SortedUniqueIDs(idSet) or {}
+            local idMap = byCat[catKey]
+            local ids = idMap and SortedUniqueIDs(idMap) or {}
             if #ids > 0 then
                 local cat = ns.Database.GetCategory(catKey)
                 local catName = cat and cat.name or catKey
                 local color = (cat and cat.color and cat.color:match("^%x%x%x%x%x%x$")) or "4fc3f7"
                 local idStrs = {}
                 for i = 1, #ids do
-                    idStrs[i] = tostring(ids[i])
+                    idStrs[i] = FormatIDToken(ids[i], idMap[ids[i]])
                 end
                 table.insert(sections, string.format("G:%s:%s:%s:%s",
                     PctEncode(catKey),
@@ -136,11 +179,11 @@ function Share.ExportBundle(opts)
     end
 
     if opts.includeAutoSell then
-        local autoIDs = CollectAutoSellIDs(scopeFilter)
+        local autoMap, autoIDs = CollectAutoSellMap(scopeFilter)
         if #autoIDs > 0 then
             local idStrs = {}
             for i = 1, #autoIDs do
-                idStrs[i] = tostring(autoIDs[i])
+                idStrs[i] = FormatIDToken(autoIDs[i], autoMap[autoIDs[i]])
             end
             table.insert(sections, "A:" .. table.concat(idStrs, ","))
             summary.autoSellCount = #autoIDs
@@ -203,6 +246,7 @@ function Share.Decode(encoded)
         version = 1,
         groups = {},
         autoSell = {},
+        autoSellMinKeeps = {},
         totalProtected = 0,
         totalAutoSell = 0,
         totalItems = 0,
@@ -218,32 +262,28 @@ function Share.Decode(encoded)
                 local key = PctDecode(encKey)
                 local name = PctDecode(encName)
                 local safeColor = (color and color:match("^%x%x%x%x%x%x$")) or "4fc3f7"
-                local items = {}
-                local seen = {}
-                for idStr in idsPart:gmatch("(%d+)") do
-                    local id = tonumber(idStr)
-                    if id and id > 0 and not seen[id] then
-                        seen[id] = true
-                        table.insert(items, id)
-                    end
-                end
+                local items, minKeeps = ParseItemTokens(idsPart)
                 if #items > 0 then
                     table.insert(decoded.groups, {
                         key = key,
                         name = (name ~= "" and name) or key,
                         color = safeColor,
                         items = items,
+                        minKeeps = minKeeps,
                     })
                     decoded.totalProtected = decoded.totalProtected + #items
                 end
             end
         elseif kind == "A:" then
             local idsPart = seg:sub(3)
-            for idStr in idsPart:gmatch("(%d+)") do
-                local id = tonumber(idStr)
-                if id and id > 0 and not autoSeen[id] then
+            local items, minKeeps = ParseItemTokens(idsPart)
+            for _, id in ipairs(items) do
+                if not autoSeen[id] then
                     autoSeen[id] = true
                     table.insert(decoded.autoSell, id)
+                    if minKeeps[id] then
+                        decoded.autoSellMinKeeps[id] = minKeeps[id]
+                    end
                 end
             end
         end
@@ -328,11 +368,13 @@ function Share.Import(input, opts)
         end
 
         for _, itemID in ipairs(group.items) do
+            local mk = group.minKeeps and group.minKeeps[itemID] or 0
             local existing = ns.Database.GetLockedItem(itemID, targetScope)
-            if existing and existing.category == catKey then
+            local existingMk = existing and ns.Database.NormalizeMinKeep(existing.minKeep) or 0
+            if existing and existing.category == catKey and existingMk == mk then
                 report.skippedProtected = report.skippedProtected + 1
             else
-                local ok = ns.Database.LockItem(itemID, catKey, nil, targetScope)
+                local ok = ns.Database.LockItem(itemID, catKey, nil, targetScope, mk)
                 if ok then
                     report.addedProtected = report.addedProtected + 1
                 else
@@ -351,10 +393,13 @@ function Share.Import(input, opts)
         end
 
         for _, itemID in ipairs(decoded.autoSell) do
-            if ns.Database.IsInAutoSellList(itemID, targetScope) then
+            local mk = decoded.autoSellMinKeeps and decoded.autoSellMinKeeps[itemID] or 0
+            local existingAuto = ns.Database.GetAutoSellEntry(itemID, targetScope)
+            local existingMk = existingAuto and ns.Database.NormalizeMinKeep(existingAuto.minKeep) or 0
+            if existingAuto and existingMk == mk then
                 report.skippedAutoSell = report.skippedAutoSell + 1
             else
-                local ok = ns.Database.AddAutoSellItem(itemID, nil, targetScope)
+                local ok = ns.Database.AddAutoSellItem(itemID, nil, targetScope, mk)
                 if ok then
                     report.addedAutoSell = report.addedAutoSell + 1
                 else

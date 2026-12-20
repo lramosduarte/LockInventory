@@ -91,6 +91,24 @@ function Api.UseContainerItem(bag, slot)
     end
 end
 
+function Api.SplitContainerItem(bag, slot, amount)
+    if C_Container and C_Container.SplitContainerItem then
+        return C_Container.SplitContainerItem(bag, slot, amount)
+    end
+    if SplitContainerItem then
+        return SplitContainerItem(bag, slot, amount)
+    end
+end
+
+function Api.SellCursorItem()
+    if SellCursorItem then
+        return SellCursorItem()
+    end
+    if PickupMerchantItem then
+        return PickupMerchantItem()
+    end
+end
+
 function Api.GetItemInfo(item)
     if not item then
         return nil

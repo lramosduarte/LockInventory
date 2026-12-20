@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.0 (2026-12-20)
+- **Minimum Keep Quantity (`minKeep`) for Protected & Auto-Sell Items:**
+  - Configure a minimum quantity to keep in your bags directly in both the **Protected** tab (`Keep: All` by default, or any number to unlock excess stacks for manual selling) and the **Auto-Sell** tab (`Keep: 0` by default, or a minimum reserve so Auto-Sell only sells excess copies while protecting the minimum from accidental sales).
+  - **Automatic Partial Stack Splitting in Auto-Sell:** When excess quantity falls inside a partial stack (e.g., 1 stack of 20 with `Keep: 15`), Auto-Sell sells whole excess stacks first and automatically splits & sells the exact remaining excess (`SplitContainerItem` + `SellCursorItem`) while keeping the slot protected against accidental manual right-click sales of the whole stack.
+  - **Smart Reserve Allocation & Emergency Buyback:** Deterministically prioritizes keeping larger/full stacks in earlier bag slots, updates Emergency Auto-Buyback to ignore external excess sales while immediately recovering drops below `minKeep`, and respects cross-scope rules (e.g., Character `minKeep` override over Account Auto-Sell).
+  - **Tooltips, Merchant Preview, Slash Commands & Sharing:**
+    - Item tooltips and the Merchant `Sell (N)` preview tooltip display active `minKeep` reserves, unlocked excess counts, and partial Auto-Sell quantities.
+    - Extended `/li lock [char|acc] <item> [minKeep]`, `/li autosell [char|acc] <item> [minKeep]`, and `LockInventoryAPI.SetMinKeep`.
+    - Backward-compatible Export / Import & In-Game Sharing (`itemID=minKeep` in `LI1` strings) and full `enUS` / `ptBR` localization.
+  - Expanded automated test suite with Tests **O–Q** covering reserve protection, partial stack splitting, multi-stack excess, Emergency Buyback, sharing, slash commands, and UI editing.
+
 ## v0.3.0 (2026-12-19)
 - **Account-Wide vs. Per-Character Scopes (`LockInventoryCharDB`):**
   - Choose whether locked and Auto-Sell items are saved **Account-wide** or **Per-Character**, filter lists by scope, and switch any existing item between `Acc` and `Char` with one click in the UI (or via `/li lock|unlock|autosell [char|acc] <item>`).

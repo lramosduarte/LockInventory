@@ -24,6 +24,10 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - **Vendor Sale Protection:** Places a non-tainting click-blocker overlay over protected bag slots whenever a merchant window is open (passing `Left Click` through so you can still move, `Shift+Link`, `Ctrl+DressUp`, or `Alt+Unlock` items while blocking `Right Click` sales), includes a **one-click Temporary Lock Pause button** right next to `Sell (N)` on the Merchant frame (auto-resets when closing the NPC), **plus** an **Emergency Auto-Buyback** safety net if another addon or macro slips a protected item past the vendor.
   - **Delete / Destroy Protection:** Intercepts `DELETE_ITEM`, `DELETE_GOOD_ITEM`, `DELETE_QUEST_ITEM`, and `DELETE_GOOD_QUEST_ITEM` dialogs, automatically closing the popup and returning the item to your bag.
   - **Disenchant / Milling / Prospecting Protection:** Detects destructive spell targeting (`Disenchant`, `Milling`, `Prospecting`) and activates a full slot blocker overlay that cancels spell targeting on accidental clicks — without interfering with helpful enchants, oils, or sharpening stones.
+- **Minimum Keep Quantity (`Keep` / `minKeep` — Sell Excess Only):**
+  - Configure a minimum quantity to keep in your bags on **both Protected and Auto-Sell items** (per-Account or per-Character).
+  - On **Protected** items, copies above the minimum are automatically unlocked for manual selling while keeping full stacks protected.
+  - On **Auto-Sell** items, the minimum reserve stays protected from accidental right-click sales while Auto-Sell sells **only the excess** — automatically splitting partial stacks (`SplitContainerItem` + `SellCursorItem`) when needed.
 - **Configurable Auto-Sell & Per-Item Chat Log:**
   - Mark any item (white, green, blue, etc.) for automatic selling via **`Shift + Alt + Left Click`** in your bags or by dragging it into the **Auto-Sell** tab.
   - Docks a **`Sell (N)`** button and a live **gold preview badge** (`+ Xg Ys Zc`) onto `MerchantFrame`, with an itemized hover tooltip showing estimated total profit, Grey vs Auto-Sell subtotals, and queued stacks.
@@ -81,9 +85,9 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | `/li sell` | Sell all queued items (requires an open merchant window) |
 | `/li bypass` | Toggle temporary vendor lock bypass for the current NPC visit |
 | `/li sets` | Force-refresh Blizzard & ItemRack Equipment Set cache |
-| `/li lock [char\|acc] <ItemLink or ItemID>` | Lock an item (optionally specifying `char` or `acc` scope) |
+| `/li lock [char\|acc] <ItemLink or ItemID> [minKeep]` | Lock an item (optionally specifying `char`/`acc` scope and minimum quantity to keep) |
 | `/li unlock [char\|acc] <ItemLink or ItemID>` | Unlock an item (optionally specifying `char` or `acc` scope) |
-| `/li autosell [char\|acc] <ItemLink or ItemID>` | Toggle an item in the Auto-Sell list (`char` or `acc` scope) |
+| `/li autosell [char\|acc] <ItemLink or ItemID> [minKeep]` | Toggle or configure an item in the Auto-Sell list (`char`/`acc` scope and optional minimum keep) |
 | `/li share` or `/li import` | Open the Export / Import & In-Game Sharing tab |
 | `/li share <group\|all\|autosell> <party\|raid\|guild\|player>` | Send a shared list directly in-game via addon channel |
 | `/li cat add <CategoryName>` | Create a new custom category |

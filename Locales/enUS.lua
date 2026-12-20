@@ -32,6 +32,9 @@ ns.RegisterLocale("enUS", "English (US)", {
     ITEM_AUTOSELL_ADDED = "Added %s to Auto-Sell list.",
     ITEM_AUTOSELL_ADDED_SCOPE = "Added %s to Auto-Sell list |cff9e9e9e(%s)|r.",
     ITEM_AUTOSELL_REMOVED = "Removed %s from Auto-Sell list.",
+    ITEM_MIN_KEEP_UPDATED = "Updated minimum keep for %s to %d.",
+    ITEM_MIN_KEEP_CLEARED_LOCKED = "Updated %s to protect all copies.",
+    ITEM_MIN_KEEP_CLEARED_AUTOSELL = "Updated %s to auto-sell all copies.",
     SETS_REFRESHED = "Equipment sets refreshed (%d items).",
 
     -- Guard Warnings
@@ -43,20 +46,28 @@ ns.RegisterLocale("enUS", "English (US)", {
     -- Reasons
     REASON_MANUAL_LOCK = "Locked: %s",
     REASON_MANUAL_LOCK_SCOPE = "Locked: %s (%s)",
+    REASON_MANUAL_LOCK_SCOPE_MIN = "Locked: %s (%s) — Keep %d",
     REASON_DEFAULT_LIST = "Default Protected List",
+    REASON_DEFAULT_LIST_MIN = "Default Protected List — Keep %d",
+    REASON_AUTOSELL_MIN_KEEP = "Protected Reserve (%s) — Keep %d",
     REASON_EQUIPMENT_SET = "Equipment Set: %s",
     REASON_QUEST_ITEM = "Quest Item",
 
     -- Tooltip
     TOOLTIP_PROTECTED = "Protected",
+    TOOLTIP_PROTECTED_PARTIAL_SELL = "Protected (Keep %d) — Auto-Sell will sell %d excess",
+    TOOLTIP_EXCESS_UNLOCKED = "Excess unlocked for sale (keeping %d of %d)",
     TOOLTIP_AUTOSELL = "Auto-Sell: Marked to sell at vendor",
     TOOLTIP_AUTOSELL_SCOPE = "Auto-Sell (%s): Marked to sell at vendor",
+    TOOLTIP_AUTOSELL_EXCESS_SCOPE = "Auto-Sell (%s): Excess (keeping %d)",
+    TOOLTIP_AUTOSELL_KEEP_SCOPE = "Auto-Sell (%s): Keep min %d (sell excess)",
 
     -- Auto-Sell
     SELL_BTN_LABEL = "Sell (%d)",
     SELL_BTN_EMPTY = "Sell (0)",
     SELL_BTN_TAG_LIST = "|cffff8a65[List]|r ",
     SELL_BTN_TAG_JUNK = "|cff9e9e9e[Junk]|r ",
+    SELL_BTN_KEEP_SUFFIX = "keep %d",
     SELL_BTN_TOOLTIP_TITLE = "Lock Inventory — Sell Items",
     SELL_BTN_TOOLTIP_EMPTY = "No sellable items (grey or Auto-Sell list) found in bags.",
     SELL_BTN_TOOLTIP_SUMMARY = "%d slot(s) queued for sale",
@@ -94,6 +105,10 @@ ns.RegisterLocale("enUS", "English (US)", {
     UI_DROP_AUTOSELL = "Drag item here or enter ItemID/Link for Auto-Sell",
     UI_ADD = "Add",
     UI_REMOVE = "Remove",
+    UI_MIN_KEEP_LABEL = "Keep:",
+    UI_MIN_KEEP_ALL = "All",
+    UI_MIN_KEEP_TIP_LOCKED = "Minimum quantity to keep in bags (0 or empty = protect all). Excess copies above this number are unlocked for selling.",
+    UI_MIN_KEEP_TIP_AUTOSELL = "Minimum quantity to keep in bags (0 or empty = sell all). Auto-Sell sells only the excess above this number and protects the minimum.",
     UI_NEW_CATEGORY = "New Category",
     UI_CREATE = "Create",
     UI_DELETE_CATEGORY = "Delete Cat.",
@@ -184,5 +199,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li bypass | /li sets | /li share | /li lock [char|acc] <item> | /li unlock [char|acc] <item> | /li autosell [char|acc] <item> | /li cat add <name>",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li bypass | /li sets | /li share | /li lock [char|acc] <item> [minKeep] | /li unlock [char|acc] <item> | /li autosell [char|acc] <item> [minKeep] | /li cat add <name>",
 })

@@ -67,23 +67,58 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         end
     end
 
+    local policy = ns.Protection.GetItemPolicy(bag, slot, itemID, itemLink)
     local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, itemLink)
+
     if isProt then
         local r, g, b = 1.0, 0.82, 0.25
         if reasonCode == "EQUIPMENT_SET" then
             r, g, b = 0.35, 0.82, 1.0
         end
+        local lineText = reasonText or ns.L.TOOLTIP_PROTECTED
+        if bag ~= nil and slot ~= nil and policy and policy.mode == "MIN_KEEP" and policy.minKeep > 0 then
+            local sellCount = ns.Protection.GetAutoSellAmount(bag, slot)
+            if sellCount and sellCount > 0 then
+                lineText = string.format(ns.L.TOOLTIP_PROTECTED_PARTIAL_SELL, policy.minKeep, sellCount)
+            end
+        end
         tooltip:AddLine(" ")
-        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", reasonText or ns.L.TOOLTIP_PROTECTED, 1, 1, 1, r, g, b)
+        tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", lineText, 1, 1, 1, r, g, b)
         return
     end
 
-    local inAutoSell, sellScope = ns.Database.IsInAutoSellList(itemID)
-    if inAutoSell then
+    -- Check Auto-Sell (including excess stacks of items with minKeep)
+    local autoEntry, sellScope = ns.Database.GetAutoSellEntry(itemID)
+    if autoEntry then
         local scopeLabel = ns.Database.GetScopeDisplayName(sellScope or "ACCOUNT")
-        local text = string.format(ns.L.TOOLTIP_AUTOSELL_SCOPE, scopeLabel)
+        local effectiveMinKeep = (policy and policy.mode == "MIN_KEEP" and policy.minKeep) or ns.Database.NormalizeMinKeep(autoEntry.minKeep)
+        local text
+        if effectiveMinKeep > 0 then
+            if bag ~= nil and slot ~= nil then
+                text = string.format(ns.L.TOOLTIP_AUTOSELL_EXCESS_SCOPE, scopeLabel, effectiveMinKeep)
+            else
+                text = string.format(ns.L.TOOLTIP_AUTOSELL_KEEP_SCOPE, scopeLabel, effectiveMinKeep)
+            end
+        else
+            text = string.format(ns.L.TOOLTIP_AUTOSELL_SCOPE, scopeLabel)
+        end
         tooltip:AddLine(" ")
         tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", text, 1, 1, 1, 1.0, 0.45, 0.3)
+        return
+    end
+
+    -- Excess copy of a Locked item with minKeep (not in Auto-Sell list)
+    if policy and policy.mode == "MIN_KEEP" and policy.minKeep > 0 then
+        local totalInBags = ns.Protection.GetItemTotalBagCount(itemID)
+        local text
+        if bag ~= nil and slot ~= nil and totalInBags > policy.minKeep then
+            text = string.format(ns.L.TOOLTIP_EXCESS_UNLOCKED, policy.minKeep, totalInBags)
+            tooltip:AddLine(" ")
+            tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", text, 1, 1, 1, 0.55, 0.88, 0.60)
+        else
+            tooltip:AddLine(" ")
+            tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", policy.reasonText or ns.L.TOOLTIP_PROTECTED, 1, 1, 1, 1.0, 0.82, 0.25)
+        end
     end
 end
 
