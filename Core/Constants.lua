@@ -101,11 +101,13 @@ C.AUTOSELL_KEYBINDS = {
     { key = "DISABLED",        localeKey = "KEY_DISABLED",        button = nil,           alt = false, ctrl = false, shift = false },
 }
 
--- Textures used for bag badges (standard WoW UI textures guaranteed to exist in 1.60/Mainline)
+-- Textures used for bag badges and lock toggle (standard WoW UI + custom TGA icons)
 C.ICONS = {
-    ADDON    = "Interface\\AddOns\\LockInventory\\Media\\Icon",
-    LOCK     = "Interface\\PetBattles\\PetBattle-LockIcon",
-    SET      = "Interface\\Icons\\INV_Chest_Chain_04",
-    AUTOSELL = "Interface\\MoneyFrame\\UI-GoldIcon",
-    BLOCKED  = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
+    ADDON       = "Interface\\AddOns\\LockInventory\\Media\\Icon",
+    LOCK        = "Interface\\PetBattles\\PetBattle-LockIcon",
+    LOCK_CLOSED = "Interface\\AddOns\\LockInventory\\Media\\LockClosed",
+    LOCK_OPEN   = "Interface\\AddOns\\LockInventory\\Media\\LockOpen",
+    SET         = "Interface\\Icons\\INV_Chest_Chain_04",
+    AUTOSELL    = "Interface\\MoneyFrame\\UI-GoldIcon",
+    BLOCKED     = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
 }

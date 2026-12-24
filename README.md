@@ -21,7 +21,8 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - Ships with a toggleable **Default Essentials** list (Hearthstone, profession tools, fishing poles, classic attunement keys) and automatic **Quest Item** protection.
 - **Equipment Set Protection:** Automatically detects and protects items saved in Blizzard's **Equipment Manager** (`C_EquipmentSet`) as well as **ItemRack** sets, with exact bag-slot tracking so duplicate looted drops aren't falsely locked or falsely bought back when the set piece is already equipped.
 - **Multi-Layer Protection (No Combat Taint):**
-  - **Vendor Sale Protection:** Places a non-tainting click-blocker overlay over protected bag slots whenever a merchant window is open (passing `Left Click` through so you can still move, `Shift+Link`, `Ctrl+DressUp`, or `Alt+Unlock` items while blocking `Right Click` sales), includes a **one-click Temporary Lock Pause button** right next to `Sell (N)` on the Merchant frame (auto-resets when closing the NPC), **plus** an **Emergency Auto-Buyback** safety net if another addon or macro slips a protected item past the vendor.
+  - **Vendor Sale Protection:** Places a non-tainting click-blocker overlay over protected bag slots whenever a merchant window is open (passing `Left Click` through so you can still move, `Shift+Link`, `Ctrl+DressUp`, or `Alt+Unlock` items while blocking `Right Click` sales), **plus** an **Emergency Auto-Buyback** safety net if another addon or macro slips a protected item past the vendor.
+  - **One-Click Temporary Lock / Unlock on Bag Window:** Docks a compact **Locked / Unlocked** padlock button directly inside the WoW bag window (Combined Backpack & Backpack) — `Left Click` toggles a full temporary unlock (`All`) to destroy, sell, or disenchant protected items anytime, while `Right Click` opens a quick menu to unlock specifically **All (General)**, **Quests only**, or **Protected items only**. Automatically re-locks when you close your bags while keeping Auto-Sell safe.
   - **Delete / Destroy Protection:** Intercepts `DELETE_ITEM`, `DELETE_GOOD_ITEM`, `DELETE_QUEST_ITEM`, and `DELETE_GOOD_QUEST_ITEM` dialogs, automatically closing the popup and returning the item to your bag.
   - **Disenchant / Milling / Prospecting Protection:** Detects destructive spell targeting (`Disenchant`, `Milling`, `Prospecting`) and activates a full slot blocker overlay that cancels spell targeting on accidental clicks — without interfering with helpful enchants, oils, or sharpening stones.
 - **Minimum Keep Quantity (`Keep` / `minKeep` — Sell Excess Only):**
@@ -73,8 +74,10 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | **Lock / Unlock item** | `Alt + Left Click` |
 | **Add / Remove from Auto-Sell list** | `Shift + Alt + Left Click` |
+| **Toggle temporary protection Lock / Unlock (All)** | `Left Click` on `Locked` / `Unlocked` padlock button in Bag window |
+| **Choose temporary unlock mode (All / Quests / Protected)** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
 | **Sell queued items at vendor** | `Left Click` on `Sell (N)` button in Merchant window |
-| **Open Lock Inventory from vendor** | `Right Click` on `Sell (N)` button in Merchant window |
+| **Open Lock Inventory** | `Right Click` on Merchant `Sell (N)` button (or via Bag padlock menu) |
 
 *(Both mouse shortcuts can be customized or disabled in **Settings**.)*
 
@@ -83,7 +86,7 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | `/li` or `/lockinv` or `/lockinventory` | Open / close the main Lock Inventory window |
 | `/li sell` | Sell all queued items (requires an open merchant window) |
-| `/li bypass` | Toggle temporary vendor lock bypass for the current NPC visit |
+| `/li bypass [all\|quest\|protected\|off]` | Toggle or select temporary protection unlock mode anywhere |
 | `/li sets` | Force-refresh Blizzard & ItemRack Equipment Set cache |
 | `/li lock [char\|acc] <ItemLink or ItemID> [minKeep]` | Lock an item (optionally specifying `char`/`acc` scope and minimum quantity to keep) |
 | `/li unlock [char\|acc] <ItemLink or ItemID>` | Unlock an item (optionally specifying `char` or `acc` scope) |

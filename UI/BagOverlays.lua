@@ -304,7 +304,8 @@ function Overlays.UpdateButton(btn)
     -- Click-blocker overlay (never modified during combat lockdown)
     if not ns.Api.IsInCombat() then
         local mode = ns.Guards.GetActiveBlockMode()
-        if isProt and mode then
+        local isBypassed = isProt and ns.Guards.IsReasonBypassed and ns.Guards.IsReasonBypassed(reasonCode)
+        if isProt and mode and not isBypassed then
             if mode == "DISENCHANT" then
                 blocker.dim:SetColorTexture(0.28, 0.05, 0.35, 0.55)
                 blocker.lockTex:SetVertexColor(1.0, 0.35, 0.35, 1.0)

@@ -20,6 +20,9 @@ local function RefreshAllViews()
     if ns.BagOverlays then
         ns.BagOverlays.ScheduleRefresh()
     end
+    if ns.BagLockButton then
+        ns.BagLockButton.Update()
+    end
     if ns.MerchantButton and ns.Api.IsMerchantOpen() then
         ns.MerchantButton.ScheduleUpdate(0.05)
     end
@@ -39,6 +42,9 @@ end)
 ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
     if ns.BagOverlays then
         ns.BagOverlays.ScheduleRefresh()
+    end
+    if ns.BagLockButton then
+        ns.BagLockButton.Update()
     end
     if ns.MerchantButton and ns.Api.IsMerchantOpen() then
         ns.MerchantButton.Update()
@@ -111,6 +117,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.Guards.InstallHooks()
         ns.BagOverlays.InstallHooks()
         ns.Tooltip.InstallHooks()
+        ns.BagLockButton.Init()
         ns.MerchantButton.Init()
         ns.ConfigFrame.RegisterBlizzardSettings()
         ns.Print(ns.L.ADDON_LOADED, ns.version)
@@ -118,6 +125,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_ENTERING_WORLD" then
         if ns.BagOverlays and ns.BagOverlays.RegisterThirdPartyBagHooks then
             ns.BagOverlays.RegisterThirdPartyBagHooks()
+        end
+        if ns.BagLockButton then
+            ns.BagLockButton.Init()
         end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
@@ -243,10 +253,22 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         ns.AutoSell.SellAll(false)
 
     elseif cmd == "bypass" then
-        if ns.Api.IsMerchantOpen() then
-            ns.Guards.ToggleVendorBypass()
+        local arg = (rest or ""):match("^%s*(%S+)")
+        if not arg or arg == "" then
+            ns.Guards.ToggleProtectionBypass()
         else
-            ns.Warn(ns.L.VENDOR_BYPASS_NO_MERCHANT)
+            local low = arg:lower()
+            if low == "all" or low == "geral" or low == "tudo" or low == "on" then
+                ns.Guards.SelectBypassMode("ALL")
+            elseif low == "quest" or low == "quests" or low == "missao" or low == "missoes" then
+                ns.Guards.SelectBypassMode("QUEST")
+            elseif low == "protected" or low == "prot" or low == "protegidos" or low == "protegido" then
+                ns.Guards.SelectBypassMode("PROTECTED")
+            elseif low == "off" or low == "none" or low == "lock" or low == "bloquear" then
+                ns.Guards.SelectBypassMode("NONE")
+            else
+                ns.Guards.ToggleProtectionBypass()
+            end
         end
 
     elseif cmd == "sets" then

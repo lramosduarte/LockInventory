@@ -5,7 +5,6 @@ ns.MerchantButton = MerchantBtn
 
 MerchantBtn.button = nil
 MerchantBtn.preview = nil
-MerchantBtn.bypassBtn = nil
 MerchantBtn._updateScheduled = false
 MerchantBtn._merchantHooksInstalled = false
 
@@ -77,73 +76,15 @@ local function ShowButtonTooltip(anchor)
     GameTooltip:Show()
 end
 
-local function ShowBypassTooltip(anchor)
-    if not GameTooltip then
-        return
-    end
-    local bypassed = ns.Guards and ns.Guards.IsVendorBypassed()
-    GameTooltip:SetOwner(anchor, "ANCHOR_RIGHT")
-    GameTooltip:ClearLines()
-    GameTooltip:AddLine(ns.L.BYPASS_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
-    GameTooltip:AddLine(" ")
-    if bypassed then
-        GameTooltip:AddLine(ns.L.BYPASS_TOOLTIP_PAUSED)
-        GameTooltip:AddLine(ns.L.BYPASS_TOOLTIP_HINT_RESUME, 0.85, 0.85, 0.85, true)
-    else
-        GameTooltip:AddLine(ns.L.BYPASS_TOOLTIP_ACTIVE)
-        GameTooltip:AddLine(ns.L.BYPASS_TOOLTIP_HINT_PAUSE, 0.85, 0.85, 0.85, true)
-    end
-    GameTooltip:Show()
-end
-
 function MerchantBtn.Init()
     if MerchantBtn.button or not MerchantFrame then
         return
     end
 
-    -- 1. Temporary vendor-lock bypass toggle button (far right at TOPRIGHT)
-    local bypassBtn = CreateFrame("Button", "LockInventoryMerchantBypassBtn", MerchantFrame, "BackdropTemplate")
-    bypassBtn:SetSize(24, 22)
-    bypassBtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -26, -26)
-    bypassBtn:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
-    bypassBtn:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
-        tileSize = 8,
-        edgeSize = 10,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    bypassBtn:RegisterForClicks("LeftButtonUp")
-
-    local bypassIcon = bypassBtn:CreateTexture(nil, "OVERLAY")
-    bypassIcon:SetSize(14, 14)
-    bypassIcon:SetPoint("CENTER", bypassBtn, "CENTER", 0, 0)
-    bypassIcon:SetTexture(ns.Constants.ICONS.LOCK)
-    bypassBtn.icon = bypassIcon
-
-    bypassBtn:SetScript("OnClick", function(self)
-        if ns.Guards then
-            ns.Guards.ToggleVendorBypass()
-        end
-        MerchantBtn.Update()
-        ShowBypassTooltip(self)
-    end)
-
-    bypassBtn:SetScript("OnEnter", function(self)
-        ShowBypassTooltip(self)
-    end)
-
-    bypassBtn:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-
-    -- 2. Main Sell button docked directly to the left of the bypass padlock toggle
+    -- 1. Main Sell button docked cleanly at TOPRIGHT of MerchantFrame
     local btn = CreateFrame("Button", "LockInventoryMerchantSellBtn", MerchantFrame, "UIPanelButtonTemplate")
     btn:SetSize(86, 22)
-    btn:SetPoint("RIGHT", bypassBtn, "LEFT", -4, 0)
+    btn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -26, -26)
     btn:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     btn:SetText(ns.L.SELL_BTN_EMPTY)
@@ -168,7 +109,7 @@ function MerchantBtn.Init()
         end
     end)
 
-    -- 3. Live gold preview pill docked directly to the left of the Sell button
+    -- 2. Live gold preview pill docked directly to the left of the Sell button
     local preview = CreateFrame("Frame", "LockInventoryMerchantPreview", MerchantFrame, "BackdropTemplate")
     preview:SetHeight(22)
     preview:SetWidth(90)
@@ -211,7 +152,6 @@ function MerchantBtn.Init()
 
     preview:Hide()
 
-    MerchantBtn.bypassBtn = bypassBtn
     MerchantBtn.button = btn
     MerchantBtn.preview = preview
 
@@ -223,25 +163,6 @@ function MerchantBtn.Init()
         MerchantFrame:HookScript("OnHide", function()
             MerchantBtn.OnMerchantClosed()
         end)
-    end
-end
-
-local function UpdateBypassVisual()
-    local bypassBtn = MerchantBtn.bypassBtn
-    if not bypassBtn then
-        return
-    end
-    local bypassed = ns.Guards and ns.Guards.IsVendorBypassed()
-    if bypassed then
-        bypassBtn:SetBackdropColor(0.35, 0.08, 0.08, 0.95)
-        bypassBtn:SetBackdropBorderColor(1.0, 0.35, 0.30, 0.95)
-        bypassBtn.icon:SetTexture(ns.Constants.ICONS.BLOCKED)
-        bypassBtn.icon:SetVertexColor(1.0, 0.45, 0.35, 1.0)
-    else
-        bypassBtn:SetBackdropColor(0.08, 0.12, 0.10, 0.92)
-        bypassBtn:SetBackdropBorderColor(0.85, 0.72, 0.25, 0.90)
-        bypassBtn.icon:SetTexture(ns.Constants.ICONS.LOCK)
-        bypassBtn.icon:SetVertexColor(1.0, 0.85, 0.25, 1.0)
     end
 end
 
@@ -262,7 +183,6 @@ function MerchantBtn.Update()
     end
     local btn = MerchantBtn.button
     local preview = MerchantBtn.preview
-    local bypassBtn = MerchantBtn.bypassBtn
     if not btn then
         return
     end
@@ -273,8 +193,6 @@ function MerchantBtn.Update()
     if ns.AutoSell and ns.AutoSell.isSelling then
         return
     end
-
-    UpdateBypassVisual()
 
     local _, stats = ns.AutoSell.ScanSellableItems()
     if stats.count > 0 then
@@ -300,16 +218,11 @@ function MerchantBtn.Update()
         ShowButtonTooltip(btn)
     elseif preview and preview.IsShown and preview:IsShown() and preview.IsMouseOver and preview:IsMouseOver() then
         ShowButtonTooltip(preview)
-    elseif bypassBtn and bypassBtn.IsMouseOver and bypassBtn:IsMouseOver() then
-        ShowBypassTooltip(bypassBtn)
     end
 end
 
 function MerchantBtn.OnMerchantShow()
     MerchantBtn.Init()
-    if MerchantBtn.bypassBtn then
-        MerchantBtn.bypassBtn:Show()
-    end
     if MerchantBtn.button then
         MerchantBtn.button:Show()
         MerchantBtn.Update()
@@ -323,9 +236,6 @@ function MerchantBtn.OnMerchantShow()
 end
 
 function MerchantBtn.OnMerchantClosed()
-    if MerchantBtn.bypassBtn then
-        MerchantBtn.bypassBtn:Hide()
-    end
     if MerchantBtn.button then
         MerchantBtn.button:Hide()
     end

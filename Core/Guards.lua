@@ -11,7 +11,7 @@ Guards._buybackSnapshotLastLink = nil
 Guards._buybackSnapshotSig = nil
 Guards._buybackInProgress = false
 Guards._buybackPendingItemID = nil
-Guards._tempVendorBypass = false
+Guards._bypassMode = "NONE" -- "NONE" | "ALL" | "QUEST" | "PROTECTED"
 Guards._merchantOpen = false
 Guards._hooksInstalled = false
 
@@ -71,30 +71,105 @@ function Guards.IsDestructiveSpellTargeting()
     return false, nil
 end
 
-function Guards.IsVendorBypassed()
-    return Guards._tempVendorBypass == true
+local VALID_BYPASS_MODES = {
+    NONE = true,
+    ALL = true,
+    QUEST = true,
+    PROTECTED = true,
+}
+
+local function NormalizeBypassMode(mode)
+    if mode == true then
+        return "ALL"
+    end
+    if not mode or mode == false then
+        return "NONE"
+    end
+    if type(mode) == "string" then
+        local upper = mode:upper()
+        if VALID_BYPASS_MODES[upper] then
+            return upper
+        end
+    end
+    return "NONE"
 end
 
-function Guards.SetVendorBypass(enabled)
-    local nextVal = enabled and true or false
-    if Guards._tempVendorBypass == nextVal then
-        return nextVal
+function Guards.GetBypassMode()
+    return Guards._bypassMode or "NONE"
+end
+
+function Guards.IsProtectionBypassed()
+    return (Guards._bypassMode or "NONE") ~= "NONE"
+end
+
+function Guards.IsReasonBypassed(reasonCode)
+    local mode = Guards._bypassMode or "NONE"
+    if mode == "NONE" then
+        return false
     end
-    Guards._tempVendorBypass = nextVal
+    if mode == "ALL" then
+        return true
+    end
+    if mode == "QUEST" then
+        return reasonCode == "QUEST_ITEM"
+    end
+    if mode == "PROTECTED" then
+        return reasonCode ~= nil and reasonCode ~= "QUEST_ITEM"
+    end
+    return false
+end
+
+function Guards.SetBypassMode(mode)
+    local nextMode = NormalizeBypassMode(mode)
+    if (Guards._bypassMode or "NONE") == nextMode then
+        return nextMode
+    end
+    Guards._bypassMode = nextMode
     ns.FireCallback("BLOCK_MODE_CHANGED")
-    return nextVal
+    return nextMode
 end
 
-function Guards.ToggleVendorBypass()
-    local bypassed = Guards.SetVendorBypass(not Guards._tempVendorBypass)
-    ns.PlayLockSound(not bypassed)
-    if bypassed then
-        ns.Print(ns.L.VENDOR_BYPASS_ENABLED)
+function Guards.SelectBypassMode(mode)
+    local nextMode = Guards.SetBypassMode(mode)
+    ns.PlayLockSound(nextMode == "NONE")
+    if nextMode == "ALL" then
+        ns.Print(ns.L.PROTECTION_BYPASS_ENABLED)
+    elseif nextMode == "QUEST" then
+        ns.Print(ns.L.PROTECTION_BYPASS_ENABLED_QUEST)
+    elseif nextMode == "PROTECTED" then
+        ns.Print(ns.L.PROTECTION_BYPASS_ENABLED_PROTECTED)
     else
-        ns.Print(ns.L.VENDOR_BYPASS_DISABLED)
+        ns.Print(ns.L.PROTECTION_BYPASS_DISABLED)
     end
-    return bypassed
+    return nextMode
 end
+
+function Guards.SetProtectionBypass(enabled)
+    local nextMode = Guards.SetBypassMode(enabled and "ALL" or "NONE")
+    return nextMode ~= "NONE"
+end
+
+function Guards.ToggleProtectionBypass()
+    if Guards.IsProtectionBypassed() then
+        Guards.SelectBypassMode("NONE")
+        return false
+    else
+        Guards.SelectBypassMode("ALL")
+        return true
+    end
+end
+
+function Guards.OnBagsClosed()
+    if Guards.IsProtectionBypassed() then
+        Guards.SetBypassMode("NONE")
+        ns.Print(ns.L.PROTECTION_BYPASS_DISABLED)
+    end
+end
+
+-- Backwards-compatible aliases
+Guards.IsVendorBypassed = Guards.IsProtectionBypassed
+Guards.SetVendorBypass = Guards.SetProtectionBypass
+Guards.ToggleVendorBypass = Guards.ToggleProtectionBypass
 
 -- Returns active overlay block mode:
 --   "SELL", nil
@@ -102,6 +177,9 @@ end
 --   nil, nil
 function Guards.GetActiveBlockMode()
     if not ns.db then
+        return nil, nil
+    end
+    if Guards._bypassMode == "ALL" then
         return nil, nil
     end
     local settings = ns.db.settings
@@ -113,7 +191,7 @@ function Guards.GetActiveBlockMode()
         end
     end
 
-    if settings.blockVendorSell and ns.Api.IsMerchantOpen() and not Guards._tempVendorBypass then
+    if settings.blockVendorSell and ns.Api.IsMerchantOpen() then
         return "SELL", nil
     end
 
@@ -136,6 +214,9 @@ end
 
 function Guards.CheckAndBlockDelete(popupName)
     if not ns.db or not ns.db.settings.blockDelete then
+        return false
+    end
+    if Guards._bypassMode == "ALL" then
         return false
     end
 
@@ -161,8 +242,8 @@ function Guards.CheckAndBlockDelete(popupName)
         return false
     end
 
-    local isProt, _, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
-    if not isProt then
+    local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
+    if not isProt or Guards.IsReasonBypassed(reasonCode) then
         return false
     end
 
@@ -233,7 +314,7 @@ local function HasProtectedSoldAttempt(itemID)
 end
 
 function Guards.RecordSellAttempt(bag, slot, itemID, link)
-    if not ns.Api.IsMerchantOpen() or Guards._tempVendorBypass then
+    if not ns.Api.IsMerchantOpen() or Guards._bypassMode == "ALL" then
         return
     end
     if ns.AutoSell and ns.AutoSell.isSelling then
@@ -245,6 +326,9 @@ function Guards.RecordSellAttempt(bag, slot, itemID, link)
     end
     link = link or (bag ~= nil and slot ~= nil and ns.Api.GetContainerItemLink(bag, slot))
     local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
+    if isProt and Guards.IsReasonBypassed(reasonCode) then
+        isProt = false
+    end
     local now = Now()
     PruneSoldAttempts(now)
     table.insert(Guards._lastSoldAttempts, {
@@ -275,7 +359,6 @@ function Guards.OnMerchantShow()
     Guards._buybackInProgress = false
     Guards._buybackPendingItemID = nil
     Guards._lastSoldAttempts = {}
-    Guards._tempVendorBypass = false
 end
 
 function Guards.OnMerchantClosed()
@@ -286,9 +369,11 @@ function Guards.OnMerchantClosed()
     Guards._buybackInProgress = false
     Guards._buybackPendingItemID = nil
     Guards._lastSoldAttempts = {}
-    if Guards._tempVendorBypass then
-        Guards._tempVendorBypass = false
-        ns.FireCallback("BLOCK_MODE_CHANGED")
+    if Guards.IsProtectionBypassed() then
+        local bagStillOpen = ns.BagLockButton and ns.BagLockButton.IsAnyBlizzardBagOpen and ns.BagLockButton.IsAnyBlizzardBagOpen()
+        if not bagStillOpen then
+            Guards.SetBypassMode("NONE")
+        end
     end
 end
 
@@ -298,7 +383,7 @@ function Guards.CheckEmergencyBuyback()
     if not ns.db or not ns.db.settings.autoBuyback then
         return false
     end
-    if Guards._tempVendorBypass then
+    if Guards._bypassMode == "ALL" then
         return false
     end
     if Guards._buybackInProgress or not ns.Api.IsMerchantOpen() then
@@ -358,7 +443,7 @@ function Guards.CheckEmergencyBuyback()
         end
     end
 
-    if not isProt then
+    if not isProt or Guards.IsReasonBypassed(reasonCode) then
         return false
     end
 
@@ -394,8 +479,8 @@ end
 function Guards.HandleBlockedSlotClick(bag, slot, mode, spellName)
     local itemID = ns.Api.GetContainerItemID(bag, slot)
     local link = ns.Api.GetContainerItemLink(bag, slot)
-    local isProt, _, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
-    if not isProt then
+    local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, link)
+    if not isProt or Guards.IsReasonBypassed(reasonCode) then
         return false
     end
 

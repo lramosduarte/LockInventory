@@ -26,6 +26,7 @@ Core\Share.lua
 
 UI\Tooltip.lua
 UI\BagOverlays.lua
+UI\BagLockButton.lua
 UI\MerchantButton.lua
 UI\ConfigFrame.lua
 

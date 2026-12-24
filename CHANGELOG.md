@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.0 (2026-12-24)
+- **Temporary Protection Lock / Unlock Button Moved to WoW Bag Window (`UI/BagLockButton.lua`):**
+  - Moved the temporary protection toggle from the Merchant frame directly into the bottom-left bar of the WoW bag window (supports both **Combined Backpack** and **Separate Backpack** `ContainerFrame1`, cleanly aligned with `MoneyFrame`).
+  - Uses custom **closed padlock** (`Media/LockClosed.tga`) and **open padlock** (`Media/LockOpen.tga`) icons paired with localized status labels (`Locked` / `Unlocked` in `enUS`, `Bloqueado` / `Desbloqueado` in `ptBR`).
+  - **Left-Click** toggles a full temporary unlock (`All`) or immediately re-locks all protections; **Right-Click** opens a quick popup menu to choose the temporary unlock scope:
+    - **Lock All (Active)**
+    - **Unlock: All (General)** — pauses all guards (sell, destroy/delete, disenchant/milling/prospecting, emergency buyback)
+    - **Unlock: Quests** — unlocks only Quest Items while keeping manually locked items, equipment sets, defaults, and `minKeep` reserves protected
+    - **Unlock: Protected** — unlocks only protected/locked/set items while keeping Quest Items protected
+    - Quick shortcut to open **Lock Inventory** settings
+  - Now pauses **Delete / Destroy** and **Disenchant / Milling / Prospecting** guards in addition to vendor selling so you can destroy or disenchant protected items anytime without opening a vendor, while **Auto-Sell** always continues skipping protected items.
+  - Automatically re-locks protection when closing your bags, and extended `/li bypass [all|quest|protected|off]` to work anywhere.
+  - Cleaned up `MerchantFrame` layout (`Sell (N)` now docks neatly at the top-right corner with the live gold preview pill to its left).
+
 ## v0.4.0 (2026-12-20)
 - **Minimum Keep Quantity (`minKeep`) for Protected & Auto-Sell Items:**
   - Configure a minimum quantity to keep in your bags directly in both the **Protected** tab (`Keep: All` by default, or any number to unlock excess stacks for manual selling) and the **Auto-Sell** tab (`Keep: 0` by default, or a minimum reserve so Auto-Sell only sells excess copies while protecting the minimum from accidental sales).

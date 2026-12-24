@@ -180,17 +180,28 @@ C_ChatInfo = {
 
 -- Minimal Frame/Widget factory for UI files
 local function NewWidget()
-    local w = { _scripts = {}, _shown = true, _checked = false, _text = "", _passThrough = nil, _clicks = nil }
+    local w = { _scripts = {}, _shown = true, _checked = false, _text = "", _texture = nil, _width = 0, _passThrough = nil, _clicks = nil }
     local mt = {
         __index = function(self, k)
             if k == "SetScript" then return function(_, ev, fn) self._scripts[ev] = fn end
             elseif k == "HookScript" then return function(_, ev, fn) self._scripts[ev] = fn end
-            elseif k == "Show" then return function() self._shown = true end
-            elseif k == "Hide" then return function() self._shown = false end
+            elseif k == "Show" then return function()
+                self._shown = true
+                if self._scripts["OnShow"] then self._scripts["OnShow"](self) end
+            end
+            elseif k == "Hide" then return function()
+                self._shown = false
+                if self._scripts["OnHide"] then self._scripts["OnHide"](self) end
+            end
             elseif k == "SetShown" then return function(_, v) self._shown = v and true or false end
             elseif k == "IsShown" then return function() return self._shown end
             elseif k == "SetText" then return function(_, t) self._text = t end
             elseif k == "GetText" then return function() return self._text end
+            elseif k == "GetStringWidth" then return function() return #tostring(self._text or "") * 6 end
+            elseif k == "SetTexture" then return function(_, tex) self._texture = tex end
+            elseif k == "GetTexture" then return function() return self._texture end
+            elseif k == "SetWidth" then return function(_, width) self._width = width end
+            elseif k == "GetWidth" then return function() return self._width end
             elseif k == "SetChecked" then return function(_, v) self._checked = v and true or false end
             elseif k == "GetChecked" then return function() return self._checked end
             elseif k == "GetFrameLevel" then return function() return 10 end
@@ -198,9 +209,11 @@ local function NewWidget()
             elseif k == "RegisterForClicks" then return function(_, ...) self._clicks = { ... } end
             elseif k == "CreateTexture" or k == "CreateFontString" then return function() return NewWidget() end
             elseif k == "HasFocus" then return function() return false end
+            elseif k == "IsMouseOver" then return function() return false end
             elseif k == "TitleText" or k == "TitleContainer"
                 or k == "_lockInvBadge" or k == "_lockInvBlocker" or k == "_rows"
-                or k == "GetBagID" or k == "GetSlotIndex" or k == "GetParent" or k == "GetID" then
+                or k == "GetBagID" or k == "GetSlotIndex" or k == "GetParent" or k == "GetID"
+                or k == "EnumerateValidItems" then
                 return nil
             else return function() end end
         end
@@ -209,6 +222,13 @@ local function NewWidget()
 end
 CreateFrame = function() return NewWidget() end
 hooksecurefunc = function() end
+
+ContainerFrameCombinedBags = NewWidget()
+ContainerFrameCombinedBags.MoneyFrame = NewWidget()
+ContainerFrameCombinedBags._shown = false
+ContainerFrame1 = NewWidget()
+ContainerFrame1.MoneyFrame = NewWidget()
+ContainerFrame1._shown = false
 
 SpellIsTargeting = function() return state.spellTargeting end
 SpellStopTargeting = function()
@@ -740,35 +760,191 @@ do
     print("[PASS] Test J: Language pack reload persistence, full UI RefreshLocale, and enUS/ptBR parity")
 end
 
--- Test K: Temporary Vendor Lock Bypass
+-- Test K: Temporary Protection Lock / Unlock Button on Bag Window (Delete, Disenchant, Vendor, Locale, Auto-Reset)
 do
-    state.merchantOpen = true
+    -- Ensure MerchantFrame no longer owns the bypass button
+    assertEq(ns.MerchantButton.bypassBtn, nil, "MerchantButton must not own bypassBtn anymore")
+
+    -- Initialize BagLockButton on Blizzard bag frames
+    ns.BagLockButton.Init()
+    assertTrue(ns.BagLockButton.combinedBtn ~= nil, "BagLockButton attached to ContainerFrameCombinedBags")
+    assertTrue(ns.BagLockButton.backpackBtn ~= nil, "BagLockButton attached to ContainerFrame1")
+
+    local bagBtn = ns.BagLockButton.combinedBtn
+    ContainerFrameCombinedBags:Show()
+    ContainerFrame1._shown = false
+
+    -- Initial locked state (closed padlock + localized "Locked")
+    assertFalse(ns.Guards.IsProtectionBypassed(), "Protection bypass starts OFF")
+    assertEq(bagBtn.icon:GetTexture(), ns.Constants.ICONS.LOCK_CLOSED, "Closed padlock icon when locked")
+    assertEq(bagBtn.text:GetText(), "Locked", "enUS label is Locked")
+
+    -- Prepare locked Sword 3001 for Delete / Disenchant tests WITHOUT any merchant open
+    state.merchantOpen = false
+    ns.Guards.OnMerchantClosed()
+    ns.Database.LockItem(3001)
+    state.bags[0][4] = { itemID = 3001 }
+
+    -- Click Bag Lock button (LeftButton) while NO merchant is open -> Unlocked!
+    bagBtn._scripts["OnClick"](bagBtn, "LeftButton")
+    assertTrue(ns.Guards.IsProtectionBypassed(), "Clicking Bag Lock button toggles bypass ON without merchant")
+    assertEq(bagBtn.icon:GetTexture(), ns.Constants.ICONS.LOCK_OPEN, "Open padlock icon when unlocked")
+    assertEq(bagBtn.text:GetText(), "Unlocked", "enUS label is Unlocked")
+
+    -- Live locale switch updates bag button label to ptBR ("Desbloqueado" / "Bloqueado")
+    LockInventoryAPI.SetLanguage("ptBR")
+    assertEq(bagBtn.text:GetText(), "Desbloqueado", "ptBR label updates live to Desbloqueado when unlocked")
+
+    -- Delete / Destroy of protected item MUST be allowed while unlocked!
+    state.hiddenPopups = {}
+    state.cursor = { "item", 3001, state.items[3001].link }
+    ns.Guards.OnPickupContainerItem(0, 4)
+    local blockedDeleteWhileUnlocked = ns.Guards.CheckAndBlockDelete("DELETE_GOOD_ITEM")
+    assertFalse(blockedDeleteWhileUnlocked, "Protected item deletion MUST be allowed while temporarily unlocked")
+    assertTrue(state.cursor ~= nil, "Cursor stays intact when deletion is allowed")
+    state.cursor = nil
+
+    -- Disenchant targeting MUST also be bypassed while unlocked
+    state.spellTargeting = true
+    state.currentSpells = { [13262] = true }
+    assertEq(ns.Guards.GetActiveBlockMode(), nil, "DISENCHANT block mode paused while unlocked")
     state.spellTargeting = false
+    state.currentSpells = {}
+
+    -- Opening a merchant while bags are already unlocked keeps bypass active (does not silently re-lock)
+    state.merchantOpen = true
     state.boughtBackIndices = {}
     state.buyback = {}
     ns.Guards.OnMerchantShow()
-    assertFalse(ns.Guards.IsVendorBypassed(), "Bypass starts OFF when opening merchant")
-    assertEq(ns.Guards.GetActiveBlockMode(), "SELL", "SELL block mode active by default")
+    assertTrue(ns.Guards.IsProtectionBypassed(), "Opening merchant keeps bag unlock active")
+    assertEq(ns.Guards.GetActiveBlockMode(), nil, "SELL block mode paused while unlocked")
 
-    ns.Guards.ToggleVendorBypass()
-    assertTrue(ns.Guards.IsVendorBypassed(), "Bypass toggled ON")
-    assertEq(ns.Guards.GetActiveBlockMode(), nil, "SELL block mode paused while bypassed")
-
+    -- Emergency buyback pauses while unlocked
     table.insert(state.buyback, state.items[3002].link)
     local boughtBack = ns.Guards.CheckEmergencyBuyback()
-    assertFalse(boughtBack, "Emergency buyback pauses during temporary vendor bypass")
-    assertEq(#state.boughtBackIndices, 0, "BuybackItem must not fire while bypassed")
+    assertFalse(boughtBack, "Emergency buyback pauses during temporary bypass")
+    assertEq(#state.boughtBackIndices, 0, "BuybackItem must not fire while unlocked")
 
+    -- Auto-Sell MUST STILL skip protected items even while unlocked!
     state.bags[0][2] = { itemID = 1002, stackCount = 1 } -- Locked grey rock
     local shouldSellLocked = ns.Protection.ShouldAutoSell(0, 2)
-    assertFalse(shouldSellLocked, "Auto-Sell must STILL skip protected items during temporary bypass")
+    assertFalse(shouldSellLocked, "Auto-Sell must STILL skip protected items while unlocked")
 
-    ns.Guards.OnMerchantClosed()
-    assertFalse(ns.Guards.IsVendorBypassed(), "Bypass must auto-reset on MERCHANT_CLOSED")
+    -- Closing the bag window automatically re-locks protection!
+    ContainerFrameCombinedBags:Hide()
+    assertFalse(ns.Guards.IsProtectionBypassed(), "Closing all Blizzard bag frames auto-re-enables protection")
+    assertEq(bagBtn.icon:GetTexture(), ns.Constants.ICONS.LOCK_CLOSED, "Icon resets to closed padlock on bag close")
+    assertEq(bagBtn.text:GetText(), "Bloqueado", "ptBR label resets to Bloqueado on bag close")
+    assertEq(ns.Guards.GetActiveBlockMode(), "SELL", "SELL block mode active again immediately after bag close")
+
+    -- Delete of protected item is blocked again once re-locked
+    state.hiddenPopups = {}
+    state.cursor = { "item", 3001, state.items[3001].link }
+    ns.Guards.OnPickupContainerItem(0, 4)
+    assertTrue(ns.Guards.CheckAndBlockDelete("DELETE_GOOD_ITEM"), "Protected deletion blocked again once re-locked")
+    state.cursor = nil
+
+    -- Switch back to enUS and verify Right-Click menu scoped unlock modes (QUEST vs PROTECTED vs ALL)
+    LockInventoryAPI.SetLanguage("enUS")
+    assertEq(bagBtn.text:GetText(), "Locked", "enUS label restored to Locked")
+
+    -- Prepare both a locked Sword (3001) and a Quest item (5001)
+    ContainerFrameCombinedBags:Show()
+    state.bags[0][4] = { itemID = 3001 }
+    state.bags[0][6] = { itemID = 5001, isQuest = true }
+    local swordSlotBtn = NewWidget()
+    swordSlotBtn.bagID = 0
+    swordSlotBtn.slotID = 4
+    local questSlotBtn = NewWidget()
+    questSlotBtn.bagID = 0
+    questSlotBtn.slotID = 6
+
+    -- Right-Click opens the Unlock Mode menu
+    bagBtn._scripts["OnClick"](bagBtn, "RightButton")
+    assertTrue(ns.BagLockButton.menu ~= nil and ns.BagLockButton.menu:IsShown(), "Right-Click opens Unlock Mode menu")
+    assertEq(ns.BagLockButton.menu.rows[3].label:GetText(), "Unlock: Quests", "Menu row 3 label in enUS")
+
+    -- Select row 3: Unlock: Quests (mode = QUEST)
+    ns.BagLockButton.menu.rows[3]._scripts["OnClick"](ns.BagLockButton.menu.rows[3])
+    assertFalse(ns.BagLockButton.menu:IsShown(), "Menu closes after selecting an option")
+    assertEq(ns.Guards.GetBypassMode(), "QUEST", "Bypass mode set to QUEST")
+    assertEq(bagBtn.icon:GetTexture(), ns.Constants.ICONS.LOCK_OPEN, "Open padlock shown for QUEST unlock")
+    assertEq(bagBtn.text:GetText(), "Unlocked: Quests", "Button shows Unlocked: Quests in enUS")
+
+    -- In QUEST mode: deleting Quest item 5001 is ALLOWED, deleting Locked sword 3001 is STILL BLOCKED!
+    state.cursor = { "item", 5001, state.items[5001].link }
+    ns.Guards.OnPickupContainerItem(0, 6)
+    assertFalse(ns.Guards.CheckAndBlockDelete("DELETE_QUEST_ITEM"), "QUEST mode allows deleting quest item")
+    state.cursor = { "item", 3001, state.items[3001].link }
+    ns.Guards.OnPickupContainerItem(0, 4)
+    assertTrue(ns.Guards.CheckAndBlockDelete("DELETE_GOOD_ITEM"), "QUEST mode STILL blocks deleting locked item")
+    state.cursor = nil
+
+    -- In QUEST mode at a merchant: quest slot blocker hides, locked sword slot blocker stays shown!
     state.merchantOpen = true
     ns.Guards.OnMerchantShow()
-    assertEq(ns.Guards.GetActiveBlockMode(), "SELL", "SELL block mode active again on next vendor visit")
-    print("[PASS] Test K: Temporary Vendor Lock Bypass (toggle, pause buyback, keep Auto-Sell safe, auto-reset)")
+    ns.BagOverlays.UpdateButton(questSlotBtn)
+    ns.BagOverlays.UpdateButton(swordSlotBtn)
+    assertFalse(questSlotBtn._lockInvBlocker:IsShown(), "QUEST mode removes vendor overlay from quest item")
+    assertTrue(swordSlotBtn._lockInvBlocker:IsShown(), "QUEST mode keeps vendor overlay on locked sword")
+
+    -- Emergency buyback in QUEST mode: ignores quest item, STILL buys back locked sword!
+    state.buyback = {}
+    state.boughtBackIndices = {}
+    ns.Guards.SyncBuybackSnapshot()
+    table.insert(state.buyback, state.items[5001].link)
+    assertFalse(ns.Guards.CheckEmergencyBuyback(), "QUEST mode does not buy back quest item")
+    table.insert(state.buyback, state.items[3001].link)
+    assertTrue(ns.Guards.CheckEmergencyBuyback(), "QUEST mode STILL buys back locked sword")
+    assertEq(#state.boughtBackIndices, 1, "Buyback triggered once for locked sword")
+
+    -- Select row 4: Unlock: Protected (mode = PROTECTED)
+    bagBtn._scripts["OnClick"](bagBtn, "RightButton")
+    ns.BagLockButton.menu.rows[4]._scripts["OnClick"](ns.BagLockButton.menu.rows[4])
+    assertEq(ns.Guards.GetBypassMode(), "PROTECTED", "Bypass mode set to PROTECTED")
+    assertEq(bagBtn.text:GetText(), "Unlocked: Prot.", "Button shows Unlocked: Prot. in enUS")
+
+    -- Verify ptBR translation of partial mode label & menu
+    LockInventoryAPI.SetLanguage("ptBR")
+    assertEq(bagBtn.text:GetText(), "Desbl.: Prot.", "ptBR label updates live to Desbl.: Prot.")
+    assertEq(ns.BagLockButton.menu.rows[4].label:GetText(), "Desbloquear: Protegidos", "ptBR menu row 4 translated")
+    LockInventoryAPI.SetLanguage("enUS")
+
+    -- In PROTECTED mode: deleting Locked sword 3001 is ALLOWED, deleting Quest item 5001 is STILL BLOCKED!
+    state.cursor = { "item", 3001, state.items[3001].link }
+    ns.Guards.OnPickupContainerItem(0, 4)
+    assertFalse(ns.Guards.CheckAndBlockDelete("DELETE_GOOD_ITEM"), "PROTECTED mode allows deleting locked sword")
+    state.cursor = { "item", 5001, state.items[5001].link }
+    ns.Guards.OnPickupContainerItem(0, 6)
+    assertTrue(ns.Guards.CheckAndBlockDelete("DELETE_QUEST_ITEM"), "PROTECTED mode STILL blocks deleting quest item")
+    state.cursor = nil
+
+    -- In PROTECTED mode at merchant: locked sword overlay hides, quest item overlay stays shown!
+    ns.BagOverlays.UpdateButton(questSlotBtn)
+    ns.BagOverlays.UpdateButton(swordSlotBtn)
+    assertTrue(questSlotBtn._lockInvBlocker:IsShown(), "PROTECTED mode keeps vendor overlay on quest item")
+    assertFalse(swordSlotBtn._lockInvBlocker:IsShown(), "PROTECTED mode removes vendor overlay from locked sword")
+
+    -- Left-Click while in partial mode (PROTECTED) re-locks everything immediately!
+    bagBtn._scripts["OnClick"](bagBtn, "LeftButton")
+    assertEq(ns.Guards.GetBypassMode(), "NONE", "Left-Click from partial unlock immediately re-locks all")
+    assertFalse(ns.Guards.IsProtectionBypassed(), "Protection active again")
+
+    -- Verify /li bypass slash command with optional mode + resets on MERCHANT_CLOSED when no Blizzard bag is open
+    ContainerFrameCombinedBags:Hide()
+    state.merchantOpen = false
+    SlashCmdList["LOCKINVENTORY"]("bypass quest")
+    assertEq(ns.Guards.GetBypassMode(), "QUEST", "/li bypass quest activates QUEST mode anywhere")
+    SlashCmdList["LOCKINVENTORY"]("bypass off")
+    assertEq(ns.Guards.GetBypassMode(), "NONE", "/li bypass off re-locks")
+    SlashCmdList["LOCKINVENTORY"]("bypass")
+    assertEq(ns.Guards.GetBypassMode(), "ALL", "/li bypass toggles ALL mode even when merchant is closed")
+    state.merchantOpen = true
+    ns.Guards.OnMerchantShow()
+    ns.Guards.OnMerchantClosed()
+    assertFalse(ns.Guards.IsProtectionBypassed(), "MERCHANT_CLOSED resets bypass when no Blizzard bag is open")
+
+    print("[PASS] Test K: Bag Lock/Unlock button & Right-Click menu (All/Quests/Protected, icons, enUS/ptBR, guards, auto-reset)")
 end
 
 -- Test L: Account vs Character Scope (LockInventoryCharDB) & Enchanter Override Scenario
