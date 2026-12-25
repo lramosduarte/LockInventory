@@ -19,6 +19,7 @@ local DEFAULT_SETTINGS = {
     showBankIcons = true,            -- Bank transfer badge on bag/bank slots
     showTooltipInfo = true,          -- Status lines in item tooltips
     positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
+    sortKeepLocked = true,           -- Bag sort leaves protected items in their slots
     bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
     bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
     bankMoveFromAllInBag = true,     -- Pull all items when a specific bank bag is chosen for Move From (Rules mode)

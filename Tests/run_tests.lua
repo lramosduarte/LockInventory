@@ -1927,4 +1927,181 @@ do
     print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
+-- Test X: Lock-aware bag sort
+do
+    local S = ns.db.settings
+    state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.equipmentSets = {}
+    ItemRackUser = nil
+    for itemID in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(itemID) end
+    for id in pairs(state.items) do
+        if id ~= 6948 then
+            while ns.Database.UnlockItem(id) do end
+            ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
+            ns.Database.RemoveAutoSellItem(id, "CHARACTER")
+        end
+    end
+    ns.Guards.SetBypassMode("NONE")
+    S.protectQuestItems, S.sortKeepLocked = true, true
+
+    local function Reset(sizes, types, bags)
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes = types or {}
+        state.bags = bags
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+
+    -- Locked sword and quest item stay; the rest merges and sorts around them
+    ns.Database.LockItem(3001)
+    local function Mixed()
+        return { [0] = {
+            [1] = { itemID = 2001, stackCount = 5 },
+            [2] = { itemID = 3001 },
+            [4] = { itemID = 4001, stackCount = 3 },
+            [5] = { itemID = 5001, isQuest = true },
+            [6] = { itemID = 2001, stackCount = 18 },
+            [7] = { itemID = 3002 },
+        } }
+    end
+    Reset({ [0] = 8 }, nil, Mixed())
+    assertTrue(ns.BagSort.Sort(), "Sort runs")
+    assertEq(Layout(0), "3002x1 3001x1 4001x3 2001x20 5001x1 2001x3 - -", "Sorted around locked and quest items")
+    assertFalse(ns.BagSort.isSorting, "Sort finished")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "A sorted bag needs no further moves")
+
+    -- Setting off, or a temporary unlock, releases locked items
+    S.sortKeepLocked = false
+    Reset({ [0] = 8 }, nil, Mixed())
+    ns.BagSort.Sort()
+    local released = "3001x1 3002x1 4001x3 2001x20 2001x3 5001x1 - -"
+    assertEq(Layout(0), released, "Setting off sorts everything")
+    S.sortKeepLocked = true
+    ns.Guards.SetBypassMode("ALL")
+    Reset({ [0] = 8 }, nil, Mixed())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), released, "Temporary unlock sorts everything")
+    ns.Guards.SetBypassMode("NONE")
+
+    -- Ghost Pin: an empty pinned slot stays empty
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 6001 } } })
+    assertTrue(ns.PositionLock.PinSlot(0, 1), "Pin set")
+    state.bags[0] = { [4] = { itemID = 2001 }, [5] = { itemID = 4001 } }
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- 4001x1 2001x1 - -", "Ghost Pin slot stays reserved")
+    ns.Database.ClearPinnedSlot(6001)
+
+    -- Specialty bag: herbs go in, nothing else does
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2001 }, [2] = { itemID = 2003 }, [4] = { itemID = 4001 } },
+        [1] = { [2] = { itemID = 2002 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "4001x1 2001x1 - -", "General bag sorted")
+    assertEq(Layout(1), "2002x1 2003x1", "Herb bag holds only herbs")
+
+    -- Refuses in combat and while a spell or the cursor is active
+    local function AssertRefused(msg)
+        local before = Layout(0)
+        assertFalse(ns.BagSort.Sort(), msg)
+        assertEq(Layout(0), before, msg)
+    end
+    Reset({ [0] = 4 }, nil, { [0] = { [3] = { itemID = 2001 } } })
+    state.inCombat = true; AssertRefused("Combat"); state.inCombat = false
+    state.spellTargeting = true; AssertRefused("Spell targeting"); state.spellTargeting = false
+    state.cursor = { "item", 2001 }; AssertRefused("Cursor busy"); state.cursor = nil
+
+    -- Async: waits on server locks, replans after outside changes, stops for combat and spells
+    state.asyncMode, state.timers = true, {}
+    local function Three()
+        return { [0] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 }, [5] = { itemID = 3002 } } }
+    end
+    Reset({ [0] = 6 }, nil, Three())
+    ns.BagSort.Sort()
+    assertEq(state.bags[0][1].itemID, 3002, "First move done")
+    state.bags[0][4].isLocked = true
+    FlushTimers(3)
+    assertEq(state.bags[0][4].itemID, 4001, "Waits for a server-locked slot")
+    assertFalse(ns.PositionLock.FixPins("BAG"), "Fix Pins refuses while sorting")
+    state.bags[0][4].isLocked = false
+    state.bags[0][2] = { itemID = 6001 } -- looted mid-sort into the destination
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after replanning")
+    assertEq(Layout(0), "3002x1 6001x1 4001x1 2001x1 - -", "New item included after replanning")
+
+    for _, flag in ipairs({ "inCombat", "spellTargeting" }) do
+        Reset({ [0] = 6 }, nil, Three())
+        ns.BagSort.Sort()
+        state[flag] = true
+        FlushTimers(500)
+        assertFalse(ns.BagSort.isSorting, flag .. " stops the sort")
+        assertEq(Layout(0), "3002x1 - 2001x1 4001x1 - -", flag .. " allows no more moves")
+        state[flag] = false
+    end
+    state.asyncMode, state.timers = false, {}
+
+    -- Randomized: locked slots untouched, item totals preserved, result stable
+    math.randomseed(42)
+    local ids = { 1001, 2001, 2002, 2003, 2004, 3001, 3002, 4001, 5001, 6001, 9999 }
+    for _ = 1, 300 do
+        Reset({ [0] = 16, [1] = 8, [2] = 6 }, { [2] = 32 }, { [0] = {}, [1] = {}, [2] = {} })
+        local fixed, before = {}, {}
+        for bag = 0, 2 do
+            for s = 1, state.bagSizes[bag] do
+                if math.random() < 0.7 then
+                    local id = ids[math.random(#ids)]
+                    if bag == 2 then id = math.random() < 0.5 and 2002 or 2003 end
+                    local max = (state.items[id] and state.items[id].maxStack) or 20
+                    local n = math.random(max)
+                    state.bags[bag][s] = { itemID = id, stackCount = n }
+                    before[id] = (before[id] or 0) + n
+                    if id == 3001 or id == 5001 then fixed[{ bag, s }] = id end
+                end
+            end
+        end
+        ns.BagSort.Sort()
+        for pos, id in pairs(fixed) do
+            local it = state.bags[pos[1]][pos[2]]
+            assertEq(it and it.itemID, id, "Locked slot unchanged")
+        end
+        for bag = 0, 2 do
+            for _, it in pairs(state.bags[bag]) do
+                before[it.itemID] = before[it.itemID] - (it.stackCount or 1)
+                if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
+            end
+        end
+        for id, left in pairs(before) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort")
+    end
+
+    -- UI: fallback without Blizzard's button, cover with it, plus slash command
+    ns.BagSortButton.Init()
+    assertTrue(next(ns.BagSortButton.fallbacks) ~= nil, "Fallback created without Blizzard's button")
+    BagItemAutoSortButton = NewWidget()
+    ns.BagSortButton.Init()
+    for _, btn in pairs(ns.BagSortButton.fallbacks) do
+        assertFalse(btn:IsShown(), "Fallback hidden once Blizzard's button is covered")
+    end
+    local cover = ns.BagSortButton.cover
+    Reset({ [0] = 4 }, nil, { [0] = { [3] = { itemID = 2001 } } })
+    cover._scripts.OnClick(cover, "RightButton")
+    assertEq(Layout(0), "- - 2001x1 -", "Right-click does nothing")
+    cover._scripts.OnClick(cover, "LeftButton")
+    assertEq(Layout(0), "2001x1 - - -", "Cover click sorts")
+    state.bags[0] = { [4] = { itemID = 2001 } }
+    SlashCmdList["LOCKINVENTORY"]("sort")
+    assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
+
+    ns.Database.UnlockItem(3001)
+    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, specialty bags, safety stops, cover button)")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

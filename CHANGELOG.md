@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- **Lock-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
+  - Sorts bags by category, quality and name without moving protected items (locked, equipment sets, quest items, `minKeep` reserves) or pinned slots, including empty Ghost Pins. Merges partial stacks and respects specialty bags.
+  - Covers Blizzard's bag clean-up button, so clicking it runs this sorter instead. Also available as `/li sort` and `LockInventoryAPI.SortBags()`.
+  - New **Keep locked items in place when sorting bags** setting (on by default). The temporary unlock also releases items for sorting.
+  - Sorting stops in combat or while a spell is waiting for a target.
+
 ## v0.6.1 (2026-12-25)
 - **Fixed Bank Move on Modern / WoW: Forever Bank UI & Added 1-Click Matching + Single/All Bag Modes:**
   - **Fixed Bank Container Detection (`Core/ApiCompat.lua`):** Now uses `Enum.BagIndex.BankBag_1..7` (fixing ReagentBag index offsets) and supports modern Character Bank Tabs (`C_Bank.FetchPurchasedBankTabData` + `BANK_TABS_CHANGED`), as well as detecting any bank bag with slots even when `GetNumBankSlots()` is unavailable.

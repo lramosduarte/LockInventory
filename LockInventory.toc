@@ -22,6 +22,7 @@ Core\EquipmentSets.lua
 Core\Protection.lua
 Core\PositionLock.lua
 Core\BankMove.lua
+Core\BagSort.lua
 Core\AutoSell.lua
 Core\Guards.lua
 Core\Share.lua
@@ -29,6 +30,7 @@ Core\Share.lua
 UI\Tooltip.lua
 UI\BagOverlays.lua
 UI\BagLockButton.lua
+UI\BagSortButton.lua
 UI\MerchantButton.lua
 UI\BankButton.lua
 UI\ConfigFrame.lua

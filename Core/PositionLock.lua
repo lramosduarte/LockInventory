@@ -380,6 +380,10 @@ function PositionLock.FixPins(scope)
         ns.Warn(ns.L.PIN_FIX_COMBAT)
         return false, 0
     end
+    if ns.BagSort and ns.BagSort.isSorting then
+        ns.Warn(ns.L.SORT_BUSY)
+        return false, 0
+    end
     if PositionLock.isFixing then
         return false, 0
     end
@@ -501,7 +505,7 @@ end
 
 -- Soft drag guard: blocks accidental manual dragging of pinned slots while Locked
 function PositionLock.OnPickupContainerItem(bag, slot)
-    if PositionLock.isFixing or (ns.BankMove and ns.BankMove.isMoving) then
+    if PositionLock.isFixing or (ns.BankMove and ns.BankMove.isMoving) or (ns.BagSort and ns.BagSort.isSorting) then
         return false
     end
     if not ns.db or not ns.db.settings.positionLockBlockDrag then

@@ -107,6 +107,10 @@ function AutoSell.SellAll(isAutoTrigger)
         end
         return false, 0, 0
     end
+    if ns.BagSort and ns.BagSort.isSorting then
+        ns.Warn(ns.L.SORT_BUSY)
+        return false, 0, 0
+    end
     if AutoSell.isSelling then
         if not isAutoTrigger then
             ns.Print(ns.L.SELL_IN_PROGRESS)

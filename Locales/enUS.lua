@@ -134,6 +134,17 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_FIX_TOOLTIP_COUNT = "%d pinned item(s) out of position:",
     PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
 
+    -- Bag Sort
+    SORT_BTN = "Sort",
+    SORT_DONE = "Bags sorted (%d move(s)).",
+    SORT_NONE = "Bags are already sorted.",
+    SORT_COMBAT = "Cannot sort bags during combat.",
+    SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
+    SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
+    SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
+    SORT_TOOLTIP_KEEP = "Sorts your bags. Locked, quest and pinned items stay in their slots.",
+    SORT_TOOLTIP_ALL = "Sorts your bags, including locked items. Pinned slots stay in place.",
+
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
     BANK_TARGET_ALL = "All Bags",
@@ -289,6 +300,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_BLOCK_DELETE = "Block deleting/destroying protected items",
     SET_BLOCK_DISENCHANT = "Block Disenchant / Milling / Prospecting on protected items",
     SET_PIN_BLOCK_DRAG = "Block accidental dragging of pinned slots while Locked",
+    SET_SORT_KEEP_LOCKED = "Keep locked items in place when sorting bags",
     SET_BANK_MATCH_EXISTING = "Bank Move: also move items already present in destination bag",
     SET_BANK_PULL_ALL_BAG = "Bank Move From: pull all items when a specific bank bag is selected",
     SET_SHOW_BAG_ICONS = "Show padlock / set / coin icons on bag slots",
@@ -314,5 +326,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

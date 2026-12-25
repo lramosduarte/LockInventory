@@ -521,7 +521,7 @@ function Overlays.RefreshContainerFrame(frame, planCache, refreshGen)
     if not frame or not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
+    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
         return
     end
     planCache = planCache or {}
@@ -601,7 +601,7 @@ function Overlays.RefreshAll(force)
     if not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
+    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
         return
     end
 
