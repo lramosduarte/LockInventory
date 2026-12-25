@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.2 (2026-12-25)
+- **Dedicated Fix Pins (Reposition) Button on WoW Bag Window (`UI/BagLockButton.lua`):**
+  - Added a standalone **Fix Pins** button directly to the left of the `Locked / Unlocked` button on both Combined Backpack and Separate Backpack frames, using a custom circular reposition icon (`Media/Reposition.tga`).
+  - Stays compact (`22×20`) when all pinned items are in place, and highlights in mint-green with a live misplaced count badge whenever pinned items are out of position.
+  - Clicking restores misplaced pinned items immediately (bags, or bags + bank while bank is open), with a detailed hover tooltip listing misplaced slots, while keeping the `Fix Pins` entry in the right-click menu as well.
+
 ## v0.6.1 (2026-12-25)
 - **Fixed Bank Move on Modern / WoW: Forever Bank UI & Added 1-Click Matching + Single/All Bag Modes:**
   - **Fixed Bank Container Detection (`Core/ApiCompat.lua`):** Now uses `Enum.BagIndex.BankBag_1..7` (fixing ReagentBag index offsets) and supports modern Character Bank Tabs (`C_Bank.FetchPurchasedBankTabData` + `BANK_TABS_CHANGED`), as well as detecting any bank bag with slots even when `GetNumBankSlots()` is unavailable.

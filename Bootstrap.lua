@@ -57,6 +57,11 @@ ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
         ns.MerchantButton.Update()
     end
 end)
+ns.RegisterCallback("PINS_FIXED", function()
+    if ns.BagLockButton then
+        ns.BagLockButton.Update()
+    end
+end)
 ns.RegisterCallback("AUTOSELL_FINISHED", function()
     if ns.BagOverlays then
         ns.BagOverlays.ScheduleRefresh()

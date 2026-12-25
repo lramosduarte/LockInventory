@@ -133,6 +133,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_FIX_TOOLTIP_ALL_OK = "All pinned items are in their exact slots.",
     PIN_FIX_TOOLTIP_COUNT = "%d pinned item(s) out of position:",
     PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
+    BAG_FIX_PINS_TOOLTIP_HINT = "Click: Restore misplaced pinned items back to their pinned slots.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",

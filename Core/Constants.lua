@@ -139,6 +139,7 @@ C.ICONS = {
     LOCK        = "Interface\\PetBattles\\PetBattle-LockIcon",
     LOCK_CLOSED = "Interface\\AddOns\\LockInventory\\Media\\LockClosed",
     LOCK_OPEN   = "Interface\\AddOns\\LockInventory\\Media\\LockOpen",
+    REPOSITION  = "Interface\\AddOns\\LockInventory\\Media\\Reposition",
     SET         = "Interface\\Icons\\INV_Chest_Chain_04",
     AUTOSELL    = "Interface\\MoneyFrame\\UI-GoldIcon",
     BLOCKED     = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",

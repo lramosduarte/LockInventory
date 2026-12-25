@@ -4,6 +4,7 @@ local BagLockBtn = {}
 ns.BagLockButton = BagLockBtn
 
 BagLockBtn.buttons = {}
+BagLockBtn.fixButtons = {}
 BagLockBtn.menu = nil
 BagLockBtn.menuCatcher = nil
 BagLockBtn._menuAnchor = nil
@@ -378,6 +379,36 @@ local function ScheduleBagCloseCheck()
     end)
 end
 
+local function ShowFixPinsTooltip(anchor)
+    if not GameTooltip then
+        return
+    end
+    if BagLockBtn.menu and BagLockBtn.menu:IsShown() then
+        GameTooltip:Hide()
+        return
+    end
+    local scope = (ns.Api and ns.Api.IsBankOpen()) and "ALL" or "BAG"
+    local misplaced = ns.PositionLock and ns.PositionLock.ScanMisplaced(scope) or {}
+    GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(ns.L.PIN_FIX_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+    GameTooltip:AddLine(" ")
+    if #misplaced == 0 then
+        GameTooltip:AddLine(ns.L.PIN_FIX_TOOLTIP_ALL_OK, 0.55, 0.95, 0.60)
+    else
+        GameTooltip:AddLine(string.format(ns.L.PIN_FIX_TOOLTIP_COUNT, #misplaced), 1.0, 0.85, 0.35)
+        local limit = math.min(#misplaced, 10)
+        for i = 1, limit do
+            local m = misplaced[i]
+            local dest = ns.PositionLock.FormatPinShort({ container = m.container, bag = m.toBag, slot = m.toSlot })
+            GameTooltip:AddDoubleLine(m.link or m.name, "-> " .. dest, 1, 1, 1, 0.75, 0.88, 1.0)
+        end
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(ns.L.BAG_FIX_PINS_TOOLTIP_HINT, 0.65, 0.85, 1.0, true)
+    GameTooltip:Show()
+end
+
 local function UpdateButtonAnchor(btn)
     if not btn or not btn._bagFrame then
         return
@@ -399,19 +430,71 @@ local function UpdateButtonAnchor(btn)
         end
     end
 
-    btn:ClearAllPoints()
-    btn:SetPoint("BOTTOMLEFT", bagFrame, "BOTTOMLEFT", offsetX, offsetY)
-
     local baseLevel = bagFrame:GetFrameLevel() or 1
     if moneyFrame and moneyFrame.GetFrameLevel then
         baseLevel = math.max(baseLevel, moneyFrame:GetFrameLevel() or 1)
     end
-    btn:SetFrameLevel(baseLevel + 8)
+
+    local fixBtn = btn._fixBtn
+    if fixBtn then
+        fixBtn:ClearAllPoints()
+        fixBtn:SetPoint("BOTTOMLEFT", bagFrame, "BOTTOMLEFT", offsetX, offsetY)
+        fixBtn:SetFrameLevel(baseLevel + 8)
+
+        btn:ClearAllPoints()
+        btn:SetPoint("LEFT", fixBtn, "RIGHT", 4, 0)
+        btn:SetFrameLevel(baseLevel + 8)
+    else
+        btn:ClearAllPoints()
+        btn:SetPoint("BOTTOMLEFT", bagFrame, "BOTTOMLEFT", offsetX, offsetY)
+        btn:SetFrameLevel(baseLevel + 8)
+    end
+end
+
+local function UpdateFixButtonVisual(fixBtn)
+    if not fixBtn then
+        return
+    end
+    local scope = (ns.Api and ns.Api.IsBankOpen()) and "ALL" or "BAG"
+    local misplaced = ns.PositionLock and ns.PositionLock.ScanMisplaced(scope) or {}
+    local count = #misplaced
+
+    fixBtn.icon:SetTexture(ns.Constants.ICONS.REPOSITION)
+    if count > 0 then
+        fixBtn:SetBackdropColor(0.09, 0.22, 0.17, 0.95)
+        fixBtn:SetBackdropBorderColor(0.35, 0.90, 0.68, 0.98)
+        fixBtn.icon:SetVertexColor(0.45, 0.98, 0.72, 1.0)
+        fixBtn.icon:ClearAllPoints()
+        fixBtn.icon:SetPoint("LEFT", fixBtn, "LEFT", 4, 0)
+        fixBtn.countText:SetText(tostring(count))
+        if fixBtn.countText.SetTextColor then
+            fixBtn.countText:SetTextColor(0.55, 1.0, 0.78)
+        end
+        fixBtn.countText:Show()
+        local cw = (fixBtn.countText.GetStringWidth and fixBtn.countText:GetStringWidth()) or 10
+        fixBtn:SetWidth(math.max(32, math.ceil(cw) + 24))
+    else
+        fixBtn:SetBackdropColor(0.07, 0.10, 0.12, 0.92)
+        fixBtn:SetBackdropBorderColor(0.38, 0.62, 0.72, 0.80)
+        fixBtn.icon:SetVertexColor(0.55, 0.88, 0.98, 0.92)
+        fixBtn.icon:ClearAllPoints()
+        fixBtn.icon:SetPoint("CENTER", fixBtn, "CENTER", 0, 0)
+        fixBtn.countText:SetText("")
+        fixBtn.countText:Hide()
+        fixBtn:SetWidth(22)
+    end
+
+    if fixBtn.IsMouseOver and fixBtn:IsMouseOver() then
+        ShowFixPinsTooltip(fixBtn)
+    end
 end
 
 local function UpdateButtonVisual(btn)
     if not btn then
         return
+    end
+    if btn._fixBtn then
+        UpdateFixButtonVisual(btn._fixBtn)
     end
     UpdateButtonAnchor(btn)
     local mode = GetBypassMode()
@@ -465,15 +548,68 @@ local function UpdateButtonVisual(btn)
     end
 end
 
-local function AttachToBagFrame(bagFrame, buttonName, moneyFrameFallback, offsetX)
+local function AttachToBagFrame(bagFrame, buttonName, fixButtonName, moneyFrameFallback, offsetX)
     if not bagFrame or BagLockBtn._attachedFrames[bagFrame] then
         return nil
     end
 
+    -- 1. Standalone Fix Pins (Reposition) button docked to the left of Locked/Unlocked
+    local fixBtn = CreateFrame("Button", fixButtonName, bagFrame, "BackdropTemplate")
+    fixBtn:SetHeight(20)
+    fixBtn:SetWidth(22)
+    fixBtn:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 8,
+        edgeSize = 10,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    fixBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local fixHl = fixBtn:CreateTexture(nil, "HIGHLIGHT")
+    fixHl:SetAllPoints(fixBtn)
+    fixHl:SetColorTexture(1.0, 1.0, 1.0, 0.14)
+    fixHl:SetBlendMode("ADD")
+
+    local fixIcon = fixBtn:CreateTexture(nil, "OVERLAY")
+    fixIcon:SetSize(13, 13)
+    fixIcon:SetPoint("CENTER", fixBtn, "CENTER", 0, 0)
+    fixIcon:SetTexture(ns.Constants.ICONS.REPOSITION)
+    fixBtn.icon = fixIcon
+
+    local fixCount = fixBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fixCount:SetPoint("LEFT", fixIcon, "RIGHT", 3, 0)
+    fixCount:SetJustifyH("LEFT")
+    fixCount:Hide()
+    fixBtn.countText = fixCount
+
+    fixBtn:SetScript("OnClick", function(self)
+        BagLockBtn.HideMenu()
+        if ns.PositionLock then
+            local scope = (ns.Api and ns.Api.IsBankOpen()) and "ALL" or "BAG"
+            ns.PositionLock.FixPins(scope)
+        end
+        BagLockBtn.Update()
+        ShowFixPinsTooltip(self)
+    end)
+
+    fixBtn:SetScript("OnEnter", function(self)
+        ShowFixPinsTooltip(self)
+    end)
+
+    fixBtn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    -- 2. Main Locked / Unlocked button docked right next to Fix Pins
     local btn = CreateFrame("Button", buttonName, bagFrame, "BackdropTemplate")
     btn:SetHeight(20)
     btn:SetWidth(84)
     btn._bagFrame = bagFrame
+    btn._fixBtn = fixBtn
     btn._moneyFrameFallback = moneyFrameFallback
     btn._offsetX = offsetX or 8
     UpdateButtonAnchor(btn)
@@ -546,26 +682,33 @@ local function AttachToBagFrame(bagFrame, buttonName, moneyFrameFallback, offset
 
     BagLockBtn._attachedFrames[bagFrame] = btn
     table.insert(BagLockBtn.buttons, btn)
+    table.insert(BagLockBtn.fixButtons, fixBtn)
     UpdateButtonVisual(btn)
-    return btn
+    return btn, fixBtn
 end
 
 function BagLockBtn.Init()
     if ContainerFrameCombinedBags then
-        BagLockBtn.combinedBtn = AttachToBagFrame(
+        local btn, fixBtn = AttachToBagFrame(
             ContainerFrameCombinedBags,
             "LockInventoryCombinedBagLockBtn",
+            "LockInventoryCombinedBagFixPinsBtn",
             nil,
             8
-        ) or BagLockBtn.combinedBtn
+        )
+        if btn then BagLockBtn.combinedBtn = btn end
+        if fixBtn then BagLockBtn.combinedFixBtn = fixBtn end
     end
     if ContainerFrame1 then
-        BagLockBtn.backpackBtn = AttachToBagFrame(
+        local btn, fixBtn = AttachToBagFrame(
             ContainerFrame1,
             "LockInventoryBackpackLockBtn",
+            "LockInventoryBackpackFixPinsBtn",
             _G.ContainerFrame1MoneyFrame,
             7
-        ) or BagLockBtn.backpackBtn
+        )
+        if btn then BagLockBtn.backpackBtn = btn end
+        if fixBtn then BagLockBtn.backpackFixBtn = fixBtn end
     end
 end
 

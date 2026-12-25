@@ -138,6 +138,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     PIN_FIX_TOOLTIP_ALL_OK = "Todos os itens fixados estão nos seus slots exatos.",
     PIN_FIX_TOOLTIP_COUNT = "%d item(ns) fixado(s) fora do lugar:",
     PIN_FIX_TOOLTIP_HINT = "Clique Esquerdo: Restaurar Bolsas e Banco  |  Clique Direito: Apenas Banco",
+    BAG_FIX_PINS_TOOLTIP_HINT = "Clique: Restaurar itens fixados (Pins) fora do lugar para seus slots originais.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",

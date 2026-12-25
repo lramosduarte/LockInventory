@@ -1914,6 +1914,38 @@ do
     assertEq(modernContainers[1].name, "Tab One", "Tab 1 preserves tab name")
     assertEq(modernContainers[2].bagID, 7, "Tab 2 uses container ID 7")
 
+    -- Verify standalone Fix Pins button docked to the left of Bag Lock/Unlock button
+    assertTrue(ns.BagLockButton.combinedFixBtn ~= nil, "Standalone Fix Pins button created on Combined Bags")
+    assertTrue(ns.BagLockButton.backpackFixBtn ~= nil, "Standalone Fix Pins button created on Backpack")
+    local fixBtn = ns.BagLockButton.combinedFixBtn
+    assertEq(fixBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Fix Pins button uses Reposition.tga icon")
+
+    -- Pin item 3001 at Bag 0 Slot 1, then move it to Slot 7 -> Fix Pins button shows count "1" and restores it on click!
+    state.bags = { [0] = { [1] = { itemID = 3001, stackCount = 1 } } }
+    state.bagSizes = { [0] = 16 }
+    ns.Database.LockItem(3001, "equipment", nil, "ACCOUNT")
+    ns.PositionLock.PinSlot(0, 1, false)
+    ns.BagLockButton.Update()
+    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden when all pins are in place")
+    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button is compact 22px when idle")
+
+    -- Displace pinned sword to slot 7
+    state.bags[0][7] = state.bags[0][1]
+    state.bags[0][1] = nil
+    ns.BagLockButton.Update()
+    assertTrue(fixBtn.countText:IsShown(), "Fix Pins count shown when pinned item is misplaced")
+    assertEq(fixBtn.countText:GetText(), "1", "Fix Pins button displays misplaced count 1")
+    assertTrue(fixBtn:GetWidth() >= 32, "Fix Pins button expands to fit count badge")
+
+    -- Click Fix Pins button -> restores sword to Bag 0 Slot 1 and clears badge!
+    fixBtn._scripts["OnClick"](fixBtn, "LeftButton")
+    assertEq(state.bags[0][1].itemID, 3001, "Clicking Bag Fix Pins button restored sword to Slot 1")
+    assertEq(state.bags[0][7], nil, "Old misplaced slot emptied")
+    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden again after restore")
+    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button returns to 22px after restore")
+    ns.PositionLock.UnpinItem(3001)
+    ns.Database.UnlockItem(3001, "ACCOUNT")
+
     -- Restore globals & cleanup
     C_Bank = origCBank
     Enum = origEnum
