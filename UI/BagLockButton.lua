@@ -127,6 +127,19 @@ local function RefreshMenuVisuals()
         end
     end
 
+    if menu.fixPinsRow then
+        local misplaced = ns.PositionLock and ns.PositionLock.ScanMisplaced("BAG") or {}
+        if #misplaced > 0 then
+            menu.fixPinsRow.label:SetText(string.format(ns.L.BYPASS_MENU_FIX_PINS_COUNT, #misplaced))
+        else
+            menu.fixPinsRow.label:SetText(ns.L.BYPASS_MENU_FIX_PINS)
+        end
+        local fw = (menu.fixPinsRow.label.GetStringWidth and menu.fixPinsRow.label:GetStringWidth() or 110) + 28
+        if fw > maxWidth then
+            maxWidth = fw
+        end
+    end
+
     if menu.configRow then
         menu.configRow.label:SetText(ns.L.BYPASS_MENU_OPEN_CONFIG)
         local cw = (menu.configRow.label.GetStringWidth and menu.configRow.label:GetStringWidth() or 110) + 28
@@ -142,6 +155,9 @@ local function RefreshMenuVisuals()
     end
     if menu.divider then
         menu.divider:SetWidth(finalWidth - 16)
+    end
+    if menu.fixPinsRow then
+        menu.fixPinsRow:SetWidth(finalWidth - 12)
     end
     if menu.configRow then
         menu.configRow:SetWidth(finalWidth - 12)
@@ -247,10 +263,37 @@ local function EnsureMenu()
     divider:SetColorTexture(0.45, 0.45, 0.50, 0.45)
     menu.divider = divider
 
+    local fixPinsRow = CreateFrame("Button", nil, menu)
+    fixPinsRow:SetHeight(20)
+    fixPinsRow:SetWidth(184)
+    fixPinsRow:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset - 8)
+    fixPinsRow:RegisterForClicks("LeftButtonUp")
+
+    local fixHl = fixPinsRow:CreateTexture(nil, "HIGHLIGHT")
+    fixHl:SetAllPoints(fixPinsRow)
+    fixHl:SetColorTexture(1.0, 1.0, 1.0, 0.12)
+    fixHl:SetBlendMode("ADD")
+
+    local fixLabel = fixPinsRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fixLabel:SetPoint("LEFT", fixPinsRow, "LEFT", 10, 0)
+    fixLabel:SetJustifyH("LEFT")
+    if fixLabel.SetTextColor then
+        fixLabel:SetTextColor(0.55, 0.92, 0.72)
+    end
+    fixPinsRow.label = fixLabel
+
+    fixPinsRow:SetScript("OnClick", function()
+        BagLockBtn.HideMenu()
+        if ns.PositionLock then
+            ns.PositionLock.FixPins("BAG")
+        end
+    end)
+    menu.fixPinsRow = fixPinsRow
+
     local configRow = CreateFrame("Button", nil, menu)
     configRow:SetHeight(20)
     configRow:SetWidth(184)
-    configRow:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset - 8)
+    configRow:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset - 29)
     configRow:RegisterForClicks("LeftButtonUp")
 
     local cfgHl = configRow:CreateTexture(nil, "HIGHLIGHT")
@@ -274,7 +317,7 @@ local function EnsureMenu()
     end)
     menu.configRow = configRow
 
-    menu:SetHeight(math.abs(yOffset) + 34)
+    menu:SetHeight(math.abs(yOffset) + 56)
     menu:SetScript("OnHide", function()
         if BagLockBtn.menuCatcher then
             BagLockBtn.menuCatcher:Hide()
@@ -487,6 +530,12 @@ local function AttachToBagFrame(bagFrame, buttonName, moneyFrameFallback, offset
 
     if bagFrame.HookScript then
         bagFrame:HookScript("OnShow", function()
+            if ns.EquipmentSets and ns.EquipmentSets.RefreshIfDirty then
+                ns.EquipmentSets.RefreshIfDirty()
+            end
+            if ns.BagOverlays and ns.BagOverlays.FlushIfDirty then
+                ns.BagOverlays.FlushIfDirty()
+            end
             BagLockBtn.Update()
             ns.Api.After(0, BagLockBtn.Update)
         end)

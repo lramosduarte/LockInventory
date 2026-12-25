@@ -38,6 +38,12 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 - **Export / Import & In-Game Sharing with Friends:**
   - Export individual categories/groups, your Auto-Sell list, or a full backup as a compact, chat-safe string with Adler-32 integrity checksum (`LI1;...#checksum`).
   - **Share directly in-game** via Whisper, Party, Raid, or Guild (`C_ChatInfo.SendAddonMessage` with automatic multi-chunk transport) — recipients receive a safe review banner in `/li → Share` to import into Account or Character scope (Merge or Replace mode).
+- **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
+  - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Shift + Left Click` by default, in `/li → Protected`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
+  - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves while Locked; **Fix Pins** restores misplaced pinned items back to their slots in one click.
+- **Smart Bank Move (`Core/BankMove.lua` & `UI/BankButton.lua`):**
+  - Docks a compact **Bank Bar** onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, Bank target selector (**All / Main / Bank Bag 1–7**), and **`Fix Pins`**, complete with itemized hover previews.
+  - Routes items by per-item or category Bank Target rules, matches specialty bags, respects `minKeep` reserves (auto-splitting excess stacks), restocks Protected `minKeep` items from the bank, and handles unpurchased/full bank bags via configurable fallback (`ANY` or `SKIP`).
 - **Bag Addon Integration, Blizzard Options & Addon Compartment:** Supports Blizzard Combined & Individual Bags plus visual hooks for **Baganator**, **ElvUI**, **Bagnon**, and **BetterBags**. Accessible via `/li`, `/lockinv`, the native minimap **Addon Compartment**, right-clicking the Merchant `Sell` button, or **Options > AddOns > Lock Inventory**. Displays protection and Auto-Sell status (with scope) in item tooltips (`TooltipDataProcessor`).
 - **Modular Localization API:** Ships in **English (`enUS`)** by default and supports live language switching with pluggable companion language-pack addons (e.g., `LockInventory_Locale_ptBR`).
 
@@ -49,6 +55,13 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 Protected items display a padlock icon and are safely locked while a merchant window is open (or when targeting Disenchant / Milling / Prospecting), preventing accidental right-click sales or destruction.
 
 ![Protected Items in Combined Backpack](screenshots/lock.png)
+
+### Temporary Lock / Unlock Button on Bag Window
+Left-click the padlock button in the bottom-left bar of your WoW bag to toggle a full temporary unlock (so you can destroy, sell, or disenchant protected items anytime), or right-click to choose a specific unlock scope (**All**, **Quests**, **Protected**) or run **Fix Pins**.
+
+![Bag Lock / Unlock Button](screenshots/unlock-button-bag.png)
+
+![Bag Lock / Unlock Scoped Menu](screenshots/unlock-button-bag-options.png)
 
 ### Items Marked for Auto-Sell
 Items added to your custom **Auto-Sell** list (via `Shift + Alt + Left Click` or drag-and-drop) show a golden coin badge in the top-left corner of the slot so you always know what will be sold at the next vendor.
@@ -74,8 +87,10 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | **Lock / Unlock item** | `Alt + Left Click` |
 | **Add / Remove from Auto-Sell list** | `Shift + Alt + Left Click` |
+| **Pin / Unpin slot (Position Lock)** | `Ctrl + Shift + Left Click` |
 | **Toggle temporary protection Lock / Unlock (All)** | `Left Click` on `Locked` / `Unlocked` padlock button in Bag window |
-| **Choose temporary unlock mode (All / Quests / Protected)** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
+| **Choose unlock mode (All / Quests / Protected) or Fix Pins** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
+| **Move items To / From Bank** | `Left Click` on `Move To (N)` / `Move From (N)` on Bank bar (`Right Click` to pick target bag/options) |
 | **Sell queued items at vendor** | `Left Click` on `Sell (N)` button in Merchant window |
 | **Open Lock Inventory** | `Right Click` on Merchant `Sell (N)` button (or via Bag padlock menu) |
 
@@ -86,6 +101,11 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | `/li` or `/lockinv` or `/lockinventory` | Open / close the main Lock Inventory window |
 | `/li sell` | Sell all queued items (requires an open merchant window) |
+| `/li moveto [bag]` | Move matching/ruled items from bags to bank (optional target: `all`, `main`, `1`–`7`) |
+| `/li movefrom [bag]` | Restock or pull items from bank to bags (optional target: `all`, `main`, `1`–`7`) |
+| `/li pin <ItemLink or ItemID> [end]` | Pin an item to its current Bag/Bank slot (optional `end` for From-End pinning) |
+| `/li fixpins [bags\|bank]` | Restore misplaced pinned items back to their pinned slots |
+| `/li bank <ItemLink or ItemID> <target>` | Set a bank destination rule (`main`, `1`–`7`, `any`, `none`) |
 | `/li bypass [all\|quest\|protected\|off]` | Toggle or select temporary protection unlock mode anywhere |
 | `/li sets` | Force-refresh Blizzard & ItemRack Equipment Set cache |
 | `/li lock [char\|acc] <ItemLink or ItemID> [minKeep]` | Lock an item (optionally specifying `char`/`acc` scope and minimum quantity to keep) |

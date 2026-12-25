@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.6.0 (2026-12-25)
+- **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
+  - Pin any item to a specific Bag or Bank slot via configurable mouse shortcut (`Ctrl + Shift + Left Click` by default), the **Protected** tab UI, or `/li pin <item> [end]`.
+  - Supports **From-End (`fromEnd`)** slot pinning so pinned items keep their relative position at the end of your bags/bank even when equipping larger bags.
+  - **Ghost Pins** visually reserve empty pinned slots and prevent Bank Move transfers from occupying another item's reserved slot.
+  - **Soft Drag Guard** blocks accidental dragging of pinned items while Locked (respects temporary Unlock).
+  - **Fix Pins** button in the Bag Lock menu, Bank bar, or `/li fixpins [bags|bank]` automatically moves misplaced pinned items back to their pinned slots.
+- **Smart Bank Move (`Core/BankMove.lua` & `UI/BankButton.lua`):**
+  - Docks a compact **Bank Bar** directly onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, target container selector (**All / Main Bank / Bank Bag 1–7**), and **`Fix Pins`** with live itemized hover tooltips.
+  - **Move To Bank:** routes items according to per-item or per-category Bank Target rules (`MAIN`, `BANK_BAG_1`–`7`, `ANY`), respects `minKeep` reserves (splitting excess stacks automatically), matches specialty bags (Herb/Mining/Soul), deposits items already present in the bank (`bankMatchExisting`), routes to Bank Position Pins first, and supports configurable fallback (`ANY` vs `SKIP`) when a target bag is unpurchased, unequipped, or full.
+  - **Move From Bank:** in `All` mode restocks Protected items up to `minKeep` and pulls matching items already in player bags; in single-bag mode pulls all items from the selected bank bag (`bankMoveFromAllInBag`), routing items to their Bag Position Pins first.
+  - Added slash commands (`/li moveto [bag]`, `/li movefrom [bag]`, `/li bank <item> <target>`, `/li pin <item> [end]`, `/li fixpins [bags|bank]`) and public `LockInventoryAPI` extensions (`PinSlot`, `UnpinItem`, `FixPins`, `SetBankTarget`, `MoveToBank`, `MoveFromBank`).
+- **Performance Optimizations:**
+  - Defers redundant `BAG_UPDATE_DELAYED` / Equipment Set scans while in combat or when all bags/bank/merchant windows are closed (`MarkDirty` / `RefreshIfDirty` / `FlushIfDirty`).
+  - Added per-button dirty-signature caching, `refreshGen` deduplication, and shared `planCache` across bag refresh passes.
+- **Localization, Docs & Tests:**
+  - Full `enUS` and `ptBR` translations with 100% key and format parity.
+  - Expanded automated test suite with Tests **R–V** (20 Lua files syntax-checked, all Tests A–V passing).
+
 ## v0.5.0 (2026-12-24)
 - **Temporary Protection Lock / Unlock Button Moved to WoW Bag Window (`UI/BagLockButton.lua`):**
   - Moved the temporary protection toggle from the Merchant frame directly into the bottom-left bar of the WoW bag window (supports both **Combined Backpack** and **Separate Backpack** `ContainerFrame1`, cleanly aligned with `MoneyFrame`).

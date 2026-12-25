@@ -15,9 +15,17 @@ local DEFAULT_SETTINGS = {
     blockDelete = true,              -- Block DELETE_ITEM / DELETE_GOOD_ITEM popups
     blockDisenchant = true,          -- Block Disenchant / Milling / Prospecting on protected items
     showBagIcons = true,             -- Padlock / Set / Coin badges on bag slots
+    showPinIcons = true,             -- Position pin badge & ghost slot icons
+    showBankIcons = true,            -- Bank transfer badge on bag/bank slots
     showTooltipInfo = true,          -- Status lines in item tooltips
+    positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
+    bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
+    bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
+    bankMoveFromAllInBag = true,     -- Pull all items when a specific bank bag is chosen for Move From
+    bankSelectedTarget = "ALL",      -- Active filter in BankFrame ("ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7")
     lockKeybind = "ALT_LEFT",           -- Alt + Left Click
     autoSellKeybind = "SHIFT_ALT_LEFT", -- Shift + Alt + Left Click
+    pinKeybind = "CTRL_SHIFT_LEFT",     -- Ctrl + Shift + Left Click
     targetCategory = "AUTO",            -- "AUTO" or specific category key for mouse-lock
     defaultScope = "ACCOUNT",           -- "ACCOUNT" or "CHARACTER" for new lock / auto-sell items
     language = "AUTO",                  -- "AUTO" (client locale) or registered locale code ("enUS", "ptBR", etc.)
@@ -71,6 +79,7 @@ function DB.Init()
     charDb.version = charDb.version or 1
     charDb.lockedItems = charDb.lockedItems or {}
     charDb.autoSellItems = charDb.autoSellItems or {}
+    charDb.pinnedSlots = charDb.pinnedSlots or {}
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
 
@@ -258,6 +267,78 @@ function DB.DeleteCategory(catKey)
 end
 
 -- Scope helpers ("ACCOUNT" | "CHARACTER")
+function DB.NormalizeBankTarget(target)
+    if type(target) == "number" then
+        local n = math.floor(target)
+        if n == 0 then
+            return "MAIN"
+        elseif n >= 1 and n <= 7 then
+            return "BANK_BAG_" .. tostring(n)
+        end
+        return nil
+    end
+    if type(target) ~= "string" then
+        return nil
+    end
+    local up = target:upper():match("^%s*(.-)%s*$")
+    if up == "" or up == "NONE" or up == "OFF" or up == "CLEAR" then
+        return nil
+    end
+    if up == "MAIN" or up == "BANK" or up == "PRINCIPAL" then
+        return "MAIN"
+    end
+    if up == "ANY" or up == "ALL" or up == "QUALQUER" then
+        return "ANY"
+    end
+    local num = up:match("^BANK_BAG_(%d+)$") or up:match("^BAG_?(%d+)$") or up:match("^B#?(%d+)$") or up:match("^(%d+)$")
+    if num then
+        local n = tonumber(num)
+        if n and n >= 1 and n <= 7 then
+            return "BANK_BAG_" .. tostring(n)
+        end
+    end
+    if ns.Constants and ns.Constants.VALID_BANK_TARGETS and ns.Constants.VALID_BANK_TARGETS[up] then
+        return up
+    end
+    return nil
+end
+
+function DB.NormalizeBankFallback(mode)
+    if type(mode) ~= "string" then
+        return nil
+    end
+    local up = mode:upper()
+    if up == "SKIP" or up == "STRICT" or up == "PULAR" then
+        return "SKIP"
+    elseif up == "ANY" or up == "FALLBACK" or up == "MAIN" then
+        return "ANY"
+    end
+    return nil
+end
+
+function DB.GetBankTargetDisplayName(targetKey, short)
+    if not targetKey or targetKey == "NONE" then
+        return short and "--" or (ns.L and ns.L.BANK_TARGET_NONE or "None")
+    end
+    if targetKey == "ALL" then
+        return ns.L and ns.L.BANK_TARGET_ALL or "All Bags"
+    end
+    if targetKey == "ANY" then
+        return short and (ns.L and ns.L.BANK_TARGET_ANY_SHORT or "Any") or (ns.L and ns.L.BANK_TARGET_ANY or "Any Bank")
+    end
+    if targetKey == "MAIN" then
+        return short and (ns.L and ns.L.BANK_TARGET_MAIN_SHORT or "Main") or (ns.L and ns.L.BANK_TARGET_MAIN or "Main Bank")
+    end
+    local idx = tonumber(tostring(targetKey):match("^BANK_BAG_(%d+)$"))
+    if idx then
+        if short then
+            return string.format(ns.L and ns.L.BANK_TARGET_BAG_SHORT or "B#%d", idx)
+        end
+        return string.format(ns.L and ns.L.BANK_TARGET_BAG or "Bank Bag #%d", idx)
+    end
+    return tostring(targetKey)
+end
+
 function DB.NormalizeMinKeep(val)
     local n = tonumber(val)
     if not n or n <= 0 then
@@ -324,6 +405,22 @@ function DB.SetCategoryEnabled(catKey, enabled)
     cat.enabled = enabled and true or false
     ns.FireCallback("DB_CHANGED", "category_toggled", catKey)
     return true
+end
+
+function DB.SetCategoryBankTarget(catKey, targetKey)
+    local cat = DB.GetCategory(catKey)
+    if not cat then
+        return false, nil
+    end
+    local norm = DB.NormalizeBankTarget(targetKey)
+    cat.bankTarget = norm
+    ns.FireCallback("DB_CHANGED", "category_bank_target", catKey)
+    return true, norm
+end
+
+function DB.GetCategoryBankTarget(catKey)
+    local cat = DB.GetCategory(catKey)
+    return cat and cat.bankTarget or nil
 end
 
 function DB.ResolveCategoryForItem(itemID, explicitCategoryKey)
@@ -402,11 +499,26 @@ function DB.LockItem(itemID, categoryKey, itemLink, scope, minKeep)
         link = info.link,
         scope = targetScope,
         minKeep = resolvedMinKeep > 0 and resolvedMinKeep or nil,
+        bankTarget = existing and existing.bankTarget or nil,
+        bankFallback = existing and existing.bankFallback or nil,
         addedAt = time and time() or 0,
     }
 
     ns.FireCallback("DB_CHANGED", "item_locked", itemID, targetScope)
     return true, resolvedCat, removedFromAutoSell, targetScope
+end
+
+local function CleanupOrphanedPin(itemID)
+    if not ns.charDb or not ns.charDb.pinnedSlots or not ns.charDb.pinnedSlots[itemID] then
+        return
+    end
+    local stillLocked = DB.GetLockedItem(itemID)
+    if not stillLocked then
+        ns.charDb.pinnedSlots[itemID] = nil
+        if ns.PositionLock and ns.PositionLock.RebuildIndex then
+            ns.PositionLock.RebuildIndex()
+        end
+    end
 end
 
 function DB.UnlockItem(itemID, scope)
@@ -420,17 +532,20 @@ function DB.UnlockItem(itemID, scope)
             return false, nil
         end
         store.lockedItems[itemID] = nil
+        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, scope)
         return true, scope
     end
     -- No explicit scope: unlock Character first if present, otherwise Account
     if ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID] then
         ns.charDb.lockedItems[itemID] = nil
+        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "CHARACTER")
         return true, "CHARACTER"
     end
     if ns.db.lockedItems[itemID] then
         ns.db.lockedItems[itemID] = nil
+        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "ACCOUNT")
         return true, "ACCOUNT"
     end
@@ -486,6 +601,8 @@ function DB.SetLockedItemScope(itemID, fromScope, toScope)
         isDefault = (toScope == "ACCOUNT") and entry.isDefault or nil,
         scope = toScope,
         minKeep = entry.minKeep and entry.minKeep > 0 and entry.minKeep or nil,
+        bankTarget = entry.bankTarget,
+        bankFallback = entry.bankFallback,
         addedAt = entry.addedAt or (time and time() or 0),
     }
     ns.FireCallback("DB_CHANGED", "item_scope_changed", itemID, toScope)
@@ -505,6 +622,143 @@ function DB.SetLockedItemMinKeep(itemID, minKeep, scope)
     entry.minKeep = norm > 0 and norm or nil
     ns.FireCallback("DB_CHANGED", "item_minkeep_changed", itemID, foundScope)
     return true, norm, foundScope
+end
+
+function DB.SetLockedItemBankTarget(itemID, targetKey, scope)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
+        return false, nil
+    end
+    local entry, foundScope = DB.GetLockedItem(itemID, scope)
+    if not entry then
+        return false, nil
+    end
+    local norm = DB.NormalizeBankTarget(targetKey)
+    entry.bankTarget = norm
+    ns.FireCallback("DB_CHANGED", "item_bank_target_changed", itemID, foundScope)
+    return true, norm, foundScope
+end
+
+function DB.SetLockedItemBankFallback(itemID, fallbackMode, scope)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
+        return false, nil
+    end
+    local entry, foundScope = DB.GetLockedItem(itemID, scope)
+    if not entry then
+        return false, nil
+    end
+    local norm = DB.NormalizeBankFallback(fallbackMode)
+    entry.bankFallback = norm
+    ns.FireCallback("DB_CHANGED", "item_bank_fallback_changed", itemID, foundScope)
+    return true, norm, foundScope
+end
+
+-- Resolve effective bank transfer rule for a Protected item (item-level overrides category-level)
+function DB.GetEffectiveBankRule(itemID)
+    if not ns.db or not itemID then
+        return nil
+    end
+    local entry, scope = DB.GetLockedItem(itemID)
+    if not entry then
+        return nil
+    end
+    local catKey = entry.category or "misc"
+    local cat = ns.db.categories[catKey]
+    if cat and cat.enabled == false then
+        return nil
+    end
+    local target = entry.bankTarget
+    local source = "ITEM"
+    if not target and cat and cat.bankTarget then
+        target = cat.bankTarget
+        source = "CATEGORY"
+    end
+    if not target then
+        return nil
+    end
+    local fallback = entry.bankFallback or (ns.db.settings and ns.db.settings.bankFallbackMode) or "ANY"
+    return {
+        itemID = itemID,
+        target = target,
+        fallback = fallback,
+        source = source,
+        minKeep = DB.NormalizeMinKeep(entry.minKeep),
+        scope = scope,
+        categoryKey = catKey,
+    }
+end
+
+-- Per-Character Position Pins (unified under Protected items)
+function DB.GetPinnedSlot(itemID)
+    if not ns.charDb or not ns.charDb.pinnedSlots or not itemID then
+        return nil
+    end
+    return ns.charDb.pinnedSlots[itemID]
+end
+
+function DB.GetAllPinnedSlots()
+    if not ns.charDb then
+        return {}
+    end
+    ns.charDb.pinnedSlots = ns.charDb.pinnedSlots or {}
+    return ns.charDb.pinnedSlots
+end
+
+function DB.SetPinnedSlot(itemID, container, bag, slot, fromEnd, offset)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.db then
+        return false
+    end
+    if not ns.charDb then
+        ns.charDb = { version = 1, lockedItems = {}, autoSellItems = {}, pinnedSlots = {} }
+    end
+    ns.charDb.pinnedSlots = ns.charDb.pinnedSlots or {}
+
+    -- Ensure the item is in Protected (unified list — no separate pin list)
+    local existing = DB.GetLockedItem(itemID)
+    if not existing then
+        DB.LockItem(itemID)
+    end
+
+    -- Clear any conflicting pin that previously held the exact same slot
+    for otherID, otherPin in pairs(ns.charDb.pinnedSlots) do
+        if otherID ~= itemID and otherPin.container == container then
+            if fromEnd and otherPin.fromEnd and otherPin.offset == offset then
+                ns.charDb.pinnedSlots[otherID] = nil
+            elseif (not fromEnd) and (not otherPin.fromEnd) and otherPin.bag == bag and otherPin.slot == slot then
+                ns.charDb.pinnedSlots[otherID] = nil
+            end
+        end
+    end
+
+    ns.charDb.pinnedSlots[itemID] = {
+        itemID = itemID,
+        container = container == "BANK" and "BANK" or "BAG",
+        bag = bag,
+        slot = slot,
+        fromEnd = fromEnd and true or false,
+        offset = fromEnd and (offset or 1) or nil,
+    }
+
+    if ns.PositionLock and ns.PositionLock.RebuildIndex then
+        ns.PositionLock.RebuildIndex()
+    end
+    ns.FireCallback("DB_CHANGED", "pin_set", itemID)
+    return true, ns.charDb.pinnedSlots[itemID]
+end
+
+function DB.ClearPinnedSlot(itemID)
+    itemID = ns.ExtractItemID(itemID)
+    if not itemID or not ns.charDb or not ns.charDb.pinnedSlots or not ns.charDb.pinnedSlots[itemID] then
+        return false
+    end
+    ns.charDb.pinnedSlots[itemID] = nil
+    if ns.PositionLock and ns.PositionLock.RebuildIndex then
+        ns.PositionLock.RebuildIndex()
+    end
+    ns.FireCallback("DB_CHANGED", "pin_cleared", itemID)
+    return true
 end
 
 function DB.MoveItemToCategory(itemID, newCategoryKey, scope)
@@ -537,9 +791,11 @@ function DB.GetLockedItems(categoryFilter, scopeFilter)
         for itemID, entry in pairs(tbl) do
             if (not categoryFilter) or categoryFilter == "ALL" or entry.category == categoryFilter then
                 local info = ns.Api.GetItemNameAndLink(itemID, entry.link)
+                local catKey = entry.category or "misc"
+                local catBank = DB.GetCategoryBankTarget(catKey)
                 table.insert(list, {
                     itemID = itemID,
-                    category = entry.category or "misc",
+                    category = catKey,
                     scope = scope,
                     name = info.name,
                     link = info.link,
@@ -547,6 +803,11 @@ function DB.GetLockedItems(categoryFilter, scopeFilter)
                     quality = info.quality,
                     isDefault = entry.isDefault == true,
                     minKeep = DB.NormalizeMinKeep(entry.minKeep),
+                    bankTarget = entry.bankTarget,
+                    effectiveBankTarget = entry.bankTarget or catBank,
+                    bankTargetSource = entry.bankTarget and "ITEM" or (catBank and "CATEGORY" or nil),
+                    bankFallback = entry.bankFallback,
+                    pin = DB.GetPinnedSlot(itemID),
                 })
             end
         end

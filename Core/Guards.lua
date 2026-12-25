@@ -199,6 +199,11 @@ function Guards.GetActiveBlockMode()
 end
 
 function Guards.OnPickupContainerItem(bag, slot)
+    if ns.PositionLock and ns.PositionLock.OnPickupContainerItem then
+        if ns.PositionLock.OnPickupContainerItem(bag, slot) then
+            return
+        end
+    end
     local itemID = ns.Api.GetContainerItemID(bag, slot)
     local link = ns.Api.GetContainerItemLink(bag, slot)
     if itemID then

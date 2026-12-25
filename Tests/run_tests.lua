@@ -69,6 +69,11 @@ local state = {
     time = 1000,
     inCombat = false,
     merchantOpen = false,
+    bankOpen = false,
+    purchasedBankSlots = 2,
+    bagSizes = {},  -- optional override per bagID (default 16 for bags, 28 for main bank)
+    bagTypes = {},  -- optional bagType bitmask per bagID (e.g., 32 = Herb Bag)
+    bagNames = {},  -- optional bag name per bagID
     spellTargeting = false,
     currentSpells = {},
     altDown = false,
@@ -77,21 +82,24 @@ local state = {
     inGroup = true,
     inRaid = false,
     inGuild = true,
-    cursor = nil, -- { "item", itemID, link }
+    cursor = nil, -- { "item", itemID, link, amount, srcBag, srcSlot, isSplit }
     bags = {},    -- [bag][slot] = { itemID, hyperlink, quality, stackCount, isLocked, hasNoValue, isQuest }
     items = {
-        -- [itemID] = { name, link, quality, sellPrice, classID }
-        [6948]  = { name = "Hearthstone", link = "|cffffffff|Hitem:6948::::::::60:::::|h[Hearthstone]|h|r", quality = 1, sellPrice = 0, classID = 15 },
+        -- [itemID] = { name, link, quality, sellPrice, classID, family, maxStack }
+        [6948]  = { name = "Hearthstone", link = "|cffffffff|Hitem:6948::::::::60:::::|h[Hearthstone]|h|r", quality = 1, sellPrice = 0, classID = 15, maxStack = 1 },
         [1001]  = { name = "Worn Fur", link = "|cff9d9d9d|Hitem:1001::::::::60:::::|h[Worn Fur]|h|r", quality = 0, sellPrice = 250, classID = 15 },
         [1002]  = { name = "Lucky Grey Rock", link = "|cff9d9d9d|Hitem:1002::::::::60:::::|h[Lucky Grey Rock]|h|r", quality = 0, sellPrice = 100, classID = 15 },
         [2001]  = { name = "Linen Cloth", link = "|cffffffff|Hitem:2001::::::::60:::::|h[Linen Cloth]|h|r", quality = 1, sellPrice = 50, classID = 7 },
-        [3001]  = { name = "Sword of Forever", link = "|cff1eff00|Hitem:3001::::::::60:::::|h[Sword of Forever]|h|r", quality = 2, sellPrice = 5000, classID = 2 },
-        [3002]  = { name = "Tank Shield", link = "|cff0070dd|Hitem:3002::::::::60:::::|h[Tank Shield]|h|r", quality = 3, sellPrice = 12000, classID = 4 },
-        [3003]  = { name = "Ring of Power", link = "|cff0070dd|Hitem:3003::::::::60:::::|h[Ring of Power]|h|r", quality = 3, sellPrice = 9000, classID = 4 },
-        [3004]  = { name = "ItemRack Trinket", link = "|cffa335ee|Hitem:3004::::::::60:::::|h[ItemRack Trinket]|h|r", quality = 4, sellPrice = 15000, classID = 4 },
-        [4001]  = { name = "Major Healing Potion", link = "|cffffffff|Hitem:4001::::::::60:::::|h[Major Healing Potion]|h|r", quality = 1, sellPrice = 300, classID = 0 },
-        [5001]  = { name = "Mysterious Quest Scroll", link = "|cffffffff|Hitem:5001::::::::60:::::|h[Mysterious Quest Scroll]|h|r", quality = 1, sellPrice = 50, classID = 12 },
-        [6001]  = { name = "BoE Trash Bracers", link = "|cff1eff00|Hitem:6001::::::::60:::::|h[BoE Trash Bracers]|h|r", quality = 2, sellPrice = 3500, classID = 4 },
+        [2002]  = { name = "Black Lotus", link = "|cff0070dd|Hitem:2002::::::::60:::::|h[Black Lotus]|h|r", quality = 3, sellPrice = 500, classID = 7, family = 32, maxStack = 20 },
+        [2003]  = { name = "Unprotected Herb", link = "|cffffffff|Hitem:2003::::::::60:::::|h[Unprotected Herb]|h|r", quality = 1, sellPrice = 80, classID = 7, family = 32, maxStack = 20 },
+        [2004]  = { name = "Arcanite Bar", link = "|cff1eff00|Hitem:2004::::::::60:::::|h[Arcanite Bar]|h|r", quality = 2, sellPrice = 400, classID = 7, maxStack = 20 },
+        [3001]  = { name = "Sword of Forever", link = "|cff1eff00|Hitem:3001::::::::60:::::|h[Sword of Forever]|h|r", quality = 2, sellPrice = 5000, classID = 2, maxStack = 1 },
+        [3002]  = { name = "Tank Shield", link = "|cff0070dd|Hitem:3002::::::::60:::::|h[Tank Shield]|h|r", quality = 3, sellPrice = 12000, classID = 4, maxStack = 1 },
+        [3003]  = { name = "Ring of Power", link = "|cff0070dd|Hitem:3003::::::::60:::::|h[Ring of Power]|h|r", quality = 3, sellPrice = 9000, classID = 4, maxStack = 1 },
+        [3004]  = { name = "ItemRack Trinket", link = "|cffa335ee|Hitem:3004::::::::60:::::|h[ItemRack Trinket]|h|r", quality = 4, sellPrice = 15000, classID = 4, maxStack = 1 },
+        [4001]  = { name = "Major Healing Potion", link = "|cffffffff|Hitem:4001::::::::60:::::|h[Major Healing Potion]|h|r", quality = 1, sellPrice = 300, classID = 0, maxStack = 20 },
+        [5001]  = { name = "Mysterious Quest Scroll", link = "|cffffffff|Hitem:5001::::::::60:::::|h[Mysterious Quest Scroll]|h|r", quality = 1, sellPrice = 50, classID = 12, maxStack = 1 },
+        [6001]  = { name = "BoE Trash Bracers", link = "|cff1eff00|Hitem:6001::::::::60:::::|h[BoE Trash Bracers]|h|r", quality = 2, sellPrice = 3500, classID = 4, maxStack = 1 },
     },
     equipmentSets = {},
     buyback = {},
@@ -126,6 +134,9 @@ PlaySound = function() end
 SOUNDKIT = { IG_QUEST_LOG_ABANDON_QUEST = 847, IG_MAINMENU_OPTION_CHECKBOX_ON = 856, IG_MAINMENU_OPTION_CHECKBOX_OFF = 857 }
 NUM_BAG_SLOTS = 4
 NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4
+NUM_BANKBAGSLOTS = 6
+BANK_CONTAINER = -1
+GetNumBankSlots = function() return state.purchasedBankSlots, state.purchasedBankSlots >= NUM_BANKBAGSLOTS end
 SlashCmdList = {}
 UISpecialFrames = {}
 UIParent = {}
@@ -138,6 +149,11 @@ DEFAULT_CHAT_FRAME = {
 UIErrorsFrame = { AddMessage = function() end }
 MerchantFrame = {
     IsShown = function() return state.merchantOpen end,
+    GetFrameLevel = function() return 10 end,
+    HookScript = function() end,
+}
+BankFrame = {
+    IsShown = function() return state.bankOpen end,
     GetFrameLevel = function() return 10 end,
     HookScript = function() end,
 }
@@ -260,7 +276,26 @@ end
 
 C_Container = {
     GetContainerNumSlots = function(bag)
-        return state.bags[bag] and 16 or 0
+        if state.bagSizes[bag] ~= nil then
+            return state.bagSizes[bag]
+        end
+        if not state.bags[bag] then
+            return 0
+        end
+        return (bag == BANK_CONTAINER) and 28 or 16
+    end,
+    GetContainerNumFreeSlots = function(bag)
+        local total = C_Container.GetContainerNumSlots(bag)
+        local free = 0
+        for s = 1, total do
+            if not (state.bags[bag] and state.bags[bag][s]) then
+                free = free + 1
+            end
+        end
+        return free, state.bagTypes[bag] or 0
+    end,
+    GetBagName = function(bag)
+        return state.bagNames[bag]
     end,
     GetContainerItemInfo = function(bag, slot)
         local item = state.bags[bag] and state.bags[bag][slot]
@@ -299,7 +334,55 @@ C_Container = {
         local item = state.bags[bag] and state.bags[bag][slot]
         if item and amount and amount > 0 and amount < (item.stackCount or 1) then
             local meta = state.items[item.itemID]
-            state.cursor = { "item", item.itemID, item.hyperlink or (meta and meta.link), amount, bag, slot }
+            state.cursor = { "item", item.itemID, item.hyperlink or (meta and meta.link), amount, bag, slot, true }
+        end
+    end,
+    PickupContainerItem = function(bag, slot)
+        state.bags[bag] = state.bags[bag] or {}
+        if not state.cursor then
+            local item = state.bags[bag][slot]
+            if item then
+                local meta = state.items[item.itemID]
+                state.cursor = { "item", item.itemID, item.hyperlink or (meta and meta.link), item.stackCount or 1, bag, slot, false }
+            end
+            return
+        end
+        if state.cursor[1] == "item" then
+            local cItemID, cLink, cAmt, srcBag, srcSlot, isSplit =
+                state.cursor[2], state.cursor[3], state.cursor[4] or 1, state.cursor[5], state.cursor[6], state.cursor[7]
+            if srcBag == bag and srcSlot == slot then
+                state.cursor = nil
+                return
+            end
+            local dst = state.bags[bag][slot]
+            local src = srcBag ~= nil and srcSlot ~= nil and state.bags[srcBag] and state.bags[srcBag][srcSlot]
+            local maxStack = (state.items[cItemID] and state.items[cItemID].maxStack) or 20
+            if not dst then
+                state.bags[bag][slot] = { itemID = cItemID, hyperlink = cLink, stackCount = cAmt }
+                if src then
+                    if isSplit then
+                        src.stackCount = (src.stackCount or 1) - cAmt
+                        if src.stackCount <= 0 then state.bags[srcBag][srcSlot] = nil end
+                    else
+                        state.bags[srcBag][srcSlot] = nil
+                    end
+                end
+            elseif dst.itemID == cItemID and (dst.stackCount or 1) < maxStack then
+                local space = maxStack - (dst.stackCount or 1)
+                local moved = math.min(cAmt, space)
+                dst.stackCount = (dst.stackCount or 1) + moved
+                if src then
+                    src.stackCount = (src.stackCount or 1) - moved
+                    if src.stackCount <= 0 then state.bags[srcBag][srcSlot] = nil end
+                end
+            else
+                -- Swap whole stacks
+                if src and not isSplit then
+                    state.bags[bag][slot] = src
+                    state.bags[srcBag][srcSlot] = dst
+                end
+            end
+            state.cursor = nil
         end
     end,
 }
@@ -324,13 +407,18 @@ C_Item = {
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
         local m = id and state.items[id]
         if not m then return nil end
-        return m.name, m.link, m.quality, 60, 60, "", "", 20, "", 134400, m.sellPrice, m.classID, 0
+        return m.name, m.link, m.quality, 60, 60, "", "", m.maxStack or 20, "", 134400, m.sellPrice, m.classID, 0
     end,
     GetItemInfoInstant = function(item)
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
         local m = id and state.items[id]
         if not m then return nil end
         return id, "", "", "", 134400, m.classID, 0
+    end,
+    GetItemFamily = function(item)
+        local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
+        local m = id and state.items[id]
+        return (m and m.family) or 0
     end,
     RequestLoadItemDataByID = function() end,
 }
@@ -1301,6 +1389,368 @@ do
     ns.Database.UnlockItem(3001, "ACCOUNT")
     ns.Database.RemoveAutoSellItem(6001, "CHARACTER")
     print("[PASS] Test Q: Share Export/Import with minKeep, slash commands, and ConfigFrame refresh")
+end
+
+-- Test R: Performance optimizations (closed-bag skip, button dirty-sig cache, refreshGen dedup, planCache reuse)
+do
+    ContainerFrameCombinedBags._shown = false
+    ContainerFrame1._shown = false
+    state.bankOpen = false
+    state.merchantOpen = false
+    ns.Guards.OnMerchantClosed()
+    ns.BagOverlays._dirty = false
+    local prevGen = ns.BagOverlays._refreshGen
+
+    -- When all bags & bank are closed, RefreshAll must skip work and mark dirty
+    ns.BagOverlays.RefreshAll()
+    assertTrue(ns.BagOverlays._dirty, "RefreshAll marks _dirty when no containers are visible")
+    assertEq(ns.BagOverlays._refreshGen, prevGen, "RefreshAll did not increment refreshGen while closed")
+
+    -- Button dirty-signature prevents redundant SetTexture calls on identical refreshes
+    state.bags = { [0] = { [1] = { itemID = 6948, stackCount = 1 } } }
+    local slotBtn = NewWidget()
+    slotBtn.GetBagID = function() return 0 end
+    slotBtn.GetSlotIndex = function() return 1 end
+    ns.BagOverlays.UpdateButton(slotBtn, {}, false, 101)
+    assertTrue(slotBtn._lockInvBadge:IsShown(), "Badge shown on first UpdateButton")
+
+    local textureCalls = 0
+    local origSetTex = slotBtn._lockInvBadge.icon.SetTexture
+    slotBtn._lockInvBadge.icon.SetTexture = function(self, tex)
+        textureCalls = textureCalls + 1
+        return origSetTex(self, tex)
+    end
+    -- Same state with new refreshGen -> dirty-sig match skips C-API SetTexture!
+    ns.BagOverlays.UpdateButton(slotBtn, {}, false, 102)
+    assertEq(textureCalls, 0, "Identical state refresh must NOT call SetTexture again")
+
+    -- Same refreshGen -> deduplicated immediately
+    slotBtn._liVisSig = nil
+    ns.BagOverlays.UpdateButton(slotBtn, {}, false, 102)
+    assertEq(textureCalls, 0, "Same refreshGen must skip double-update of the same button")
+
+    -- planCache reuse avoids redundant bag scans
+    ns.Database.LockItem(4001, "consumable", nil, "ACCOUNT", 10)
+    state.bags = { [0] = { [1] = { itemID = 4001, stackCount = 15 }, [2] = { itemID = 4001, stackCount = 5 } } }
+    local sharedPlanCache = {}
+    local p1 = ns.Protection.GetItemBagPlan(4001, 10, sharedPlanCache)
+    local p2 = ns.Protection.GetItemBagPlan(4001, 10, sharedPlanCache)
+    assertTrue(p1 == p2, "GetItemBagPlan returns cached plan table on second call")
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+
+    print("[PASS] Test R: Performance optimizations (closed-bag skip, dirty-sig cache, refreshGen dedup, planCache)")
+end
+
+-- Test S: Position Lock (unified in Protected, Bag & Bank pins, fromEnd, Ghost Pin, drag guard, manual Fix Pins)
+do
+    state.inCombat = false
+    state.merchantOpen = false
+    state.bankOpen = true
+    state.purchasedBankSlots = 2
+    state.bagSizes = { [0] = 16, [1] = 10, [-1] = 28, [5] = 16, [6] = 16 }
+    state.bags = {
+        [0] = {
+            [1] = { itemID = 4001, stackCount = 10 },
+            [2] = { itemID = 1001, stackCount = 1 },
+        },
+        [1] = {
+            [10] = { itemID = 6948, stackCount = 1 },
+        },
+        [-1] = {
+            [4] = { itemID = 3001, stackCount = 1 },
+        },
+        [5] = {},
+        [6] = {},
+    }
+    ns.BankMove.OnBankOpened()
+
+    -- Pinning an unlocked item (4001) automatically adds it to Protected (unified list!)
+    assertTrue(ns.Database.GetLockedItem(4001) == nil, "4001 not yet locked")
+    local okPin, pinData = ns.PositionLock.PinSlot(0, 1, false)
+    assertTrue(okPin, "Pinned 4001 at Bag 0 Slot 1")
+    assertTrue(ns.Database.GetLockedItem(4001) ~= nil, "Pinning auto-locked 4001 into Protected list")
+    assertEq(ns.PositionLock.GetPinAtSlot(0, 1), 4001, "O(1) GetPinAtSlot returns 4001")
+    assertTrue(ns.PositionLock.IsSlotReservedForOther(0, 1, 2001), "Slot 0:1 is reserved for 4001 against other items")
+    assertFalse(ns.PositionLock.IsSlotReservedForOther(0, 1, 4001), "Slot 0:1 is NOT reserved against 4001 itself")
+
+    -- Relative fromEnd pin on Hearthstone (6948) at last slot of bag 1 (slot 10 -> offset 1)
+    local okEnd, endPin = ns.PositionLock.PinSlot(1, 10, true)
+    assertTrue(okEnd and endPin.fromEnd and endPin.offset == 1, "Pinned 6948 with fromEnd offset=1")
+    -- Resize bag 1 from 10 slots to 14 slots -> End#1 dynamically resolves to Bag 1, Slot 14!
+    state.bagSizes[1] = 14
+    ns.PositionLock.RebuildIndex()
+    local resolvedEnd = ns.PositionLock.GetPinForItem(6948)
+    assertEq(resolvedEnd.bag, 1, "fromEnd bag stays 1")
+    assertEq(resolvedEnd.slot, 14, "fromEnd dynamically resolves to new last slot 14")
+    state.bagSizes[1] = 10
+    ns.PositionLock.RebuildIndex()
+
+    -- Bank pin on 3001 at Main Bank Slot 4
+    local okBankPin = ns.PositionLock.PinSlot(-1, 4, false)
+    assertTrue(okBankPin, "Pinned 3001 at Main Bank slot 4")
+    assertEq(ns.PositionLock.GetPinAtSlot(-1, 4), 3001, "O(1) GetPinAtSlot works for negative BANK_CONTAINER")
+
+    -- Soft drag guard blocks dragging pinned slot while Locked, allows when Unlocked
+    ns.Guards.SetBypassMode("NONE")
+    state.cursorCleared = 0
+    C_Container.PickupContainerItem(0, 1)
+    assertTrue(ns.PositionLock.OnPickupContainerItem(0, 1), "Soft drag guard blocks dragging pinned 4001")
+    assertEq(state.cursor, nil, "Cursor cleared by soft drag guard")
+
+    ns.Guards.SetBypassMode("ALL")
+    C_Container.PickupContainerItem(0, 1)
+    assertFalse(ns.PositionLock.OnPickupContainerItem(0, 1), "Soft drag guard allows moving when Unlocked")
+    state.cursor = nil
+    ns.Guards.SetBypassMode("NONE")
+
+    -- Ghost Pin visual on empty reserved slot
+    state.bags[0][1] = nil -- 4001 temporarily moved away / consumed
+    local ghostBtn = NewWidget()
+    ghostBtn.GetBagID = function() return 0 end
+    ghostBtn.GetSlotIndex = function() return 1 end
+    ns.BagOverlays.UpdateButton(ghostBtn, {}, false, 201)
+    assertTrue(ghostBtn._lockInvBadge:IsShown(), "Ghost pin badge shown on empty reserved slot")
+    assertTrue(ghostBtn._lockInvBadge.ghost:IsShown(), "Translucent ghost texture shown")
+    assertTrue(ghostBtn._lockInvBadge.pinIcon:IsShown(), "Pin icon shown on Ghost Pin slot")
+
+    -- Simulate Blizzard Sort displacing 4001 to (0, 5) with intruder 1001 in (0, 1), and displacing bank 3001 to (-1, 10)
+    state.bags[0][1] = { itemID = 1001, stackCount = 1 }
+    state.bags[0][5] = { itemID = 4001, stackCount = 10 }
+    state.bags[-1][4] = nil
+    state.bags[-1][10] = { itemID = 3001, stackCount = 1 }
+
+    local misplaced = ns.PositionLock.ScanMisplaced("ALL")
+    assertEq(#misplaced, 2, "ScanMisplaced detects both bag and bank displaced pins")
+
+    local fixOk, fixCount = ns.PositionLock.FixPins("ALL")
+    assertTrue(fixOk, "FixPins succeeded")
+    assertEq(fixCount, 2, "FixPins restored both items")
+    assertEq(state.bags[0][1].itemID, 4001, "4001 restored to pinned Bag 0 Slot 1")
+    assertEq(state.bags[0][5].itemID, 1001, "Intruder 1001 cleanly swapped out to slot 5")
+    assertEq(state.bags[-1][4].itemID, 3001, "3001 restored to pinned Main Bank Slot 4")
+
+    -- BagLockButton menu contains Fix Pins row
+    ns.BagLockButton.Init()
+    ns.BagLockButton.ToggleMenu(ns.BagLockButton.combinedBtn)
+    assertTrue(ns.BagLockButton.menu.fixPinsRow ~= nil, "BagLockButton popup menu includes Fix Pins row")
+    ns.BagLockButton.HideMenu()
+
+    -- Unlocking 4001 clears its orphaned pin automatically
+    ns.Database.UnlockItem(4001)
+    assertTrue(ns.Database.GetPinnedSlot(4001) == nil, "Unlocking Protected item clears its pin")
+    ns.PositionLock.UnpinItem(6948)
+    ns.Database.UnlockItem(3001)
+
+    print("[PASS] Test S: Position Lock (unified Protected, Bag/Bank pins, fromEnd, Ghost Pin, drag guard, Fix Pins)")
+end
+
+-- Test T: Bank Move — Move To (purchased bank bags, fallback ANY vs SKIP, minKeep split, specialty bag, unprotected match, Ghost Pin)
+do
+    state.inCombat = false
+    state.bankOpen = true
+    state.purchasedBankSlots = 2 -- Bank Bag #1 (5) and Bank Bag #2 (6) purchased; #3-#6 NOT purchased!
+    state.bagSizes = { [0] = 16, [-1] = 28, [5] = 16, [6] = 16, [7] = 0, [8] = 0 }
+    state.bagTypes = { [0] = 0, [-1] = 0, [5] = 0, [6] = 32 } -- Bank Bag #2 (6) is a Herb Bag (family 32)!
+    state.bagNames = { [5] = "Traveler's Backpack", [6] = "Cenarion Herb Bag" }
+    state.bags = {
+        [0] = {
+            [1] = { itemID = 4001, stackCount = 20 }, -- Protected: Keep 12, target BANK_BAG_1 -> split & move 8!
+            [2] = { itemID = 2002, stackCount = 5 },  -- Black Lotus (Herb, family 32): category reagent -> BANK_BAG_2 (Herb Bag!)
+            [3] = { itemID = 2004, stackCount = 6 },  -- Arcanite Bar: target BANK_BAG_4 (NOT purchased!) -> fallback Main Bank
+            [4] = { itemID = 2001, stackCount = 10 }, -- Unprotected Linen Cloth: matches existing Linen Cloth in BANK_BAG_1!
+            [5] = { itemID = 6948, stackCount = 1 },  -- Hearthstone pinned to Bag 0 Slot 5 -> MUST NOT move!
+        },
+        [-1] = {},
+        [5] = {
+            [1] = { itemID = 2001, stackCount = 5 },  -- Existing Linen Cloth stack in Bank Bag #1
+        },
+        [6] = {},
+    }
+    ns.BankMove.OnBankOpened()
+
+    -- Configure rules on Protected items & category
+    ns.Database.LockItem(4001, "consumable", nil, "ACCOUNT", 12)
+    ns.Database.SetLockedItemBankTarget(4001, "BANK_BAG_1", "ACCOUNT")
+
+    ns.Database.LockItem(2002, "reagent", nil, "ACCOUNT")
+    ns.Database.SetCategoryBankTarget("reagent", "BANK_BAG_2")
+
+    ns.Database.LockItem(2004, "misc", nil, "ACCOUNT")
+    ns.Database.SetLockedItemBankTarget(2004, "BANK_BAG_4", "ACCOUNT") -- unpurchased!
+
+    ns.PositionLock.PinSlot(0, 5, false) -- Pin Hearthstone in bag
+
+    -- Reserve Main Bank Slot 1 as a Ghost Pin for 3002 (Tank Shield) -> Arcanite Bar fallback MUST skip Main Bank Slot 1!
+    ns.Database.LockItem(3002, "equipment", nil, "ACCOUNT")
+    ns.Database.SetPinnedSlot(3002, "BANK", -1, 1, false)
+
+    ns.db.settings.bankFallbackMode = "ANY"
+    ns.db.settings.bankMatchExisting = true
+
+    -- Scan Move To (ALL)
+    local qTo, sTo = ns.BankMove.ScanMoveTo("ALL")
+    assertEq(sTo.count, 4, "Move To queues 4 moves (4001 excess 8, 2002x5, 2004x6 fallback, 2001x10 match)")
+    assertEq(sTo.fallbackCount, 1, "1 move used fallback (Arcanite Bar for unpurchased Bank Bag #4)")
+
+    -- Execute Move To (ALL)
+    local okTo, opsTo, unitsTo = ns.BankMove.MoveTo("ALL")
+    assertTrue(okTo, "MoveTo ALL succeeded")
+    assertEq(opsTo, 4, "Executed 4 bank moves")
+    assertEq(unitsTo, 8 + 5 + 6 + 10, "Moved exact total units (29)")
+
+    -- Verify results!
+    assertEq(state.bags[0][1].stackCount, 12, "4001 kept exact minKeep=12 in player bag")
+    assertEq(state.bags[5][2].itemID, 4001, "4001 excess moved to purchased Bank Bag #1")
+    assertEq(state.bags[5][2].stackCount, 8, "4001 excess count is 8")
+    assertEq(state.bags[5][1].stackCount, 15, "Unprotected Linen Cloth stacked onto existing stack in Bank Bag #1 (5+10=15)")
+    assertEq(state.bags[6][1].itemID, 2002, "Black Lotus routed via category rule to purchased Herb Bag #2")
+    assertEq(state.bags[-1][1], nil, "Main Bank Slot 1 stayed untouched (reserved by Tank Shield Ghost Pin!)")
+    assertEq(state.bags[-1][2].itemID, 2004, "Arcanite Bar fell back cleanly to Main Bank Slot 2")
+    assertEq(state.bags[0][5].itemID, 6948, "Pinned Hearthstone stayed in Bag 0 Slot 5")
+
+    -- Test SKIP fallback when target bag is unpurchased
+    state.bags[0][3] = { itemID = 2004, stackCount = 4 }
+    ns.db.settings.bankFallbackMode = "SKIP"
+    local qSkip, sSkip = ns.BankMove.ScanMoveTo("ALL")
+    assertEq(sSkip.count, 0, "SKIP fallback queues 0 moves for unpurchased Bank Bag #4")
+    assertEq(sSkip.skippedCount, 1, "1 item reported as skipped")
+    ns.db.settings.bankFallbackMode = "ANY"
+
+    -- Test specialty bag incompatibility: normal item targeting Herb Bag #2 falls back to Main Bank
+    state.bags[0][6] = { itemID = 2004, stackCount = 2 }
+    ns.Database.SetLockedItemBankTarget(2004, "BANK_BAG_2", "ACCOUNT") -- Herb bag cannot hold bars!
+    local qIncompat, sIncompat = ns.BankMove.ScanMoveTo("ALL")
+    local barOp
+    for _, op in ipairs(qIncompat) do
+        if op.itemID == 2004 then barOp = op break end
+    end
+    assertTrue(barOp ~= nil and barOp.usedFallback and barOp.fallbackReason == "INCOMPATIBLE", "Normal item targeting Herb Bag falls back with INCOMPATIBLE")
+    assertEq(barOp.dstKey, "MAIN", "Incompatible item routes to Main Bank instead of jamming Herb Bag")
+
+    -- Cleanup test T rules
+    ns.Database.SetCategoryBankTarget("reagent", nil)
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+    ns.Database.UnlockItem(2002, "ACCOUNT")
+    ns.Database.UnlockItem(2004, "ACCOUNT")
+    ns.Database.UnlockItem(3002, "ACCOUNT")
+    ns.PositionLock.UnpinItem(6948)
+
+    print("[PASS] Test T: Bank Move — Move To (purchased bags, fallback ANY/SKIP, minKeep, specialty bag, match existing, Ghost Pin)")
+end
+
+-- Test U: Bank Move — Move From (ALL restock + unprotected match, Single Bank Bag pull-all, Bag Pin routing)
+do
+    state.bankOpen = true
+    state.purchasedBankSlots = 2
+    state.bagSizes = { [0] = 16, [-1] = 28, [5] = 16, [6] = 16 }
+    state.bagTypes = { [0] = 0, [-1] = 0, [5] = 0, [6] = 0 }
+    state.bags = {
+        [0] = {
+            [1] = { itemID = 4001, stackCount = 8 },  -- Protected Keep 20 -> needs 12 from bank!
+            [2] = { itemID = 2001, stackCount = 4 },  -- Unprotected Linen Cloth -> matches bank Linen Cloth!
+        },
+        [-1] = {
+            [1] = { itemID = 4001, stackCount = 20 }, -- Bank has 20 potions -> split & pull 12!
+            [2] = { itemID = 2001, stackCount = 6 },  -- Unprotected Linen Cloth in Main Bank
+            [3] = { itemID = 1001, stackCount = 3 },  -- Unprotected Worn Fur (NOT in player bags -> ignored in ALL)
+        },
+        [5] = {
+            [1] = { itemID = 2004, stackCount = 5 },  -- Unprotected item in Bank Bag #1
+            [2] = { itemID = 3001, stackCount = 1 },  -- Sword pinned to Bag 0 Slot 9!
+        },
+        [6] = {},
+    }
+    ns.BankMove.OnBankOpened()
+
+    ns.Database.LockItem(4001, "consumable", nil, "ACCOUNT", 20)
+    ns.Database.LockItem(3001, "equipment", nil, "ACCOUNT")
+    ns.Database.SetPinnedSlot(3001, "BAG", 0, 9, false) -- Bag Pin for Sword at Bag 0 Slot 9!
+    ns.db.settings.bankMatchExisting = true
+    ns.db.settings.bankMoveFromAllInBag = true
+
+    -- Case 1: Move From (ALL) -> restocks 4001 (+12) AND pulls unprotected matching 2001 (+6), ignores 1001 & 2004
+    local okFromAll, opsAll = ns.BankMove.MoveFrom("ALL")
+    assertTrue(okFromAll, "MoveFrom ALL succeeded")
+    assertEq(opsAll, 2, "MoveFrom ALL executed 2 moves (restock 4001 + match 2001)")
+    assertEq(state.bags[0][1].stackCount, 20, "4001 restocked to exact minKeep=20 (8+12)")
+    assertEq(state.bags[-1][1].stackCount, 8, "8 potions remain in Main Bank (20-12)")
+    assertEq(state.bags[0][2].stackCount, 10, "Unprotected Linen Cloth topped up from bank (4+6=10)")
+    assertEq(state.bags[-1][3].itemID, 1001, "Unmatched Worn Fur stayed in Main Bank")
+
+    -- Case 2: Move From (BANK_BAG_1) -> pulls ALL items in Bank Bag #1 (including unprotected 2004!),
+    -- and routes pinned Sword (3001) straight to its Bag Pin slot (Bag 0 Slot 9)!
+    local okFromBag1, opsBag1 = ns.BankMove.MoveFrom("BANK_BAG_1")
+    assertTrue(okFromBag1, "MoveFrom BANK_BAG_1 succeeded")
+    assertEq(opsBag1, 2, "Pulled both items from Bank Bag #1")
+    assertEq(state.bags[5][1], nil, "Bank Bag #1 slot 1 emptied")
+    assertEq(state.bags[5][2], nil, "Bank Bag #1 slot 2 emptied")
+    assertEq(state.bags[0][9].itemID, 3001, "Sword routed straight into its Bag Pin slot (0, 9)!")
+
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+    ns.Database.UnlockItem(3001, "ACCOUNT")
+    print("[PASS] Test U: Bank Move — Move From (ALL restock + match existing, single bag pull-all, Bag Pin routing)")
+end
+
+-- Test V: BankButton UI, Slash Commands (/li pin, /li bank, /li moveto, /li movefrom, /li fixpins), ConfigFrame Pin/Bank
+do
+    state.bankOpen = true
+    state.purchasedBankSlots = 2
+    state.bagSizes = { [0] = 16, [-1] = 28, [5] = 16, [6] = 16 }
+    state.bagTypes = { [0] = 0, [-1] = 0, [5] = 0, [6] = 0 }
+    state.bags = {
+        [0] = { [1] = { itemID = 4001, stackCount = 5 } },
+        [-1] = {},
+        [5] = {},
+        [6] = {},
+    }
+    ns.BankMove.OnBankOpened()
+    ns.BankButton.OnBankOpened()
+
+    assertTrue(ns.BankButton.bar ~= nil and ns.BankButton.bar:IsShown(), "BankButton bar initialized and shown")
+    assertTrue(ns.BankButton.moveToBtn ~= nil, "Move To button created")
+    assertTrue(ns.BankButton.moveFromBtn ~= nil, "Move From button created")
+    assertTrue(ns.BankButton.fixPinsBtn ~= nil, "Fix Pins button created")
+
+    -- Slash commands
+    SlashCmdList["LOCKINVENTORY"]("bank 4001 1")
+    assertEq(ns.Database.GetEffectiveBankRule(4001).target, "BANK_BAG_1", "/li bank 4001 1 sets BANK_BAG_1")
+
+    ns.BankButton.Update()
+    assertTrue(ns.BankButton.moveToBtn:GetText():find("1") ~= nil, "BankButton Move To shows (1) item queued")
+
+    -- Target menu opens & switches target
+    ns.BankButton.ToggleMenu(ns.BankButton.targetBtn)
+    assertTrue(ns.BankButton.menu:IsShown(), "Bank target popup menu opens")
+    ns.BankButton.HideMenu()
+
+    SlashCmdList["LOCKINVENTORY"]("pin 4001")
+    assertEq(ns.PositionLock.GetPinAtSlot(0, 1), 4001, "/li pin 4001 pinned item at Bag 0 Slot 1")
+    SlashCmdList["LOCKINVENTORY"]("pin 4001")
+    assertTrue(ns.Database.GetPinnedSlot(4001) == nil, "Second /li pin 4001 unpinned item")
+
+    SlashCmdList["LOCKINVENTORY"]("moveto all")
+    assertEq(state.bags[5][1].itemID, 4001, "/li moveto all moved 4001 to Bank Bag #1")
+    SlashCmdList["LOCKINVENTORY"]("movefrom 1")
+    assertEq(state.bags[0][1].itemID, 4001, "/li movefrom 1 pulled 4001 back from Bank Bag #1")
+
+    -- Verify ConfigFrame Tab 1 displays Pin & Bank controls cleanly
+    ns.ConfigFrame.OpenTab(1)
+    local p1Rows = ns.ConfigFrame.frame.panels[1].scrollContent._rows
+    local foundPinAndBank = false
+    for i = 2, #p1Rows do
+        local r = p1Rows[i]
+        if r and r:IsShown() and r.pinBtn and r.pinBtn:IsShown() and r.bankBtn and r.bankBtn:IsShown() then
+            foundPinAndBank = true
+            break
+        end
+    end
+    assertTrue(foundPinAndBank, "ConfigFrame Protected tab renders Pin and Bank controls on item rows")
+
+    ns.Database.UnlockItem(4001)
+    ns.BankButton.OnBankClosed()
+    ns.BankMove.OnBankClosed()
+    state.bankOpen = false
+    print("[PASS] Test V: BankButton UI, Slash Commands (/li pin/bank/moveto/movefrom/fixpins), and ConfigFrame Pin/Bank")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

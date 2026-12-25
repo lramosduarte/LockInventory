@@ -5,6 +5,22 @@ local _, ns = ...
 local Api = {}
 ns.Api = Api
 
+-- Zero-allocation integer slot key supporting negative bag IDs (e.g., BANK_CONTAINER = -1)
+function Api.SlotKey(bag, slot)
+    return (bag + 10) * 1000 + slot
+end
+
+function Api.GetBankContainerID()
+    return BANK_CONTAINER or -1
+end
+
+function Api.GetNumBagSlots()
+    if NUM_BAG_SLOTS then
+        return NUM_BAG_SLOTS
+    end
+    return 4
+end
+
 function Api.GetMaxBagIndex()
     if NUM_TOTAL_EQUIPPED_BAG_SLOTS then
         return NUM_TOTAL_EQUIPPED_BAG_SLOTS
@@ -13,6 +29,180 @@ function Api.GetMaxBagIndex()
         return NUM_BAG_SLOTS
     end
     return 4
+end
+
+function Api.GetMaxBankBagSlots()
+    if NUM_BANKBAGSLOTS then
+        return NUM_BANKBAGSLOTS
+    end
+    return 6
+end
+
+function Api.GetNumBankSlots()
+    if GetNumBankSlots then
+        local numSlots, isFull = GetNumBankSlots()
+        return numSlots or 0, isFull and true or false
+    end
+    return 0, false
+end
+
+function Api.GetBankBagIDFromIndex(bankBagIndex)
+    if type(bankBagIndex) ~= "number" or bankBagIndex < 1 or bankBagIndex > Api.GetMaxBankBagSlots() then
+        return nil
+    end
+    return Api.GetNumBagSlots() + bankBagIndex
+end
+
+function Api.GetBankBagIndexFromBagID(bagID)
+    if type(bagID) ~= "number" then
+        return nil
+    end
+    local base = Api.GetNumBagSlots()
+    local idx = bagID - base
+    if idx >= 1 and idx <= Api.GetMaxBankBagSlots() then
+        return idx
+    end
+    return nil
+end
+
+function Api.IsPlayerBagID(bag)
+    return type(bag) == "number" and bag >= 0 and bag <= Api.GetMaxBagIndex()
+end
+
+function Api.IsBankBagID(bag)
+    if type(bag) ~= "number" then
+        return false
+    end
+    if bag == Api.GetBankContainerID() then
+        return true
+    end
+    local base = Api.GetNumBagSlots()
+    return bag > base and bag <= (base + Api.GetMaxBankBagSlots())
+end
+
+function Api.GetContainerNumFreeSlots(bag)
+    if C_Container and C_Container.GetContainerNumFreeSlots then
+        local free, bagType = C_Container.GetContainerNumFreeSlots(bag)
+        return free or 0, bagType or 0
+    end
+    if GetContainerNumFreeSlots then
+        local free, bagType = GetContainerNumFreeSlots(bag)
+        return free or 0, bagType or 0
+    end
+    -- Fallback count for test mocks without GetContainerNumFreeSlots
+    local total = Api.GetContainerNumSlots(bag)
+    local free = 0
+    for slot = 1, total do
+        if not Api.GetContainerItemID(bag, slot) then
+            free = free + 1
+        end
+    end
+    return free, 0
+end
+
+function Api.GetBagName(bag)
+    if bag == Api.GetBankContainerID() then
+        return ns.L and ns.L.BANK_TARGET_MAIN or "Main Bank"
+    end
+    if C_Container and C_Container.GetBagName then
+        return C_Container.GetBagName(bag)
+    end
+    if GetBagName then
+        return GetBagName(bag)
+    end
+    return nil
+end
+
+function Api.GetItemFamily(item)
+    if not item then
+        return 0
+    end
+    if C_Item and C_Item.GetItemFamily then
+        return C_Item.GetItemFamily(item) or 0
+    end
+    if GetItemFamily then
+        return GetItemFamily(item) or 0
+    end
+    return 0
+end
+
+function Api.CanItemFitInBag(itemID, bagType)
+    if not bagType or bagType == 0 then
+        return true
+    end
+    local itemFamily = Api.GetItemFamily(itemID)
+    if not itemFamily or itemFamily == 0 then
+        return false
+    end
+    if bit and bit.band then
+        return bit.band(itemFamily, bagType) ~= 0
+    end
+    if bit32 and bit32.band then
+        return bit32.band(itemFamily, bagType) ~= 0
+    end
+    return itemFamily == bagType
+end
+
+function Api.GetItemMaxStack(item)
+    if not item then
+        return 1
+    end
+    local _, _, _, _, _, _, _, maxStack = Api.GetItemInfo(item)
+    if type(maxStack) == "number" and maxStack > 0 then
+        return maxStack
+    end
+    return 1
+end
+
+function Api.PickupContainerItem(bag, slot)
+    if C_Container and C_Container.PickupContainerItem then
+        return C_Container.PickupContainerItem(bag, slot)
+    end
+    if PickupContainerItem then
+        return PickupContainerItem(bag, slot)
+    end
+end
+
+function Api.GetBankContainers()
+    local list = {}
+    local mainID = Api.GetBankContainerID()
+    local mainSlots = Api.GetContainerNumSlots(mainID)
+    local mainFree, mainType = Api.GetContainerNumFreeSlots(mainID)
+    table.insert(list, {
+        key = "MAIN",
+        bagID = mainID,
+        bankIndex = 0,
+        purchased = true,
+        equipped = mainSlots > 0,
+        numSlots = mainSlots,
+        freeSlots = mainFree,
+        bagType = mainType or 0,
+        name = Api.GetBagName(mainID),
+    })
+
+    local numPurchased = Api.GetNumBankSlots()
+    local maxBankBags = Api.GetMaxBankBagSlots()
+    for i = 1, maxBankBags do
+        local bagID = Api.GetBankBagIDFromIndex(i)
+        local purchased = i <= numPurchased
+        local numSlots = purchased and Api.GetContainerNumSlots(bagID) or 0
+        local freeSlots, bagType = 0, 0
+        if purchased and numSlots > 0 then
+            freeSlots, bagType = Api.GetContainerNumFreeSlots(bagID)
+        end
+        table.insert(list, {
+            key = "BANK_BAG_" .. tostring(i),
+            bagID = bagID,
+            bankIndex = i,
+            purchased = purchased,
+            equipped = purchased and numSlots > 0,
+            numSlots = numSlots,
+            freeSlots = freeSlots or 0,
+            bagType = bagType or 0,
+            name = (purchased and numSlots > 0) and Api.GetBagName(bagID) or nil,
+        })
+    end
+    return list
 end
 
 function Api.GetContainerNumSlots(bag)
@@ -268,6 +458,13 @@ function Api.IsMerchantOpen()
         end
     end
     return (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false
+end
+
+function Api.IsBankOpen()
+    if ns.BankMove and ns.BankMove._bankOpen then
+        return true
+    end
+    return (BankFrame and BankFrame.IsShown and BankFrame:IsShown()) and true or false
 end
 
 function Api.RequestLoadItemDataByID(itemID)

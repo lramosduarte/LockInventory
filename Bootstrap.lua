@@ -10,6 +10,9 @@ eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
 eventFrame:RegisterEvent("MERCHANT_CLOSED")
 eventFrame:RegisterEvent("MERCHANT_UPDATE")
+eventFrame:RegisterEvent("BANKFRAME_OPENED")
+eventFrame:RegisterEvent("BANKFRAME_CLOSED")
+eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 eventFrame:RegisterEvent("CURRENT_SPELL_CAST_CHANGED")
 eventFrame:RegisterEvent("DELETE_ITEM_CONFIRM")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -25,6 +28,9 @@ local function RefreshAllViews()
     end
     if ns.MerchantButton and ns.Api.IsMerchantOpen() then
         ns.MerchantButton.ScheduleUpdate(0.05)
+    end
+    if ns.BankButton and ns.Api.IsBankOpen() then
+        ns.BankButton.ScheduleUpdate(0.05)
     end
     if ns.ConfigFrame then
         ns.ConfigFrame.Refresh()
@@ -102,6 +108,24 @@ end
 function LockInventoryAPI.ImportString(str, opts)
     return ns.Share and ns.Share.Import(str, opts) or false
 end
+function LockInventoryAPI.PinSlot(bag, slot, fromEnd)
+    return ns.PositionLock and ns.PositionLock.PinSlot(bag, slot, fromEnd) or false
+end
+function LockInventoryAPI.UnpinItem(itemID)
+    return ns.PositionLock and ns.PositionLock.UnpinItem(itemID) or false
+end
+function LockInventoryAPI.FixPins(scope)
+    return ns.PositionLock and ns.PositionLock.FixPins(scope) or false
+end
+function LockInventoryAPI.SetBankTarget(itemID, targetKey, scope)
+    return ns.Database and ns.Database.SetLockedItemBankTarget(itemID, targetKey, scope) or false
+end
+function LockInventoryAPI.MoveToBank(targetFilter)
+    return ns.BankMove and ns.BankMove.MoveTo(targetFilter) or false
+end
+function LockInventoryAPI.MoveFromBank(targetFilter)
+    return ns.BankMove and ns.BankMove.MoveFrom(targetFilter) or false
+end
 
 -- Blizzard Addon Compartment entry point (minimap drawer)
 function LockInventory_OnAddonCompartmentClick()
@@ -114,11 +138,17 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ns.Database.Init()
         ns.Share.Init()
+        if ns.PositionLock then
+            ns.PositionLock.RebuildIndex()
+        end
         ns.Guards.InstallHooks()
         ns.BagOverlays.InstallHooks()
         ns.Tooltip.InstallHooks()
         ns.BagLockButton.Init()
         ns.MerchantButton.Init()
+        if ns.BankButton then
+            ns.BankButton.Init()
+        end
         ns.ConfigFrame.RegisterBlizzardSettings()
         ns.Print(ns.L.ADDON_LOADED, ns.version)
 
@@ -129,6 +159,12 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if ns.BagLockButton then
             ns.BagLockButton.Init()
         end
+        if ns.BankButton then
+            ns.BankButton.Init()
+        end
+        if ns.PositionLock then
+            ns.PositionLock.RebuildIndex()
+        end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
 
@@ -137,11 +173,62 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         RefreshAllViews()
 
     elseif event == "BAG_UPDATE_DELAYED" then
-        if ns.AutoSell and ns.AutoSell.isSelling then
+        if (ns.AutoSell and ns.AutoSell.isSelling)
+            or (ns.BankMove and ns.BankMove.isMoving)
+            or (ns.PositionLock and ns.PositionLock.isFixing) then
+            return
+        end
+        -- Performance optimization: avoid scanning equipment sets & bag UI while in combat or when all containers are closed
+        local anyVisible = (ns.BagOverlays and ns.BagOverlays.IsAnyContainerVisible())
+            or ns.Api.IsMerchantOpen()
+            or ns.Api.IsBankOpen()
+            or (ns.ConfigFrame and ns.ConfigFrame.frame and ns.ConfigFrame.frame:IsShown())
+        if ns.Api.IsInCombat() or not anyVisible then
+            ns.EquipmentSets.MarkDirty()
+            if ns.BagOverlays then
+                ns.BagOverlays._dirty = true
+            end
             return
         end
         ns.EquipmentSets.Refresh()
+        if ns.PositionLock then
+            ns.PositionLock.RebuildIndex()
+        end
         RefreshAllViews()
+
+    elseif event == "BANKFRAME_OPENED" then
+        ns.EquipmentSets.RefreshIfDirty()
+        if ns.BankMove then
+            ns.BankMove.OnBankOpened()
+        end
+        if ns.BankButton then
+            ns.BankButton.OnBankOpened()
+        end
+        if ns.BagOverlays then
+            ns.BagOverlays.ScheduleRefresh()
+        end
+
+    elseif event == "BANKFRAME_CLOSED" then
+        if ns.BankMove then
+            ns.BankMove.OnBankClosed()
+        end
+        if ns.BankButton then
+            ns.BankButton.OnBankClosed()
+        end
+        if ns.BagOverlays then
+            ns.BagOverlays.ScheduleRefresh()
+        end
+
+    elseif event == "PLAYERBANKSLOTS_CHANGED" then
+        if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
+            return
+        end
+        if ns.BankButton and ns.Api.IsBankOpen() then
+            ns.BankButton.ScheduleUpdate(0.05)
+        end
+        if ns.BagOverlays and ns.Api.IsBankOpen() then
+            ns.BagOverlays.ScheduleRefresh()
+        end
 
     elseif event == "ITEM_LOCK_CHANGED" then
         if ns.Api.IsMerchantOpen() and not (ns.AutoSell and ns.AutoSell.isSelling) then
@@ -185,6 +272,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.BagOverlays.HideAllBlockers()
 
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.EquipmentSets and ns.EquipmentSets.RefreshIfDirty then
+            ns.EquipmentSets.RefreshIfDirty()
+        end
         ns.BagOverlays.ScheduleRefresh()
 
     elseif event == "CHAT_MSG_ADDON" then
@@ -251,6 +341,71 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     if cmd == "sell" then
         ns.AutoSell.SellAll(false)
+
+    elseif cmd == "moveto" or cmd == "tobank" then
+        local targetArg = (rest or ""):match("^%s*(%S+)")
+        local target = targetArg and (targetArg:lower() == "all" and "ALL" or ns.Database.NormalizeBankTarget(targetArg)) or nil
+        ns.BankMove.MoveTo(target)
+
+    elseif cmd == "movefrom" or cmd == "frombank" then
+        local targetArg = (rest or ""):match("^%s*(%S+)")
+        local target = targetArg and (targetArg:lower() == "all" and "ALL" or ns.Database.NormalizeBankTarget(targetArg)) or nil
+        ns.BankMove.MoveFrom(target)
+
+    elseif cmd == "fixpins" or cmd == "pins" then
+        local scopeArg = (rest or ""):match("^%s*(%S+)")
+        local scope = "ALL"
+        if scopeArg then
+            local low = scopeArg:lower()
+            if low == "bag" or low == "bags" or low == "bolsa" or low == "bolsas" then
+                scope = "BAG"
+            elseif low == "bank" or low == "banco" then
+                scope = "BANK"
+            end
+        end
+        ns.PositionLock.FixPins(scope)
+
+    elseif cmd == "pin" then
+        local itemText = (rest or ""):match("^%s*(.-)%s*$")
+        local fromEnd = false
+        local clean = itemText:gsub("%s+end$", function()
+            fromEnd = true
+            return ""
+        end)
+        local itemID = ns.ExtractItemID(clean)
+        if not itemID then
+            ns.Warn(ns.L.UI_INVALID_ITEM)
+            return
+        end
+        local existing = ns.Database.GetPinnedSlot(itemID)
+        local meta = ns.Api.GetItemNameAndLink(itemID)
+        if existing then
+            ns.PositionLock.UnpinItem(itemID)
+            ns.Print(ns.L.PIN_CLEARED_CHAT, meta.link)
+        else
+            local ok, res = ns.PositionLock.PinItemFromCurrentLocation(itemID, fromEnd)
+            if ok then
+                ns.Print(ns.L.PIN_SET_CHAT, meta.link, ns.PositionLock.FormatPinLong(res))
+            else
+                ns.Warn(ns.L.PIN_NOT_IN_BAGS, meta.link)
+            end
+        end
+
+    elseif cmd == "bank" then
+        local itemArg, targetArg = (rest or ""):match("^(%S+)%s*(.*)$")
+        local itemID = ns.ExtractItemID(itemArg)
+        if not itemID then
+            ns.Warn(ns.L.UI_INVALID_ITEM)
+            return
+        end
+        if not ns.Database.GetLockedItem(itemID) then
+            ns.Database.LockItem(itemID)
+        end
+        local ok, norm = ns.Database.SetLockedItemBankTarget(itemID, targetArg)
+        if ok then
+            local meta = ns.Api.GetItemNameAndLink(itemID)
+            ns.Print("%s -> %s", meta.link, ns.Database.GetBankTargetDisplayName(norm))
+        end
 
     elseif cmd == "bypass" then
         local arg = (rest or ""):match("^%s*(%S+)")

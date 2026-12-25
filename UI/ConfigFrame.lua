@@ -14,8 +14,24 @@ UI.shareChannel = "WHISPER"
 UI.importScope = "ACCOUNT"
 UI.importMode = "MERGE"
 
-local FRAME_W = 630
+local FRAME_W = 700
 local FRAME_H = 576
+
+local function CycleBankTarget(current)
+    local maxBags = ns.Api and ns.Api.GetMaxBankBagSlots() or 6
+    local ordered = { "NONE", "ANY", "MAIN" }
+    for i = 1, maxBags do
+        table.insert(ordered, "BANK_BAG_" .. tostring(i))
+    end
+    local curKey = current or "NONE"
+    for i, key in ipairs(ordered) do
+        if key == curKey then
+            local nextKey = ordered[(i % #ordered) + 1]
+            return nextKey == "NONE" and nil or nextKey
+        end
+    end
+    return "ANY"
+end
 
 local function CycleLanguage(currentCode)
     local ordered = { "AUTO" }
@@ -234,9 +250,21 @@ local function AcquireRow(container, index, height)
         row.minKeepLbl = minKeepLbl
 
         local catBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        catBtn:SetSize(96, 18)
+        catBtn:SetSize(84, 18)
         catBtn:SetPoint("RIGHT", row, "RIGHT", -66, 0)
         row.catBtn = catBtn
+
+        local bankBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        bankBtn:SetSize(56, 18)
+        bankBtn:SetPoint("RIGHT", catBtn, "LEFT", -4, 0)
+        bankBtn:Hide()
+        row.bankBtn = bankBtn
+
+        local pinBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        pinBtn:SetSize(56, 18)
+        pinBtn:SetPoint("RIGHT", bankBtn, "LEFT", -4, 0)
+        pinBtn:Hide()
+        row.pinBtn = pinBtn
 
         local delBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
         delBtn:SetSize(58, 18)
@@ -269,7 +297,7 @@ local function BindMinKeepControl(row, item, isAutoSell)
     if isAutoSell then
         edit:SetPoint("RIGHT", row, "RIGHT", -144, 0)
     else
-        edit:SetPoint("RIGHT", row, "RIGHT", -168, 0)
+        edit:SetPoint("RIGHT", row.pinBtn, "LEFT", -6, 0)
     end
     lbl:ClearAllPoints()
     lbl:SetPoint("RIGHT", edit, "LEFT", -6, 0)
@@ -606,6 +634,19 @@ local function BuildProtectedTab(panel)
     panel.catEnableChk = catEnableChk
     panel.catEnableLbl = catEnableLbl
 
+    local catBankBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    catBankBtn:SetSize(92, 20)
+    catBankBtn:SetPoint("LEFT", catEnableLbl, "RIGHT", 8, 0)
+    catBankBtn:SetScript("OnClick", function()
+        if UI.selectedCategoryFilter ~= "ALL" then
+            local cur = ns.Database.GetCategoryBankTarget(UI.selectedCategoryFilter)
+            ns.Database.SetCategoryBankTarget(UI.selectedCategoryFilter, CycleBankTarget(cur))
+            UI.Refresh()
+        end
+    end)
+    catBankBtn:Hide()
+    panel.catBankBtn = catBankBtn
+
     local delCatBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     delCatBtn:SetSize(78, 20)
     delCatBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -39)
@@ -672,6 +713,7 @@ local function RefreshProtectedTab(panel)
         panel.filterBtn:SetText(ns.L.UI_ALL_CATEGORIES)
         panel.catEnableChk:Hide()
         panel.catEnableLbl:Hide()
+        panel.catBankBtn:Hide()
         panel.delCatBtn:Hide()
     else
         local cat = ns.Database.GetCategory(UI.selectedCategoryFilter)
@@ -680,12 +722,16 @@ local function RefreshProtectedTab(panel)
             panel.filterBtn:SetText(ns.L.UI_ALL_CATEGORIES)
             panel.catEnableChk:Hide()
             panel.catEnableLbl:Hide()
+            panel.catBankBtn:Hide()
             panel.delCatBtn:Hide()
         else
             panel.filterBtn:SetText(cat.name)
             panel.catEnableChk:SetChecked(cat.enabled)
             panel.catEnableChk:Show()
             panel.catEnableLbl:Show()
+            local bankShort = ns.Database.GetBankTargetDisplayName(cat.bankTarget, true)
+            panel.catBankBtn:SetText(string.format(ns.L.UI_CAT_BANK_BTN, bankShort))
+            panel.catBankBtn:Show()
             panel.delCatBtn:SetShown(not cat.builtin)
         end
     end
@@ -718,6 +764,8 @@ local function RefreshProtectedTab(panel)
     hdr1.scopeBtn:Hide()
     hdr1.minKeepLbl:Hide()
     hdr1.minKeepEdit:Hide()
+    hdr1.pinBtn:Hide()
+    hdr1.bankBtn:Hide()
     hdr1.catBtn:Hide()
     hdr1.delBtn:Hide()
     hdr1.rightText:Hide()
@@ -743,6 +791,73 @@ local function RefreshProtectedTab(panel)
             ns.Database.SetLockedItemScope(item.itemID, item.scope, nextScope)
             UI.Refresh()
         end)
+
+        -- Position Pin button (unified under Protected!)
+        local pinText = item.pin and ("|cff4dd0e1" .. ns.PositionLock.FormatPinShort(item.pin) .. "|r") or ns.L.UI_PIN_NONE
+        row.pinBtn:SetText(pinText)
+        row.pinBtn:Show()
+        row.pinBtn:SetScript("OnClick", function()
+            if item.pin then
+                ns.PositionLock.UnpinItem(item.itemID)
+                ns.Print(ns.L.PIN_CLEARED_CHAT, item.link or item.name)
+            else
+                local fromEnd = IsShiftKeyDown and IsShiftKeyDown() or false
+                local ok, res = ns.PositionLock.PinItemFromCurrentLocation(item.itemID, fromEnd)
+                if ok then
+                    ns.Print(ns.L.PIN_SET_CHAT, item.link or item.name, ns.PositionLock.FormatPinLong(res))
+                else
+                    ns.Warn(ns.L.PIN_NOT_IN_BAGS, item.link or item.name)
+                end
+            end
+            UI.Refresh()
+        end)
+        row.pinBtn:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(ns.L.UI_PIN_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+            if item.pin then
+                GameTooltip:AddLine(ns.PositionLock.FormatPinLong(item.pin), 0.35, 0.90, 1.0)
+                GameTooltip:AddLine(ns.L.UI_PIN_TOOLTIP_CLEAR, 0.85, 0.85, 0.85, true)
+            else
+                GameTooltip:AddLine(ns.L.UI_PIN_TOOLTIP_SET, 0.85, 0.85, 0.85, true)
+            end
+            GameTooltip:Show()
+        end)
+        row.pinBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+        -- Bank destination button (item override or inherited category target)
+        local bankShort
+        if item.bankTarget then
+            bankShort = "|cff81d4fa" .. ns.Database.GetBankTargetDisplayName(item.bankTarget, true) .. "|r"
+        elseif item.effectiveBankTarget then
+            bankShort = "|cff9e9e9e(" .. ns.Database.GetBankTargetDisplayName(item.effectiveBankTarget, true) .. ")|r"
+        else
+            bankShort = "--"
+        end
+        row.bankBtn:SetText(bankShort)
+        row.bankBtn:Show()
+        row.bankBtn:SetScript("OnClick", function()
+            local nextTarget = CycleBankTarget(item.bankTarget)
+            ns.Database.SetLockedItemBankTarget(item.itemID, nextTarget, item.scope)
+            UI.Refresh()
+        end)
+        row.bankBtn:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(ns.L.UI_BANK_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+            if item.bankTarget then
+                GameTooltip:AddLine(ns.Database.GetBankTargetDisplayName(item.bankTarget), 0.55, 0.85, 1.0)
+            elseif item.effectiveBankTarget then
+                GameTooltip:AddLine(string.format(ns.L.UI_BANK_TOOLTIP_INHERITED, ns.Database.GetBankTargetDisplayName(item.effectiveBankTarget)), 0.8, 0.8, 0.8)
+            else
+                GameTooltip:AddLine(ns.L.BANK_TARGET_NONE, 0.75, 0.75, 0.75)
+            end
+            GameTooltip:AddLine(ns.L.UI_BANK_TOOLTIP_HINT, 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        row.bankBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
         BindMinKeepControl(row, item, false)
 
@@ -783,6 +898,8 @@ local function RefreshProtectedTab(panel)
     hdr2.scopeBtn:Hide()
     hdr2.minKeepLbl:Hide()
     hdr2.minKeepEdit:Hide()
+    hdr2.pinBtn:Hide()
+    hdr2.bankBtn:Hide()
     hdr2.catBtn:Hide()
     hdr2.delBtn:Hide()
     hdr2.rightText:Hide()
@@ -807,6 +924,8 @@ local function RefreshProtectedTab(panel)
         row.scopeBtn:Hide()
         row.minKeepLbl:Hide()
         row.minKeepEdit:Hide()
+        row.pinBtn:Hide()
+        row.bankBtn:Hide()
         row.catBtn:Hide()
         row.delBtn:Hide()
         row.rightText:SetText("|cff80deea" .. item.setsText .. "|r")
@@ -906,6 +1025,8 @@ local function RefreshAutoSellTab(panel)
     hdr.scopeBtn:Hide()
     hdr.minKeepLbl:Hide()
     hdr.minKeepEdit:Hide()
+    hdr.pinBtn:Hide()
+    hdr.bankBtn:Hide()
     hdr.catBtn:Hide()
     hdr.delBtn:Hide()
     hdr.rightText:Hide()
@@ -932,6 +1053,8 @@ local function RefreshAutoSellTab(panel)
             UI.Refresh()
         end)
 
+        row.pinBtn:Hide()
+        row.bankBtn:Hide()
         BindMinKeepControl(row, item, true)
 
         row.catBtn:Hide()
@@ -1302,7 +1425,12 @@ local SETTINGS_CHECKBOXES = {
     { key = "autoBuyback",          localeKey = "SET_AUTO_BUYBACK" },
     { key = "blockDelete",          localeKey = "SET_BLOCK_DELETE" },
     { key = "blockDisenchant",      localeKey = "SET_BLOCK_DISENCHANT" },
+    { key = "positionLockBlockDrag", localeKey = "SET_PIN_BLOCK_DRAG" },
+    { key = "bankMatchExisting",    localeKey = "SET_BANK_MATCH_EXISTING" },
+    { key = "bankMoveFromAllInBag", localeKey = "SET_BANK_PULL_ALL_BAG" },
     { key = "showBagIcons",         localeKey = "SET_SHOW_BAG_ICONS" },
+    { key = "showPinIcons",         localeKey = "SET_SHOW_PIN_ICONS" },
+    { key = "showBankIcons",        localeKey = "SET_SHOW_BANK_ICONS" },
     { key = "showTooltipInfo",      localeKey = "SET_SHOW_TOOLTIP" },
     { key = "debug",                localeKey = "SET_DEBUG" },
 }
@@ -1381,6 +1509,38 @@ local function BuildSettingsControls(panel, startY, targetContainer)
     end)
     panel.autoKeyBtn = autoBtn
 
+    y = y - 28
+    local pinLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pinLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
+    pinLbl:SetText(ns.L.SET_PIN_KEYBIND)
+    panel.pinKeyLbl = pinLbl
+
+    local pinBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    pinBtn:SetSize(185, 22)
+    pinBtn:SetPoint("LEFT", pinLbl, "RIGHT", 10, 0)
+    pinBtn:SetScript("OnClick", function()
+        ns.db.settings.pinKeybind = CycleKeybind(ns.Constants.PIN_KEYBINDS, ns.db.settings.pinKeybind)
+        ns.FireCallback("SETTINGS_CHANGED", "pinKeybind")
+        UI.Refresh()
+    end)
+    panel.pinKeyBtn = pinBtn
+
+    y = y - 28
+    local fbLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fbLbl:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
+    fbLbl:SetText(ns.L.SET_BANK_FALLBACK)
+    panel.bankFallbackLbl = fbLbl
+
+    local fbBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    fbBtn:SetSize(185, 22)
+    fbBtn:SetPoint("LEFT", fbLbl, "RIGHT", 10, 0)
+    fbBtn:SetScript("OnClick", function()
+        ns.db.settings.bankFallbackMode = ((ns.db.settings.bankFallbackMode or "ANY") == "ANY") and "SKIP" or "ANY"
+        ns.FireCallback("SETTINGS_CHANGED", "bankFallbackMode")
+        UI.Refresh()
+    end)
+    panel.bankFallbackBtn = fbBtn
+
     -- Language selector (enUS built-in + any installed LockInventory_Locale_* extension)
     y = y - 28
     local langLbl = host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1425,9 +1585,18 @@ local function RefreshSettingsTab(panel)
     end
     if panel.lockKeyLbl then panel.lockKeyLbl:SetText(ns.L.SET_LOCK_KEYBIND) end
     if panel.autoKeyLbl then panel.autoKeyLbl:SetText(ns.L.SET_AUTOSELL_KEYBIND) end
+    if panel.pinKeyLbl then panel.pinKeyLbl:SetText(ns.L.SET_PIN_KEYBIND) end
+    if panel.bankFallbackLbl then panel.bankFallbackLbl:SetText(ns.L.SET_BANK_FALLBACK) end
     if panel.langLbl then panel.langLbl:SetText(ns.L.SET_LANGUAGE) end
     panel.lockKeyBtn:SetText(GetKeybindLabel(ns.Constants.LOCK_KEYBINDS, ns.db.settings.lockKeybind))
     panel.autoKeyBtn:SetText(GetKeybindLabel(ns.Constants.AUTOSELL_KEYBINDS, ns.db.settings.autoSellKeybind))
+    if panel.pinKeyBtn then
+        panel.pinKeyBtn:SetText(GetKeybindLabel(ns.Constants.PIN_KEYBINDS, ns.db.settings.pinKeybind))
+    end
+    if panel.bankFallbackBtn then
+        local fb = ns.db.settings.bankFallbackMode or "ANY"
+        panel.bankFallbackBtn:SetText(fb == "SKIP" and ns.L.BANK_FALLBACK_SKIP or ns.L.BANK_FALLBACK_ANY)
+    end
     if panel.langBtn then
         panel.langBtn:SetText(ns.GetLocaleDisplayName(ns.GetLanguageSetting()))
     end
@@ -1598,8 +1767,8 @@ function UI.Create()
 
     for i, label in ipairs(tabLabels) do
         local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        btn:SetSize(144, 24)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 150, -30)
+        btn:SetSize(162, 24)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 168, -30)
         btn:SetText(label)
         btn:SetScript("OnClick", function()
             UI.SelectTab(i)

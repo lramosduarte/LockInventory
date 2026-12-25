@@ -101,6 +101,38 @@ C.AUTOSELL_KEYBINDS = {
     { key = "DISABLED",        localeKey = "KEY_DISABLED",        button = nil,           alt = false, ctrl = false, shift = false },
 }
 
+C.PIN_KEYBINDS = {
+    { key = "CTRL_SHIFT_LEFT",  localeKey = "KEY_CTRL_SHIFT_LEFT",  button = "LeftButton",  alt = false, ctrl = true,  shift = true  },
+    { key = "CTRL_ALT_RIGHT",   localeKey = "KEY_CTRL_ALT_RIGHT",   button = "RightButton", alt = true,  ctrl = true,  shift = false },
+    { key = "DISABLED",         localeKey = "KEY_DISABLED",         button = nil,           alt = false, ctrl = false, shift = false },
+}
+
+-- Bank destination targets (logical keys independent of bag slot count)
+C.BANK_TARGETS = {
+    "NONE",
+    "ANY",
+    "MAIN",
+    "BANK_BAG_1",
+    "BANK_BAG_2",
+    "BANK_BAG_3",
+    "BANK_BAG_4",
+    "BANK_BAG_5",
+    "BANK_BAG_6",
+    "BANK_BAG_7",
+}
+
+C.VALID_BANK_TARGETS = {
+    ANY = true,
+    MAIN = true,
+    BANK_BAG_1 = true,
+    BANK_BAG_2 = true,
+    BANK_BAG_3 = true,
+    BANK_BAG_4 = true,
+    BANK_BAG_5 = true,
+    BANK_BAG_6 = true,
+    BANK_BAG_7 = true,
+}
+
 -- Textures used for bag badges and lock toggle (standard WoW UI + custom TGA icons)
 C.ICONS = {
     ADDON       = "Interface\\AddOns\\LockInventory\\Media\\Icon",
@@ -110,4 +142,6 @@ C.ICONS = {
     SET         = "Interface\\Icons\\INV_Chest_Chain_04",
     AUTOSELL    = "Interface\\MoneyFrame\\UI-GoldIcon",
     BLOCKED     = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
+    PIN         = "Interface\\Minimap\\Tracking\\None",
+    BANK        = "Interface\\Minimap\\Tracking\\Banker",
 }

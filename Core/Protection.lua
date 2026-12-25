@@ -4,8 +4,10 @@ local Protection = {}
 ns.Protection = Protection
 
 local function SlotKey(bag, slot)
-    return tostring(bag) .. ":" .. tostring(slot)
+    return (bag + 10) * 1000 + slot
 end
+
+local NONE_POLICY = { mode = "NONE", minKeep = 0 }
 
 -- Count total units of itemID across all player bags
 function Protection.GetItemTotalBagCount(itemID)
@@ -28,10 +30,11 @@ end
 
 -- Build a deterministic per-slot keep/excess allocation for itemID given minKeep.
 -- Prioritizes keeping larger/full stacks (and earlier bag/slot positions) in reserve,
--- leaving smaller/partial stacks and later slots as excess to sell first.
+-- leaving smaller/partial stacks and later slots as excess to sell/deposit first.
+-- Accepts an optional planCache (table shared across a full scan/refresh) to avoid O(N^2) rescans.
 function Protection.GetItemBagPlan(itemID, minKeep, planCache)
     minKeep = ns.Database and ns.Database.NormalizeMinKeep(minKeep) or math.max(0, math.floor(tonumber(minKeep) or 0))
-    local cacheKey = tostring(itemID) .. ":" .. tostring(minKeep)
+    local cacheKey = itemID * 100000 + minKeep
     if planCache and planCache[cacheKey] then
         return planCache[cacheKey]
     end
@@ -146,7 +149,7 @@ end
 function Protection.GetItemPolicy(bag, slot, itemID, itemLink)
     local db = ns.db
     if not db then
-        return { mode = "NONE", minKeep = 0 }
+        return NONE_POLICY
     end
     local settings = db.settings
 
@@ -158,7 +161,7 @@ function Protection.GetItemPolicy(bag, slot, itemID, itemLink)
         end
     end
     if not itemID then
-        return { mode = "NONE", minKeep = 0 }
+        return NONE_POLICY
     end
 
     -- 1. Equipment Sets (highest priority, always full slot protection)
@@ -288,7 +291,7 @@ function Protection.GetItemPolicy(bag, slot, itemID, itemLink)
         return lockPolicy
     end
 
-    return { mode = "NONE", minKeep = 0 }
+    return NONE_POLICY
 end
 
 -- Unified evaluation:

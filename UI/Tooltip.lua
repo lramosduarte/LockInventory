@@ -24,7 +24,9 @@ local function GetOwnerBagSlot(tooltip)
         bag = owner.bagID
     elseif owner.GetParent then
         local p = owner:GetParent()
-        if p and p.GetBagID then
+        if p == BankSlotsFrame or p == BankFrame then
+            bag = ns.Api.GetBankContainerID()
+        elseif p and p.GetBagID then
             bag = p:GetBagID()
         elseif p and p.GetID and owner.GetID and p ~= UIParent then
             bag = p:GetID()
@@ -39,7 +41,7 @@ local function GetOwnerBagSlot(tooltip)
         slot = owner:GetID()
     end
 
-    if type(bag) == "number" and type(slot) == "number" and bag >= 0 and bag <= ns.Api.GetMaxBagIndex() and slot > 0 then
+    if type(bag) == "number" and type(slot) == "number" and (ns.Api.IsPlayerBagID(bag) or ns.Api.IsBankBagID(bag)) and slot > 0 then
         return bag, slot
     end
     return nil, nil
@@ -67,6 +69,33 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         end
     end
 
+    local function AppendExtraLines(addedHeader)
+        local pin = ns.PositionLock and ns.PositionLock.GetPinForItem(itemID)
+        local bankRule = ns.Database.GetEffectiveBankRule(itemID)
+        if not pin and not bankRule then
+            return
+        end
+        if not addedHeader then
+            tooltip:AddLine(" ")
+        end
+        if pin then
+            tooltip:AddDoubleLine(
+                addedHeader and " " or "|cff4fc3f7[Lock Inventory]|r",
+                string.format(ns.L.TOOLTIP_PINNED, ns.PositionLock.FormatPinLong(pin)),
+                1, 1, 1, 0.35, 0.90, 1.0
+            )
+            addedHeader = true
+        end
+        if bankRule then
+            local targetLabel = ns.Database.GetBankTargetDisplayName(bankRule.target)
+            tooltip:AddDoubleLine(
+                addedHeader and " " or "|cff4fc3f7[Lock Inventory]|r",
+                string.format(ns.L.TOOLTIP_BANK_TARGET, targetLabel),
+                1, 1, 1, 0.55, 0.85, 1.0
+            )
+        end
+    end
+
     local policy = ns.Protection.GetItemPolicy(bag, slot, itemID, itemLink)
     local isProt, reasonCode, reasonText = ns.Protection.Evaluate(bag, slot, itemID, itemLink)
 
@@ -84,6 +113,7 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         end
         tooltip:AddLine(" ")
         tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", lineText, 1, 1, 1, r, g, b)
+        AppendExtraLines(true)
         return
     end
 
@@ -104,6 +134,7 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         end
         tooltip:AddLine(" ")
         tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", text, 1, 1, 1, 1.0, 0.45, 0.3)
+        AppendExtraLines(true)
         return
     end
 
@@ -119,7 +150,11 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
             tooltip:AddLine(" ")
             tooltip:AddDoubleLine("|cff4fc3f7[Lock Inventory]|r", policy.reasonText or ns.L.TOOLTIP_PROTECTED, 1, 1, 1, 1.0, 0.82, 0.25)
         end
+        AppendExtraLines(true)
+        return
     end
+
+    AppendExtraLines(false)
 end
 
 function Tooltip.InstallHooks()

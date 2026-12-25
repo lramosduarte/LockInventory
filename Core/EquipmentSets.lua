@@ -3,14 +3,19 @@ local _, ns = ...
 local Sets = {}
 ns.EquipmentSets = Sets
 
--- Caches updated on EQUIPMENT_SETS_CHANGED / BAG_UPDATE_DELAYED
-Sets.byBagSlot = {}      -- ["bag:slot"] = { setName1, setName2, ... }
+-- Caches updated on EQUIPMENT_SETS_CHANGED / BAG_UPDATE_DELAYED (lazy when dirty)
+Sets.byBagSlot = {}      -- [integer slotKey] = { setName1, setName2, ... }
 Sets.byItemID = {}       -- [itemID] = { setName1, setName2, ... } (all items referenced in any set)
 Sets.fuzzyItemIDs = {}   -- [itemID] = { setName1, ... } (for ItemRack / fallback without exact location packing)
 Sets.locatedItemIDs = {} -- [itemID] = true (currently found equipped / in bags / in bank via Blizzard locations)
 Sets.missingItemIDs = {} -- [itemID] = { setName1, ... } (referenced in Blizzard set but currently missing)
 Sets.hasExactBlizzardLocations = false
 Sets.totalSetItems = 0
+Sets._dirty = true
+
+local function SlotKey(bag, slot)
+    return (bag + 10) * 1000 + slot
+end
 
 local function AddSetName(tbl, key, setName)
     if not tbl[key] then
@@ -45,7 +50,7 @@ local function ScanBlizzardSets()
                 if unpacked then
                     Sets.hasExactBlizzardLocations = true
                     if unpacked.bags and unpacked.bag ~= nil and unpacked.slot ~= nil then
-                        local slotKey = unpacked.bag .. ":" .. unpacked.slot
+                        local slotKey = SlotKey(unpacked.bag, unpacked.slot)
                         AddSetName(Sets.byBagSlot, slotKey, setName)
                         local bagItemID = itemID or ns.Api.GetContainerItemID(unpacked.bag, unpacked.slot)
                         if bagItemID and bagItemID > 0 then
@@ -98,7 +103,18 @@ local function ScanItemRackSets()
     end
 end
 
+function Sets.MarkDirty()
+    Sets._dirty = true
+end
+
+function Sets.RefreshIfDirty()
+    if Sets._dirty then
+        Sets.Refresh()
+    end
+end
+
 function Sets.Refresh()
+    Sets._dirty = false
     Sets.byBagSlot = {}
     Sets.byItemID = {}
     Sets.fuzzyItemIDs = {}
@@ -123,7 +139,7 @@ end
 -- then fall back to fuzzyItemIDs (ItemRack or clients without exact location packing).
 function Sets.IsBagSlotInSet(bag, slot, itemID)
     if bag ~= nil and slot ~= nil then
-        local slotKey = bag .. ":" .. slot
+        local slotKey = SlotKey(bag, slot)
         if Sets.byBagSlot[slotKey] then
             return true, Sets.byBagSlot[slotKey]
         end
