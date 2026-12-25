@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.3 (2026-12-25)
+- **Support Tab & Happy-Moment Tip Card (`UI/SupportPopup.lua`, `UI/ConfigFrame.lua`):**
+  - Added a dedicated **Support / Apoiar** tab (`Tab 5` in `/li`, or `/li support`) with a one-click copyable in-game Mail character field (**`Golddigger Tips`** on WoW: Forever PvP) and a **Fill in Mailbox / Preencher no Mail** button that automatically populates `SendMailNameEditBox` when a Mailbox is open.
+  - Added a non-intrusive out-of-combat **Support Card** that appears once after 5+ real addon uses (Auto-Sell, Bank Move, or Fix Pins) with **Remind Later (14d)** and **Don't Show Again** controls saved per account.
+  - Full `enUS` and `ptBR` localization parity verified by automated tests (**Test X**).
+
 ## v0.6.2 (2026-12-25)
 - **Dedicated Fix Pins (Reposition) Button on WoW Bag Window (`UI/BagLockButton.lua`):**
   - Added a standalone **Fix Pins** button directly to the left of the `Locked / Unlocked` button on both Combined Backpack and Separate Backpack frames, using a custom circular reposition icon (`Media/Reposition.tga`).

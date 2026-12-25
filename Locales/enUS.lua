@@ -203,6 +203,13 @@ ns.RegisterLocale("enUS", "English (US)", {
     UI_SUPPORT_AUTHOR = "Created by Leonardo  |  github.com/lramosduarte/LockInventory",
     UI_SUPPORT_BODY = "Enjoying Lock Inventory?\n\nIf you would like to say thanks and support ongoing development, tips or a kind message via in-game Mail are always appreciated!\n\n|cffffd100Server:|r WoW: Forever (PvP)\n|cffffd100Character (in-game Mail):|r",
     UI_SUPPORT_COPY_HINT = "Click and press Ctrl+C to copy for Mail",
+    UI_SUPPORT_BTN_FILL_MAIL = "Fill in Mailbox",
+    UI_SUPPORT_MAIL_FILLED = "Filled in-game Mail recipient: %s (WoW: Forever PvP). Thank you!",
+    UI_SUPPORT_MAIL_OPEN_HINT = "Open a Mailbox first (or press Ctrl+C to copy '%s').",
+    UI_SUPPORT_POPUP_TITLE = "Enjoying Lock Inventory?",
+    UI_SUPPORT_POPUP_BODY = "Thanks for using Lock Inventory!\nIf you want to support development, tips or a kind message via in-game Mail are always appreciated (WoW: Forever PvP):",
+    UI_SUPPORT_POPUP_LATER = "Remind Later (14d)",
+    UI_SUPPORT_POPUP_DISMISS = "Don't Show Again",
 
     UI_DROP_PROTECTED = "Drag item here or enter ItemID/Link to Lock",
     UI_DROP_AUTOSELL = "Drag item here or enter ItemID/Link for Auto-Sell",

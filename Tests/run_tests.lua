@@ -1959,4 +1959,68 @@ do
     print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
+-- Test X: SupportPopup Happy-Moment Prompt, Combat Guard, Snooze/Dismiss & Mailbox Auto-Fill
+do
+    ns.db.supportPrompt = { uses = 0, dismissed = false, snoozeUntil = 0 }
+    ns.SupportPopup.ResetSessionForTests()
+
+    for i = 1, 4 do
+        local shown, reason = ns.SupportPopup.RecordUse(100000)
+        assertFalse(shown, "SupportPopup stays hidden on use #" .. i)
+        assertEq(reason, "BELOW_THRESHOLD", "Reason is BELOW_THRESHOLD before 5th use")
+    end
+
+    -- 5th use during combat is blocked
+    state.inCombat = true
+    local shownCombat, reasonCombat = ns.SupportPopup.RecordUse(100000)
+    assertFalse(shownCombat, "SupportPopup never opens in combat")
+    assertEq(reasonCombat, "IN_COMBAT", "Combat suppresses popup")
+    state.inCombat = false
+
+    -- Next use out of combat opens card
+    local shownNow = ns.SupportPopup.RecordUse(100000)
+    assertTrue(shownNow, "SupportPopup opens out of combat once >= 5 uses")
+    assertTrue(ns.SupportPopup.IsShown(), "SupportPopup frame is visible")
+
+    -- Snooze suppresses for 14 days
+    ns.SupportPopup.Snooze(100000)
+    assertFalse(ns.SupportPopup.IsShown(), "Snooze hides popup")
+    ns.SupportPopup.ResetSessionForTests()
+    local shownSnooze, reasonSnooze = ns.SupportPopup.RecordUse(100000 + 86400)
+    assertFalse(shownSnooze, "Popup suppressed during 14-day snooze")
+    assertEq(reasonSnooze, "SNOOZED", "Returns SNOOZED")
+    assertTrue(ns.SupportPopup.RecordUse(100000 + 15 * 86400), "Popup can re-trigger after 14-day snooze")
+
+    -- FillInGameMail closed vs open
+    MailFrame = nil
+    local okClosed, errClosed = ns.SupportPopup.FillInGameMail()
+    assertFalse(okClosed, "FillInGameMail returns false when Mailbox is closed")
+    assertEq(errClosed, "MAIL_CLOSED", "Returns MAIL_CLOSED")
+
+    local filledTo, filledSub, tabIdx = nil, nil, nil
+    MailFrame = { IsShown = function() return true end }
+    MailFrameTab_OnClick = function(_, idx) tabIdx = idx end
+    SendMailNameEditBox = { SetText = function(_, t) filledTo = t end }
+    SendMailSubjectEditBox = { GetText = function() return "" end, SetText = function(_, t) filledSub = t end }
+    local okOpen, resOpen = ns.SupportPopup.FillInGameMail()
+    assertTrue(okOpen, "FillInGameMail succeeds when Mailbox is open")
+    assertEq(resOpen, "FILLED", "Returns FILLED")
+    assertEq(tabIdx, 2, "Switches to Send Mail tab")
+    assertEq(filledTo, "Golddigger Tips", "Fills Golddigger Tips into SendMailNameEditBox")
+    assertTrue(filledSub and filledSub:find("Lock Inventory") ~= nil, "Fills default Lock Inventory subject")
+    MailFrame = nil
+    MailFrameTab_OnClick = nil
+    SendMailNameEditBox = nil
+    SendMailSubjectEditBox = nil
+
+    -- DismissForever permanently suppresses popup
+    ns.SupportPopup.DismissForever()
+    assertFalse(ns.SupportPopup.IsShown(), "DismissForever hides popup")
+    ns.SupportPopup.ResetSessionForTests()
+    local shownAfterDismiss, reasonDismiss = ns.SupportPopup.RecordUse(100000 + 60 * 86400)
+    assertFalse(shownAfterDismiss, "DismissForever permanently blocks popup")
+    assertEq(reasonDismiss, "DISMISSED", "Returns DISMISSED")
+    print("[PASS] Test X: SupportPopup happy-moment threshold, combat guard, 14d snooze, permanent dismiss & Mailbox auto-fill")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

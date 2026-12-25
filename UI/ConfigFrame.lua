@@ -1649,6 +1649,17 @@ local function BuildSupportTab(panel)
     hint:SetPoint("LEFT", mailBox, "RIGHT", 10, 0)
     hint:SetText(ns.L.UI_SUPPORT_COPY_HINT)
     panel.hintText = hint
+
+    local fillBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    fillBtn:SetSize(156, 24)
+    fillBtn:SetPoint("TOPLEFT", mailBox, "BOTTOMLEFT", -4, -12)
+    fillBtn:SetText(ns.L.UI_SUPPORT_BTN_FILL_MAIL)
+    fillBtn:SetScript("OnClick", function()
+        if ns.SupportPopup and ns.SupportPopup.FillInGameMail then
+            ns.SupportPopup.FillInGameMail(mailBox)
+        end
+    end)
+    panel.fillBtn = fillBtn
 end
 
 local function RefreshSupportTab(panel)
@@ -1656,6 +1667,7 @@ local function RefreshSupportTab(panel)
     if panel.authorText then panel.authorText:SetText(ns.L.UI_SUPPORT_AUTHOR) end
     if panel.bodyText then panel.bodyText:SetText(ns.L.UI_SUPPORT_BODY) end
     if panel.hintText then panel.hintText:SetText(ns.L.UI_SUPPORT_COPY_HINT) end
+    if panel.fillBtn then panel.fillBtn:SetText(ns.L.UI_SUPPORT_BTN_FILL_MAIL) end
     if panel.mailBox then
         panel.mailBox:SetText("Golddigger Tips")
         if panel.mailBox.SetCursorPosition then panel.mailBox:SetCursorPosition(0) end
@@ -1925,6 +1937,9 @@ function UI.RefreshLocale()
         if p5 then
             RefreshSupportTab(p5)
         end
+    end
+    if ns.SupportPopup and ns.SupportPopup.RefreshLocale then
+        ns.SupportPopup.RefreshLocale()
     end
     UI.Refresh()
 end
