@@ -13,6 +13,7 @@ eventFrame:RegisterEvent("MERCHANT_UPDATE")
 eventFrame:RegisterEvent("BANKFRAME_OPENED")
 eventFrame:RegisterEvent("BANKFRAME_CLOSED")
 eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+pcall(eventFrame.RegisterEvent, eventFrame, "BANK_TABS_CHANGED")
 eventFrame:RegisterEvent("CURRENT_SPELL_CAST_CHANGED")
 eventFrame:RegisterEvent("DELETE_ITEM_CONFIRM")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -219,7 +220,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             ns.BagOverlays.ScheduleRefresh()
         end
 
-    elseif event == "PLAYERBANKSLOTS_CHANGED" then
+    elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED" then
         if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
             return
         end
@@ -231,6 +232,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
 
     elseif event == "ITEM_LOCK_CHANGED" then
+        if ns.BankMove and ns.BankMove.isMoving then
+            ns.BankMove.OnItemLockChanged()
+        end
         if ns.Api.IsMerchantOpen() and not (ns.AutoSell and ns.AutoSell.isSelling) then
             ns.MerchantButton.ScheduleUpdate(0.05)
         end
@@ -343,14 +347,42 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         ns.AutoSell.SellAll(false)
 
     elseif cmd == "moveto" or cmd == "tobank" then
-        local targetArg = (rest or ""):match("^%s*(%S+)")
+        local a1, a2 = (rest or ""):match("^%s*(%S+)%s*(%S*)")
+        local modeOverride, targetArg = nil, a1
+        if a1 then
+            local low = a1:lower()
+            if low == "match" or low == "iguais" or low == "common" then
+                modeOverride = "MATCH"
+                targetArg = (a2 ~= "" and a2) or nil
+            elseif low == "allitems" or low == "todos" then
+                modeOverride = "ALL_ITEMS"
+                targetArg = (a2 ~= "" and a2) or nil
+            elseif low == "rules" or low == "regras" then
+                modeOverride = "RULES"
+                targetArg = (a2 ~= "" and a2) or nil
+            end
+        end
         local target = targetArg and (targetArg:lower() == "all" and "ALL" or ns.Database.NormalizeBankTarget(targetArg)) or nil
-        ns.BankMove.MoveTo(target)
+        ns.BankMove.MoveTo(target, modeOverride)
 
     elseif cmd == "movefrom" or cmd == "frombank" then
-        local targetArg = (rest or ""):match("^%s*(%S+)")
+        local a1, a2 = (rest or ""):match("^%s*(%S+)%s*(%S*)")
+        local modeOverride, targetArg = nil, a1
+        if a1 then
+            local low = a1:lower()
+            if low == "match" or low == "iguais" or low == "common" then
+                modeOverride = "MATCH"
+                targetArg = (a2 ~= "" and a2) or nil
+            elseif low == "allitems" or low == "todos" then
+                modeOverride = "ALL_ITEMS"
+                targetArg = (a2 ~= "" and a2) or nil
+            elseif low == "rules" or low == "regras" then
+                modeOverride = "RULES"
+                targetArg = (a2 ~= "" and a2) or nil
+            end
+        end
         local target = targetArg and (targetArg:lower() == "all" and "ALL" or ns.Database.NormalizeBankTarget(targetArg)) or nil
-        ns.BankMove.MoveFrom(target)
+        ns.BankMove.MoveFrom(target, modeOverride)
 
     elseif cmd == "fixpins" or cmd == "pins" then
         local scopeArg = (rest or ""):match("^%s*(%S+)")

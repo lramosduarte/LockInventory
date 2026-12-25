@@ -21,8 +21,10 @@ local DEFAULT_SETTINGS = {
     positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
     bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
     bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
-    bankMoveFromAllInBag = true,     -- Pull all items when a specific bank bag is chosen for Move From
-    bankSelectedTarget = "ALL",      -- Active filter in BankFrame ("ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7")
+    bankMoveFromAllInBag = true,     -- Pull all items when a specific bank bag is chosen for Move From (Rules mode)
+    bankTransferMode = "MATCH",      -- "MATCH" (items in common) | "ALL_ITEMS" (all items from selected bag(s)) | "RULES"
+    bankSelectedBag = "ALL",         -- Active player bag filter in BankFrame ("ALL" | "BAG_0".."BAG_5")
+    bankSelectedTarget = "ALL",      -- Active bank filter in BankFrame ("ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7")
     lockKeybind = "ALT_LEFT",           -- Alt + Left Click
     autoSellKeybind = "SHIFT_ALT_LEFT", -- Shift + Alt + Left Click
     pinKeybind = "CTRL_SHIFT_LEFT",     -- Ctrl + Shift + Left Click
@@ -337,6 +339,23 @@ function DB.GetBankTargetDisplayName(targetKey, short)
         return string.format(ns.L and ns.L.BANK_TARGET_BAG or "Bank Bag #%d", idx)
     end
     return tostring(targetKey)
+end
+
+function DB.GetPlayerBagDisplayName(bagKey, short)
+    if not bagKey or bagKey == "ALL" then
+        return short and (ns.L and ns.L.BAG_TARGET_ALL_SHORT or "All") or (ns.L and ns.L.BAG_TARGET_ALL or "All Bags")
+    end
+    local idx = tonumber(tostring(bagKey):match("^BAG_(%d+)$"))
+    if idx ~= nil then
+        if idx == 0 then
+            return short and (ns.L and ns.L.BAG_TARGET_BACKPACK_SHORT or "BP") or (ns.L and ns.L.BAG_TARGET_BACKPACK or "Backpack")
+        end
+        if short then
+            return string.format(ns.L and ns.L.BAG_TARGET_BAG_SHORT or "Bag%d", idx)
+        end
+        return string.format(ns.L and ns.L.BAG_TARGET_BAG or "Bag #%d", idx)
+    end
+    return tostring(bagKey)
 end
 
 function DB.NormalizeMinKeep(val)

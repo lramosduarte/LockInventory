@@ -11,6 +11,9 @@ function Api.SlotKey(bag, slot)
 end
 
 function Api.GetBankContainerID()
+    if Enum and Enum.BagIndex and Enum.BagIndex.Bank ~= nil then
+        return Enum.BagIndex.Bank
+    end
     return BANK_CONTAINER or -1
 end
 
@@ -35,7 +38,18 @@ function Api.GetMaxBankBagSlots()
     if NUM_BANKBAGSLOTS then
         return NUM_BANKBAGSLOTS
     end
-    return 6
+    if Enum and Enum.BagIndex then
+        local highest = 0
+        for i = 1, 7 do
+            if Enum.BagIndex["BankBag_" .. i] ~= nil then
+                highest = i
+            end
+        end
+        if highest > 0 then
+            return highest
+        end
+    end
+    return 7
 end
 
 function Api.GetNumBankSlots()
@@ -46,8 +60,33 @@ function Api.GetNumBankSlots()
     return 0, false
 end
 
+local function FetchModernCharacterBankTabs()
+    if C_Bank and C_Bank.FetchPurchasedBankTabData and Enum and Enum.BankType and Enum.BankType.Character ~= nil then
+        local ok, tabs = pcall(C_Bank.FetchPurchasedBankTabData, Enum.BankType.Character)
+        if ok and type(tabs) == "table" and #tabs > 0 then
+            return tabs
+        end
+    end
+    return nil
+end
+
 function Api.GetBankBagIDFromIndex(bankBagIndex)
-    if type(bankBagIndex) ~= "number" or bankBagIndex < 1 or bankBagIndex > Api.GetMaxBankBagSlots() then
+    if type(bankBagIndex) ~= "number" or bankBagIndex < 1 then
+        return nil
+    end
+    -- Modern Character Bank Tabs (11.2+ / TWW bank UI) when classic Main Bank has 0 slots
+    local mainSlots = Api.GetContainerNumSlots(Api.GetBankContainerID())
+    if mainSlots == 0 then
+        local tabs = FetchModernCharacterBankTabs()
+        if tabs and tabs[bankBagIndex] and tabs[bankBagIndex].ID ~= nil then
+            return tabs[bankBagIndex].ID
+        end
+    end
+    -- Prefer Enum.BagIndex.BankBag_N when available (handles ReagentBag offset on Mainline/1.60 clients!)
+    if Enum and Enum.BagIndex and Enum.BagIndex["BankBag_" .. bankBagIndex] ~= nil then
+        return Enum.BagIndex["BankBag_" .. bankBagIndex]
+    end
+    if bankBagIndex > Api.GetMaxBankBagSlots() then
         return nil
     end
     return Api.GetNumBagSlots() + bankBagIndex
@@ -56,6 +95,29 @@ end
 function Api.GetBankBagIndexFromBagID(bagID)
     if type(bagID) ~= "number" then
         return nil
+    end
+    local mainSlots = Api.GetContainerNumSlots(Api.GetBankContainerID())
+    if mainSlots == 0 then
+        local tabs = FetchModernCharacterBankTabs()
+        if tabs then
+            for i = 1, #tabs do
+                if tabs[i] and tabs[i].ID == bagID then
+                    return i
+                end
+            end
+        end
+    end
+    if Enum and Enum.BagIndex then
+        for i = 1, 7 do
+            if Enum.BagIndex["BankBag_" .. i] == bagID then
+                return i
+            end
+        end
+        for i = 1, 6 do
+            if Enum.BagIndex["CharacterBankTab_" .. i] == bagID then
+                return i
+            end
+        end
     end
     local base = Api.GetNumBagSlots()
     local idx = bagID - base
@@ -76,8 +138,10 @@ function Api.IsBankBagID(bag)
     if bag == Api.GetBankContainerID() then
         return true
     end
-    local base = Api.GetNumBagSlots()
-    return bag > base and bag <= (base + Api.GetMaxBankBagSlots())
+    if Api.GetBankBagIndexFromBagID(bag) ~= nil then
+        return true
+    end
+    return false
 end
 
 function Api.GetContainerNumFreeSlots(bag)
@@ -143,15 +207,21 @@ function Api.CanItemFitInBag(itemID, bagType)
     return itemFamily == bagType
 end
 
-function Api.GetItemMaxStack(item)
+function Api.GetItemMaxStack(item, fallbackMin)
     if not item then
-        return 1
+        return math.max(1, fallbackMin or 1)
     end
-    local _, _, _, _, _, _, _, maxStack = Api.GetItemInfo(item)
+    local name, _, _, _, _, _, _, maxStack = Api.GetItemInfo(item)
+    if name == nil then
+        local id = ns.ExtractItemID(item)
+        if id then
+            Api.RequestLoadItemDataByID(id)
+        end
+    end
     if type(maxStack) == "number" and maxStack > 0 then
         return maxStack
     end
-    return 1
+    return math.max(1, fallbackMin or 1)
 end
 
 function Api.PickupContainerItem(bag, slot)
@@ -163,10 +233,72 @@ function Api.PickupContainerItem(bag, slot)
     end
 end
 
+function Api.GetPlayerBagContainers()
+    local list = {}
+    local maxBag = Api.GetMaxBagIndex()
+    for bag = 0, maxBag do
+        local numSlots = Api.GetContainerNumSlots(bag)
+        local freeSlots, bagType = 0, 0
+        if numSlots > 0 then
+            freeSlots, bagType = Api.GetContainerNumFreeSlots(bag)
+        end
+        local name
+        if bag == 0 then
+            name = (ns.L and ns.L.BAG_TARGET_BACKPACK) or "Backpack"
+        elseif numSlots > 0 then
+            name = Api.GetBagName(bag)
+        end
+        table.insert(list, {
+            key = "BAG_" .. tostring(bag),
+            bagID = bag,
+            bagIndex = bag,
+            equipped = numSlots > 0,
+            numSlots = numSlots,
+            freeSlots = freeSlots or 0,
+            bagType = bagType or 0,
+            name = name,
+        })
+    end
+    return list
+end
+
 function Api.GetBankContainers()
     local list = {}
     local mainID = Api.GetBankContainerID()
     local mainSlots = Api.GetContainerNumSlots(mainID)
+
+    -- Modern Character Bank Tabs (11.2+ / Warband-era Bank UI) when Main Bank (-1) has 0 slots
+    if mainSlots == 0 then
+        local tabs = FetchModernCharacterBankTabs()
+        if tabs then
+            for i, tab in ipairs(tabs) do
+                local bagID = tab and tab.ID
+                if bagID ~= nil then
+                    local numSlots = Api.GetContainerNumSlots(bagID)
+                    local freeSlots, bagType = 0, 0
+                    if numSlots > 0 then
+                        freeSlots, bagType = Api.GetContainerNumFreeSlots(bagID)
+                    end
+                    table.insert(list, {
+                        key = "BANK_BAG_" .. tostring(i),
+                        bagID = bagID,
+                        bankIndex = i,
+                        purchased = true,
+                        equipped = numSlots > 0,
+                        numSlots = numSlots,
+                        freeSlots = freeSlots or 0,
+                        bagType = bagType or 0,
+                        name = (tab.name and tab.name ~= "") and tab.name or Api.GetBagName(bagID),
+                        isBankTab = true,
+                    })
+                end
+            end
+            if #list > 0 then
+                return list
+            end
+        end
+    end
+
     local mainFree, mainType = Api.GetContainerNumFreeSlots(mainID)
     table.insert(list, {
         key = "MAIN",
@@ -184,23 +316,26 @@ function Api.GetBankContainers()
     local maxBankBags = Api.GetMaxBankBagSlots()
     for i = 1, maxBankBags do
         local bagID = Api.GetBankBagIDFromIndex(i)
-        local purchased = i <= numPurchased
-        local numSlots = purchased and Api.GetContainerNumSlots(bagID) or 0
-        local freeSlots, bagType = 0, 0
-        if purchased and numSlots > 0 then
-            freeSlots, bagType = Api.GetContainerNumFreeSlots(bagID)
+        if bagID ~= nil then
+            local rawSlots = Api.GetContainerNumSlots(bagID)
+            local purchased = (i <= numPurchased) or (rawSlots > 0)
+            local numSlots = purchased and rawSlots or 0
+            local freeSlots, bagType = 0, 0
+            if purchased and numSlots > 0 then
+                freeSlots, bagType = Api.GetContainerNumFreeSlots(bagID)
+            end
+            table.insert(list, {
+                key = "BANK_BAG_" .. tostring(i),
+                bagID = bagID,
+                bankIndex = i,
+                purchased = purchased,
+                equipped = purchased and numSlots > 0,
+                numSlots = numSlots,
+                freeSlots = freeSlots or 0,
+                bagType = bagType or 0,
+                name = (purchased and numSlots > 0) and Api.GetBagName(bagID) or nil,
+            })
         end
-        table.insert(list, {
-            key = "BANK_BAG_" .. tostring(i),
-            bagID = bagID,
-            bankIndex = i,
-            purchased = purchased,
-            equipped = purchased and numSlots > 0,
-            numSlots = numSlots,
-            freeSlots = freeSlots or 0,
-            bagType = bagType or 0,
-            name = (purchased and numSlots > 0) and Api.GetBagName(bagID) or nil,
-        })
     end
     return list
 end

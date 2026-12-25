@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.1 (2026-12-25)
+- **Fixed Bank Move on Modern / WoW: Forever Bank UI & Added 1-Click Matching + Single/All Bag Modes:**
+  - **Fixed Bank Container Detection (`Core/ApiCompat.lua`):** Now uses `Enum.BagIndex.BankBag_1..7` (fixing ReagentBag index offsets) and supports modern Character Bank Tabs (`C_Bank.FetchPurchasedBankTabData` + `BANK_TABS_CHANGED`), as well as detecting any bank bag with slots even when `GetNumBankSlots()` is unavailable.
+  - **Fixed Server-Lock & Uncached Stack Transfers (`Core/BankMove.lua`):** Retries locked slots automatically via `ITEM_LOCK_CHANGED` / timer instead of skipping items during server latency, verifies cursor state before dropping onto destination slots, and prevents uncached `GetItemInfo` stacks from splitting into 1-unit pieces.
+  - **New Default `Match` Mode (Items in Common — Both Directions, Any Item Type):** With 1 click on **Move To (N)** or **Move From (N)**, moves every item that already exists on both sides (regardless of item type) between Inventory and Bank, stacking cleanly onto existing stacks first.
+  - **New `All` Mode + Player Bag & Bank Bag Selectors (`UI/BankButton.lua`):** Cycle between **`Match`** (items in common), **`All`** (all items from 1 selected bag or all bags), and **`Rules`** (Bank Target rules & `minKeep`), and pick either a specific Inventory Bag (`Backpack`, `Bag #1`–`#4`), a specific Bank Bag/Tab (`Main Bank`, `Bank Bag #1`–`#7`), or `All` directly from the Bank Bar menu.
+  - Expanded automated test suite with **Test W** covering `Match` (both directions, all item types), `All` (single bag & all bags), server-lock retry, uncached stacks, `Enum.BagIndex` offsets, and `C_Bank` tabs.
+
 ## v0.6.0 (2026-12-25)
 - **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
   - Pin any item to a specific Bag or Bank slot via configurable mouse shortcut (`Ctrl + Shift + Left Click` by default), the **Protected** tab UI, or `/li pin <item> [end]`.

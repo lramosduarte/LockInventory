@@ -6,8 +6,9 @@ ns.BankButton = BankBtn
 BankBtn.bar = nil
 BankBtn.moveToBtn = nil
 BankBtn.moveFromBtn = nil
-BankBtn.fixPinsBtn = nil
+BankBtn.modeBtn = nil
 BankBtn.targetBtn = nil
+BankBtn.fixPinsBtn = nil
 BankBtn.menu = nil
 BankBtn.menuCatcher = nil
 BankBtn._updateScheduled = false
@@ -15,6 +16,32 @@ BankBtn._bankHooksInstalled = false
 
 local function GetSelectedTarget()
     return ns.BankMove and ns.BankMove.GetSelectedTarget() or "ALL"
+end
+
+local function GetSelectedPlayerBag()
+    return ns.BankMove and ns.BankMove.GetSelectedPlayerBag() or "ALL"
+end
+
+local function GetTransferMode()
+    return ns.BankMove and ns.BankMove.GetTransferMode() or "MATCH"
+end
+
+local function GetModeShortLabel(mode)
+    if mode == "ALL_ITEMS" then
+        return ns.L.BANK_MODE_ALL_SHORT
+    elseif mode == "RULES" then
+        return ns.L.BANK_MODE_RULES_SHORT
+    end
+    return ns.L.BANK_MODE_MATCH_SHORT
+end
+
+local function GetModeLongLabel(mode)
+    if mode == "ALL_ITEMS" then
+        return ns.L.BANK_MODE_ALL
+    elseif mode == "RULES" then
+        return ns.L.BANK_MODE_RULES
+    end
+    return ns.L.BANK_MODE_MATCH
 end
 
 local function FormatFallbackReason(reason)
@@ -28,18 +55,43 @@ local function FormatFallbackReason(reason)
     return ns.L.BANK_REASON_FULL
 end
 
+local function FormatFilterSummary(bagKey, bankKey)
+    if bagKey == "ALL" and bankKey == "ALL" then
+        return ns.L.BANK_TARGET_ALL_SHORT
+    end
+    local bShort = ns.Database.GetPlayerBagDisplayName(bagKey, true)
+    local kShort = (bankKey == "ALL") and ns.L.BANK_TARGET_ALL_SHORT or ns.Database.GetBankTargetDisplayName(bankKey, true)
+    if bagKey == "ALL" then
+        return kShort
+    elseif bankKey == "ALL" then
+        return bShort
+    end
+    return bShort .. ":" .. kShort
+end
+
 local function ShowMoveToTooltip(anchor)
     if not GameTooltip or (BankBtn.menu and BankBtn.menu:IsShown()) then
         return
     end
     local target = GetSelectedTarget()
-    local queue, stats = ns.BankMove.ScanMoveTo(target)
+    local playerBag = GetSelectedPlayerBag()
+    local mode = GetTransferMode()
+    local queue, stats = ns.BankMove.ScanMoveTo(target, mode, playerBag)
 
     GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(
         string.format(ns.L.BANK_BTN_MOVE_TO_TITLE, ns.Database.GetBankTargetDisplayName(target)),
         0.31, 0.76, 0.97
+    )
+    GameTooltip:AddLine(
+        string.format(
+            ns.L.BANK_BTN_ACTIVE_FILTER,
+            GetModeLongLabel(mode),
+            ns.Database.GetPlayerBagDisplayName(playerBag),
+            ns.Database.GetBankTargetDisplayName(target)
+        ),
+        0.75, 0.85, 0.95, true
     )
     GameTooltip:AddLine(" ")
 
@@ -83,13 +135,24 @@ local function ShowMoveFromTooltip(anchor)
         return
     end
     local target = GetSelectedTarget()
-    local queue, stats = ns.BankMove.ScanMoveFrom(target)
+    local playerBag = GetSelectedPlayerBag()
+    local mode = GetTransferMode()
+    local queue, stats = ns.BankMove.ScanMoveFrom(target, mode, playerBag)
 
     GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(
         string.format(ns.L.BANK_BTN_MOVE_FROM_TITLE, ns.Database.GetBankTargetDisplayName(target)),
         0.31, 0.76, 0.97
+    )
+    GameTooltip:AddLine(
+        string.format(
+            ns.L.BANK_BTN_ACTIVE_FILTER,
+            GetModeLongLabel(mode),
+            ns.Database.GetPlayerBagDisplayName(playerBag),
+            ns.Database.GetBankTargetDisplayName(target)
+        ),
+        0.75, 0.85, 0.95, true
     )
     GameTooltip:AddLine(" ")
 
@@ -114,6 +177,22 @@ local function ShowMoveFromTooltip(anchor)
 
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(ns.L.BANK_BTN_HINT, 0.65, 0.85, 1.0, true)
+    GameTooltip:Show()
+end
+
+local function ShowModeTooltip(anchor)
+    if not GameTooltip or (BankBtn.menu and BankBtn.menu:IsShown()) then
+        return
+    end
+    GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(ns.L.BANK_MODE_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(ns.L.BANK_MODE_DESC_MATCH, 0.9, 0.9, 0.9, true)
+    GameTooltip:AddLine(ns.L.BANK_MODE_DESC_ALL, 0.9, 0.9, 0.9, true)
+    GameTooltip:AddLine(ns.L.BANK_MODE_DESC_RULES, 0.9, 0.9, 0.9, true)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(ns.L.BANK_MODE_HINT, 0.65, 0.85, 1.0, true)
     GameTooltip:Show()
 end
 
@@ -157,40 +236,18 @@ local function BuildTargetMenuRows(menu)
         menu.rows[i]:Hide()
     end
 
-    local selected = GetSelectedTarget()
-    local containers = ns.Api.GetBankContainers()
-    local entries = {
-        { key = "ALL", label = ns.L.BANK_TARGET_ALL, enabled = true },
-    }
-    for _, c in ipairs(containers) do
-        local label
-        if c.key == "MAIN" then
-            label = string.format("%s (%d)", ns.L.BANK_TARGET_MAIN, c.numSlots or 0)
-        elseif c.purchased and c.equipped then
-            local bName = c.name and c.name ~= "" and (" — " .. c.name) or ""
-            label = string.format("%s%s (%d)", ns.Database.GetBankTargetDisplayName(c.key), bName, c.numSlots or 0)
-        elseif c.purchased then
-            label = string.format("%s (%s)", ns.Database.GetBankTargetDisplayName(c.key), ns.L.BANK_REASON_NO_BAG)
-        else
-            label = string.format("%s (%s)", ns.Database.GetBankTargetDisplayName(c.key), ns.L.BANK_REASON_NOT_PURCHASED)
-        end
-        table.insert(entries, {
-            key = c.key,
-            label = label,
-            enabled = c.purchased and c.equipped,
-            purchased = c.purchased,
-        })
-    end
-
+    local activeMode = GetTransferMode()
+    local selectedBag = GetSelectedPlayerBag()
+    local selectedBank = GetSelectedTarget()
     local yOffset = -24
-    local maxWidth = 220
+    local maxWidth = 235
     local rowIdx = 0
 
     local function AcquireMenuRow(idx)
         local row = menu.rows[idx]
         if not row then
             row = CreateFrame("Button", nil, menu)
-            row:SetHeight(20)
+            row:SetHeight(19)
             row:RegisterForClicks("LeftButtonUp")
 
             local selBg = row:CreateTexture(nil, "BACKGROUND")
@@ -203,10 +260,11 @@ local function BuildTargetMenuRows(menu)
             hl:SetAllPoints(row)
             hl:SetColorTexture(1.0, 1.0, 1.0, 0.14)
             hl:SetBlendMode("ADD")
+            row.hl = hl
 
             local check = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             check:SetPoint("LEFT", row, "LEFT", 4, 0)
-            check:SetWidth(14)
+            check:SetWidth(16)
             check:SetJustifyH("CENTER")
             row.check = check
 
@@ -220,90 +278,141 @@ local function BuildTargetMenuRows(menu)
         return row
     end
 
-    for _, item in ipairs(entries) do
-        rowIdx = rowIdx + 1
-        local row = AcquireMenuRow(rowIdx)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset)
-        row.label:SetText(item.label)
-        local isSel = (selected == item.key)
-        row.check:SetText(isSel and "|cff4caf50>|r" or "")
-        if isSel then row.selBg:Show() else row.selBg:Hide() end
-        if row.label.SetTextColor then
-            if isSel then
-                row.label:SetTextColor(1.0, 1.0, 1.0)
-            elseif item.enabled then
-                row.label:SetTextColor(0.88, 0.93, 0.98)
-            else
-                row.label:SetTextColor(0.55, 0.55, 0.55)
-            end
-        end
-        local key = item.key
-        row:SetScript("OnClick", function()
-            ns.BankMove.SetSelectedTarget(key)
-            BankBtn.HideMenu()
-            BankBtn.Update()
-        end)
-        row:Show()
-        local rw = (row.label.GetStringWidth and row.label:GetStringWidth() or 160) + 36
-        if rw > maxWidth then maxWidth = rw end
-        yOffset = yOffset - 21
-    end
-
-    -- Divider + Quick Toggles
-    yOffset = yOffset - 6
-    local settings = ns.db and ns.db.settings or {}
-    local toggles = {
-        {
-            checked = (settings.bankFallbackMode or "ANY") == "ANY",
-            label = ns.L.BANK_MENU_FALLBACK_ANY,
-            onClick = function()
-                ns.db.settings.bankFallbackMode = ((ns.db.settings.bankFallbackMode or "ANY") == "ANY") and "SKIP" or "ANY"
-                ns.FireCallback("SETTINGS_CHANGED", "bankFallbackMode")
-            end,
-        },
-        {
-            checked = settings.bankMatchExisting ~= false,
-            label = ns.L.BANK_MENU_MATCH_EXISTING,
-            onClick = function()
-                ns.db.settings.bankMatchExisting = not (ns.db.settings.bankMatchExisting ~= false)
-                ns.FireCallback("SETTINGS_CHANGED", "bankMatchExisting")
-            end,
-        },
-        {
-            checked = settings.bankMoveFromAllInBag ~= false,
-            label = ns.L.BANK_MENU_PULL_ALL_BAG,
-            onClick = function()
-                ns.db.settings.bankMoveFromAllInBag = not (ns.db.settings.bankMoveFromAllInBag ~= false)
-                ns.FireCallback("SETTINGS_CHANGED", "bankMoveFromAllInBag")
-            end,
-        },
-    }
-
-    for _, t in ipairs(toggles) do
+    local function AddHeader(text)
         rowIdx = rowIdx + 1
         local row = AcquireMenuRow(rowIdx)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset)
         row.selBg:Hide()
-        row.check:SetText(t.checked and "|cff4caf50[x]|r" or "|cff888888[ ]|r")
-        row.label:SetText(t.label)
+        row.check:SetText("")
+        row.label:SetText(text)
         if row.label.SetTextColor then
-            row.label:SetTextColor(0.85, 0.90, 0.72)
+            row.label:SetTextColor(0.31, 0.76, 0.97)
         end
-        local fn = t.onClick
-        row:SetScript("OnClick", function()
-            fn()
+        row:SetScript("OnClick", nil)
+        row:Show()
+        yOffset = yOffset - 18
+    end
+
+    local function AddOption(text, isSel, enabled, color, onClick)
+        rowIdx = rowIdx + 1
+        local row = AcquireMenuRow(rowIdx)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset)
+        row.label:SetText(text)
+        row.check:SetText(isSel and "|cff4caf50>|r" or "")
+        if isSel then row.selBg:Show() else row.selBg:Hide() end
+        if row.label.SetTextColor then
+            if isSel then
+                row.label:SetTextColor(1.0, 1.0, 1.0)
+            elseif not enabled then
+                row.label:SetTextColor(0.55, 0.55, 0.55)
+            elseif color then
+                row.label:SetTextColor(color[1], color[2], color[3])
+            else
+                row.label:SetTextColor(0.88, 0.93, 0.98)
+            end
+        end
+        row:SetScript("OnClick", onClick)
+        row:Show()
+        local rw = (row.label.GetStringWidth and row.label:GetStringWidth() or 170) + 40
+        if rw > maxWidth then maxWidth = rw end
+        yOffset = yOffset - 20
+    end
+
+    -- Section 1: Transfer Mode
+    AddHeader(ns.L.BANK_MENU_SECTION_MODE)
+    local modes = {
+        { key = "MATCH", label = ns.L.BANK_MODE_MATCH, color = { 0.55, 0.95, 0.65 } },
+        { key = "ALL_ITEMS", label = ns.L.BANK_MODE_ALL, color = { 1.0, 0.84, 0.35 } },
+        { key = "RULES", label = ns.L.BANK_MODE_RULES, color = { 0.65, 0.85, 1.0 } },
+    }
+    for _, m in ipairs(modes) do
+        local mKey = m.key
+        AddOption(m.label, activeMode == mKey, true, m.color, function()
+            ns.BankMove.SetTransferMode(mKey)
             BuildTargetMenuRows(menu)
             BankBtn.Update()
         end)
-        row:Show()
-        local rw = (row.label.GetStringWidth and row.label:GetStringWidth() or 180) + 38
-        if rw > maxWidth then maxWidth = rw end
-        yOffset = yOffset - 21
     end
 
-    local finalW = math.max(220, math.min(310, math.ceil(maxWidth)))
+    -- Section 2: Player Bag Filter (Inventory)
+    yOffset = yOffset - 4
+    AddHeader(ns.L.BANK_MENU_SECTION_PLAYER_BAG)
+    AddOption(ns.L.BAG_TARGET_ALL, selectedBag == "ALL", true, nil, function()
+        ns.BankMove.SetSelectedPlayerBag("ALL")
+        BuildTargetMenuRows(menu)
+        BankBtn.Update()
+    end)
+    local playerBags = ns.Api.GetPlayerBagContainers()
+    for _, pb in ipairs(playerBags) do
+        if pb.equipped then
+            local bName = (pb.bagIndex > 0 and pb.name and pb.name ~= "") and (" — " .. pb.name) or ""
+            local lbl = string.format("%s%s (%d)", ns.Database.GetPlayerBagDisplayName(pb.key), bName, pb.numSlots or 0)
+            local pKey = pb.key
+            AddOption(lbl, selectedBag == pKey, true, nil, function()
+                ns.BankMove.SetSelectedPlayerBag(pKey)
+                BuildTargetMenuRows(menu)
+                BankBtn.Update()
+            end)
+        end
+    end
+
+    -- Section 3: Bank Container Filter
+    yOffset = yOffset - 4
+    AddHeader(ns.L.BANK_MENU_SECTION_BANK_BAG)
+    AddOption(ns.L.BANK_TARGET_ALL, selectedBank == "ALL", true, nil, function()
+        ns.BankMove.SetSelectedTarget("ALL")
+        BuildTargetMenuRows(menu)
+        BankBtn.Update()
+    end)
+    local bankContainers = ns.Api.GetBankContainers()
+    for _, c in ipairs(bankContainers) do
+        local label
+        if c.key == "MAIN" then
+            label = string.format("%s (%d)", ns.L.BANK_TARGET_MAIN, c.numSlots or 0)
+        elseif c.purchased and c.equipped then
+            local bName = c.name and c.name ~= "" and (" — " .. c.name) or ""
+            label = string.format("%s%s (%d)", ns.Database.GetBankTargetDisplayName(c.key), bName, c.numSlots or 0)
+        elseif c.purchased then
+            label = string.format("%s (%s)", ns.Database.GetBankTargetDisplayName(c.key), ns.L.BANK_REASON_NO_BAG)
+        else
+            label = string.format("%s (%s)", ns.Database.GetBankTargetDisplayName(c.key), ns.L.BANK_REASON_NOT_PURCHASED)
+        end
+        local bKey = c.key
+        AddOption(label, selectedBank == bKey, c.purchased and c.equipped, nil, function()
+            ns.BankMove.SetSelectedTarget(bKey)
+            BuildTargetMenuRows(menu)
+            BankBtn.Update()
+        end)
+    end
+
+    -- Section 4: Fallback toggle
+    yOffset = yOffset - 4
+    local settings = ns.db and ns.db.settings or {}
+    rowIdx = rowIdx + 1
+    local fbRow = AcquireMenuRow(rowIdx)
+    fbRow:ClearAllPoints()
+    fbRow:SetPoint("TOPLEFT", menu, "TOPLEFT", 6, yOffset)
+    fbRow.selBg:Hide()
+    local isAny = (settings.bankFallbackMode or "ANY") == "ANY"
+    fbRow.check:SetText(isAny and "|cff4caf50[x]|r" or "|cff888888[ ]|r")
+    fbRow.label:SetText(ns.L.BANK_MENU_FALLBACK_ANY)
+    if fbRow.label.SetTextColor then
+        fbRow.label:SetTextColor(0.85, 0.90, 0.72)
+    end
+    fbRow:SetScript("OnClick", function()
+        ns.db.settings.bankFallbackMode = isAny and "SKIP" or "ANY"
+        ns.FireCallback("SETTINGS_CHANGED", "bankFallbackMode")
+        BuildTargetMenuRows(menu)
+        BankBtn.Update()
+    end)
+    fbRow:Show()
+    local fw = (fbRow.label.GetStringWidth and fbRow.label:GetStringWidth() or 180) + 40
+    if fw > maxWidth then maxWidth = fw end
+    yOffset = yOffset - 20
+
+    local finalW = math.max(235, math.min(320, math.ceil(maxWidth)))
     menu:SetWidth(finalW)
     for i = 1, rowIdx do
         menu.rows[i]:SetWidth(finalW - 12)
@@ -330,7 +439,7 @@ local function EnsureMenu()
     local menu = CreateFrame("Frame", "LockInventoryBankTargetMenu", UIParent, "BackdropTemplate")
     menu:SetFrameStrata("TOOLTIP")
     menu:SetFrameLevel(100)
-    menu:SetWidth(240)
+    menu:SetWidth(250)
     menu:SetClampedToScreen(true)
     menu:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -349,7 +458,7 @@ local function EnsureMenu()
     title:SetJustifyH("LEFT")
     title:SetText(ns.L.BANK_MENU_TITLE)
     if title.SetTextColor then
-        title:SetTextColor(0.31, 0.76, 0.97)
+        title:SetTextColor(1.0, 0.85, 0.25)
     end
     menu.title = title
     menu.rows = {}
@@ -393,8 +502,9 @@ function BankBtn.Init()
     end
 
     local bar = CreateFrame("Frame", "LockInventoryBankBar", BankFrame, "BackdropTemplate")
-    bar:SetSize(344, 28)
-    bar:SetPoint("BOTTOMLEFT", BankFrame, "TOPLEFT", 8, 2)
+    bar:SetSize(408, 28)
+    bar:SetPoint("BOTTOMLEFT", BankFrame, "TOPLEFT", 4, 2)
+    bar:SetClampedToScreen(true)
     bar:SetFrameLevel((BankFrame:GetFrameLevel() or 1) + 6)
     bar:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -404,8 +514,8 @@ function BankBtn.Init()
         edgeSize = 10,
         insets = { left = 3, right = 3, top = 3, bottom = 3 },
     })
-    bar:SetBackdropColor(0.05, 0.06, 0.08, 0.92)
-    bar:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.85)
+    bar:SetBackdropColor(0.05, 0.06, 0.08, 0.94)
+    bar:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.88)
 
     local moveToBtn = CreateFrame("Button", "LockInventoryBankMoveToBtn", bar, "UIPanelButtonTemplate")
     moveToBtn:SetSize(96, 20)
@@ -423,7 +533,7 @@ function BankBtn.Init()
     moveToBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
     local moveFromBtn = CreateFrame("Button", "LockInventoryBankMoveFromBtn", bar, "UIPanelButtonTemplate")
-    moveFromBtn:SetSize(104, 20)
+    moveFromBtn:SetSize(96, 20)
     moveFromBtn:SetPoint("LEFT", moveToBtn, "RIGHT", 4, 0)
     moveFromBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     moveFromBtn:SetScript("OnClick", function(self, mouseButton)
@@ -437,16 +547,33 @@ function BankBtn.Init()
     moveFromBtn:SetScript("OnEnter", function(self) ShowMoveFromTooltip(self) end)
     moveFromBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
+    local modeBtn = CreateFrame("Button", "LockInventoryBankModeBtn", bar, "UIPanelButtonTemplate")
+    modeBtn:SetSize(64, 20)
+    modeBtn:SetPoint("LEFT", moveFromBtn, "RIGHT", 4, 0)
+    modeBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    modeBtn:SetScript("OnClick", function(self, mouseButton)
+        if mouseButton == "RightButton" then
+            BankBtn.ToggleMenu(self)
+            return
+        end
+        BankBtn.HideMenu()
+        ns.BankMove.CycleTransferMode()
+        BankBtn.Update()
+        ShowModeTooltip(self)
+    end)
+    modeBtn:SetScript("OnEnter", function(self) ShowModeTooltip(self) end)
+    modeBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
     local targetBtn = CreateFrame("Button", "LockInventoryBankTargetBtn", bar, "UIPanelButtonTemplate")
-    targetBtn:SetSize(64, 20)
-    targetBtn:SetPoint("LEFT", moveFromBtn, "RIGHT", 4, 0)
+    targetBtn:SetSize(74, 20)
+    targetBtn:SetPoint("LEFT", modeBtn, "RIGHT", 4, 0)
     targetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     targetBtn:SetScript("OnClick", function(self)
         BankBtn.ToggleMenu(self)
     end)
 
     local fixPinsBtn = CreateFrame("Button", "LockInventoryBankFixPinsBtn", bar, "UIPanelButtonTemplate")
-    fixPinsBtn:SetSize(62, 20)
+    fixPinsBtn:SetSize(56, 20)
     fixPinsBtn:SetPoint("LEFT", targetBtn, "RIGHT", 4, 0)
     fixPinsBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     fixPinsBtn:SetScript("OnClick", function(_, mouseButton)
@@ -463,6 +590,7 @@ function BankBtn.Init()
     BankBtn.bar = bar
     BankBtn.moveToBtn = moveToBtn
     BankBtn.moveFromBtn = moveFromBtn
+    BankBtn.modeBtn = modeBtn
     BankBtn.targetBtn = targetBtn
     BankBtn.fixPinsBtn = fixPinsBtn
 
@@ -500,13 +628,18 @@ function BankBtn.Update()
     end
 
     local target = GetSelectedTarget()
-    local _, toStats = ns.BankMove.ScanMoveTo(target)
-    local _, fromStats = ns.BankMove.ScanMoveFrom(target)
+    local playerBag = GetSelectedPlayerBag()
+    local mode = GetTransferMode()
+    local _, toStats = ns.BankMove.ScanMoveTo(target, mode, playerBag)
+    local _, fromStats = ns.BankMove.ScanMoveFrom(target, mode, playerBag)
     local misplaced = ns.PositionLock and ns.PositionLock.ScanMisplaced("ALL") or {}
 
     BankBtn.moveToBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_TO, toStats.count))
     BankBtn.moveFromBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_FROM, fromStats.count))
-    BankBtn.targetBtn:SetText(ns.Database.GetBankTargetDisplayName(target, true))
+    if BankBtn.modeBtn then
+        BankBtn.modeBtn:SetText(GetModeShortLabel(mode))
+    end
+    BankBtn.targetBtn:SetText(FormatFilterSummary(playerBag, target))
     if #misplaced > 0 then
         BankBtn.fixPinsBtn:SetText(string.format(ns.L.PIN_FIX_BTN_COUNT, #misplaced))
     else
@@ -522,6 +655,11 @@ function BankBtn.OnBankOpened()
         BankBtn.Update()
     end
     ns.Api.After(0.15, function()
+        if ns.Api.IsBankOpen() then
+            BankBtn.Update()
+        end
+    end)
+    ns.Api.After(0.5, function()
         if ns.Api.IsBankOpen() then
             BankBtn.Update()
         end

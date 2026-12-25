@@ -1586,6 +1586,8 @@ do
 
     ns.db.settings.bankFallbackMode = "ANY"
     ns.db.settings.bankMatchExisting = true
+    ns.BankMove.SetTransferMode("RULES")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
 
     -- Scan Move To (ALL)
     local qTo, sTo = ns.BankMove.ScanMoveTo("ALL")
@@ -1667,6 +1669,8 @@ do
     ns.Database.SetPinnedSlot(3001, "BAG", 0, 9, false) -- Bag Pin for Sword at Bag 0 Slot 9!
     ns.db.settings.bankMatchExisting = true
     ns.db.settings.bankMoveFromAllInBag = true
+    ns.BankMove.SetTransferMode("RULES")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
 
     -- Case 1: Move From (ALL) -> restocks 4001 (+12) AND pulls unprotected matching 2001 (+6), ignores 1001 & 2004
     local okFromAll, opsAll = ns.BankMove.MoveFrom("ALL")
@@ -1703,6 +1707,8 @@ do
         [5] = {},
         [6] = {},
     }
+    ns.BankMove.SetTransferMode("RULES")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
     ns.BankMove.OnBankOpened()
     ns.BankButton.OnBankOpened()
 
@@ -1751,6 +1757,174 @@ do
     ns.BankMove.OnBankClosed()
     state.bankOpen = false
     print("[PASS] Test V: BankButton UI, Slash Commands (/li pin/bank/moveto/movefrom/fixpins), and ConfigFrame Pin/Bank")
+end
+
+-- Test W: Matching Mode (Both Directions, All Item Types), Single/All Bag Move, Enum.BagIndex & C_Bank Tabs, Retry on Locked Slots, Uncached maxStack
+do
+    state.inCombat = false
+    state.bankOpen = true
+    state.purchasedBankSlots = 2
+    state.bagSizes = { [0] = 16, [1] = 16, [-1] = 28, [5] = 16, [6] = 16 }
+    state.bagTypes = { [0] = 0, [1] = 0, [-1] = 0, [5] = 0, [6] = 0 }
+
+    -- 1. MATCH mode (default): moves ANY item in common (including Auto-Sell, Quest, Locked, Uncached) in BOTH directions!
+    ns.BankMove.SetTransferMode("MATCH")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+    ns.BankMove.SetSelectedTarget("ALL")
+
+    -- Add an uncached item (9999 not in state.items -> GetItemInfo returns nil!)
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    ns.Database.LockItem(4001, "consumable", nil, "ACCOUNT", 15) -- Even with minKeep, MATCH moves common items!
+    state.bags = {
+        [0] = {
+            [1] = { itemID = 2001, stackCount = 7 },  -- Common item A (regular)
+            [2] = { itemID = 6001, stackCount = 1 },  -- Common item B (Auto-Sell!)
+            [3] = { itemID = 4001, stackCount = 5 },  -- Common item C (Protected!)
+            [4] = { itemID = 9999, stackCount = 12 }, -- Common item D (Uncached GetItemInfo == nil!)
+            [5] = { itemID = 1001, stackCount = 4 },  -- NOT in bank -> must NOT move!
+        },
+        [1] = {
+            [1] = { itemID = 2001, stackCount = 3 },  -- Second stack of Common item A in Bag 1!
+        },
+        [-1] = {
+            [1] = { itemID = 2001, stackCount = 5 },  -- Bank has Item A (5)
+            [2] = { itemID = 6001, stackCount = 1 },  -- Bank has Item B
+            [3] = { itemID = 4001, stackCount = 10 }, -- Bank has Item C
+            [4] = { itemID = 9999, stackCount = 8 },  -- Bank has Item D (uncached)
+            [5] = { itemID = 1002, stackCount = 2 },  -- Bank-only item -> must stay in bank!
+        },
+        [5] = {},
+        [6] = {},
+    }
+    ns.BankMove.OnBankOpened()
+
+    -- Direction 1: Inventory -> Bank (MATCH)
+    local okMTo, opsMTo = ns.BankMove.MoveTo()
+    assertTrue(okMTo, "MATCH MoveTo succeeded")
+    assertEq(opsMTo, 5, "MATCH MoveTo moved all 5 common stacks (incl. Auto-Sell, Protected, Uncached)")
+    assertEq(state.bags[0][1], nil, "Common Linen Cloth from Bag 0 moved to Bank")
+    assertEq(state.bags[1][1], nil, "Common Linen Cloth from Bag 1 moved to Bank")
+    assertEq(state.bags[-1][1].stackCount, 15, "Linen Cloth stacked cleanly in Bank (5+7+3=15)")
+    assertEq(state.bags[0][2], nil, "Common Auto-Sell item moved to Bank in MATCH mode")
+    assertEq(state.bags[0][3], nil, "Common Protected item moved to Bank in MATCH mode")
+    assertEq(state.bags[0][4], nil, "Common uncached item moved cleanly as 1 stack (not split into 12!)")
+    assertEq(state.bags[0][5].itemID, 1001, "Non-common Worn Fur stayed untouched in Bag 0")
+
+    -- Direction 2: Bank -> Inventory (MATCH)
+    state.bags[0][1] = { itemID = 2001, stackCount = 2 } -- Put Item A in Bag 0
+    local okMFrom, opsMFrom = ns.BankMove.MoveFrom()
+    assertTrue(okMFrom, "MATCH MoveFrom succeeded")
+    assertEq(opsMFrom, 1, "MATCH MoveFrom pulled only Item A (in common)")
+    assertEq(state.bags[0][1].stackCount, 17, "Item A pulled from Bank and stacked (2+15=17)")
+    assertEq(state.bags[-1][1], nil, "Bank slot for Item A emptied")
+    assertEq(state.bags[-1][5].itemID, 1002, "Non-common Bank item stayed in Bank")
+
+    -- 2. ALL_ITEMS mode: Move ALL items from ONE specific Player Bag (BAG_1) -> Bank
+    ns.BankMove.SetTransferMode("ALL_ITEMS")
+    ns.BankMove.SetSelectedPlayerBag("BAG_1")
+    ns.BankMove.SetSelectedTarget("BANK_BAG_1")
+    state.bags = {
+        [0] = { [1] = { itemID = 1001, stackCount = 2 } }, -- Bag 0 -> must stay untouched!
+        [1] = {
+            [1] = { itemID = 2001, stackCount = 6 },
+            [2] = { itemID = 1002, stackCount = 3 },
+        },
+        [-1] = {},
+        [5] = {},
+        [6] = {},
+    }
+    local okBag1To, opsBag1To = ns.BankMove.MoveTo()
+    assertTrue(okBag1To, "ALL_ITEMS MoveTo from BAG_1 -> BANK_BAG_1 succeeded")
+    assertEq(opsBag1To, 2, "Moved both items from Player Bag 1")
+    assertEq(state.bags[1][1], nil, "Player Bag 1 slot 1 emptied")
+    assertEq(state.bags[1][2], nil, "Player Bag 1 slot 2 emptied")
+    assertEq(state.bags[0][1].itemID, 1001, "Player Bag 0 stayed completely untouched")
+    assertEq(state.bags[5][1].itemID, 2001, "Item 1 placed into Bank Bag 1")
+    assertEq(state.bags[5][2].itemID, 1002, "Item 2 placed into Bank Bag 1")
+
+    -- Move ALL items from ALL Player Bags -> Bank, and ALL Bank Bags -> Inventory
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+    ns.BankMove.SetSelectedTarget("ALL")
+    local okAllTo, opsAllTo = ns.BankMove.MoveTo()
+    assertTrue(okAllTo and opsAllTo == 1, "ALL_ITEMS MoveTo from ALL Player Bags moved remaining Bag 0 item")
+    assertEq(state.bags[0][1], nil, "All player bags emptied into Bank")
+
+    local okAllFrom, opsAllFrom = ns.BankMove.MoveFrom()
+    assertTrue(okAllFrom and opsAllFrom == 3, "ALL_ITEMS MoveFrom pulled ALL 3 items from all Bank containers")
+
+    -- 3. Async Retry on Server-Locked Slot (does NOT drop op when slot is locked for 2 ticks!)
+    state.asyncMode = true
+    state.timers = {}
+    ns.BankMove.SetTransferMode("ALL_ITEMS")
+    ns.BankMove.SetSelectedPlayerBag("BAG_0")
+    ns.BankMove.SetSelectedTarget("MAIN")
+    state.bags = {
+        [0] = { [1] = { itemID = 2001, stackCount = 4, isLocked = true } },
+        [1] = {},
+        [-1] = {},
+        [5] = {},
+        [6] = {},
+    }
+    -- Note: ScanMoveTo skips already-locked slots; simulate slot locking AFTER scan (during async execution!)
+    state.bags[0][1].isLocked = false
+    state.bags[0][2] = { itemID = 1001, stackCount = 2 }
+    ns.BankMove.MoveTo()
+    -- Op 1 executed immediately; Op 2 is queued in timer -> lock Op 2's source slot for 2 ticks!
+    state.bags[0][2].isLocked = true
+    FlushTimers(1) -- Retry #1 (still locked)
+    assertTrue(state.bags[0][2] ~= nil, "Op 2 waits while slot is server-locked")
+    assertTrue(ns.BankMove.isMoving, "BankMove stays active while waiting on lock")
+    state.bags[0][2].isLocked = false
+    FlushTimers(5) -- Unlocks and completes!
+    assertFalse(ns.BankMove.isMoving, "BankMove finishes after slot unlocks")
+    assertEq(state.bags[0][2], nil, "Op 2 succeeded after server unlock instead of being dropped!")
+    state.asyncMode = false
+    state.timers = {}
+
+    -- 4. Enum.BagIndex ReagentBag offset (BankBag_1 = 6 instead of 5!) + Modern C_Bank Tabs discovery!
+    local origEnum = Enum
+    Enum = {
+        BagIndex = {
+            Bank = -1,
+            BankBag_1 = 6,
+            BankBag_2 = 7,
+        },
+    }
+    assertEq(ns.Api.GetBankBagIDFromIndex(1), 6, "Enum.BagIndex.BankBag_1 overrides NUM_BAG_SLOTS+1 when ReagentBag shifts indices")
+    assertEq(ns.Api.GetBankBagIndexFromBagID(6), 1, "Reverse lookup resolves bagID 6 -> Bank Bag #1")
+
+    -- Modern Character Bank Tabs (C_Bank.FetchPurchasedBankTabData when Main Bank -1 has 0 slots!)
+    Enum.BankType = { Character = 1 }
+    local origCBank = C_Bank
+    C_Bank = {
+        FetchPurchasedBankTabData = function(bankType)
+            if bankType == 1 then
+                return {
+                    { ID = 6, name = "Tab One" },
+                    { ID = 7, name = "Tab Two" },
+                }
+            end
+            return {}
+        end,
+    }
+    state.bagSizes = { [0] = 16, [-1] = 0, [6] = 98, [7] = 98 }
+    local modernContainers = ns.Api.GetBankContainers()
+    assertEq(#modernContainers, 2, "Discovered 2 modern Character Bank Tabs via C_Bank when Main Bank has 0 slots")
+    assertEq(modernContainers[1].bagID, 6, "Tab 1 uses container ID 6")
+    assertEq(modernContainers[1].name, "Tab One", "Tab 1 preserves tab name")
+    assertEq(modernContainers[2].bagID, 7, "Tab 2 uses container ID 7")
+
+    -- Restore globals & cleanup
+    C_Bank = origCBank
+    Enum = origEnum
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+    ns.Database.UnlockItem(4001, "ACCOUNT")
+    ns.BankMove.SetTransferMode("MATCH")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+    ns.BankMove.SetSelectedTarget("ALL")
+    ns.BankMove.OnBankClosed()
+    state.bankOpen = false
+    print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")
