@@ -204,6 +204,10 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     TAB_AUTOSELL = "Auto-Sell",
     TAB_SHARE = "Compartilhar",
     TAB_SETTINGS = "Configurações",
+    TAB_SUPPORT = "Apoiar",
+    UI_SUPPORT_AUTHOR = "Criado por Leonardo  |  github.com/lramosduarte/LockInventory",
+    UI_SUPPORT_BODY = "Gostando do Lock Inventory?\n\nSe quiser agradecer e incentivar o desenvolvimento, aceito tips ou uma mensagem elogiando no jogo via Mail!\n\n|cffffd100Servidor:|r WoW: Forever (PvP)\n|cffffd100Personagem (Mail no jogo):|r",
+    UI_SUPPORT_COPY_HINT = "Clique e aperte Ctrl+C para copiar para o Mail",
 
     UI_DROP_PROTECTED = "Arraste um item aqui ou digite ItemID/Link para Proteger",
     UI_DROP_AUTOSELL = "Arraste um item aqui ou digite ItemID/Link para Auto-Sell",

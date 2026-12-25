@@ -199,6 +199,10 @@ ns.RegisterLocale("enUS", "English (US)", {
     TAB_AUTOSELL = "Auto-Sell",
     TAB_SHARE = "Share",
     TAB_SETTINGS = "Settings",
+    TAB_SUPPORT = "Support",
+    UI_SUPPORT_AUTHOR = "Created by Leonardo  |  github.com/lramosduarte/LockInventory",
+    UI_SUPPORT_BODY = "Enjoying Lock Inventory?\n\nIf you would like to say thanks and support ongoing development, tips or a kind message via in-game Mail are always appreciated!\n\n|cffffd100Server:|r WoW: Forever (PvP)\n|cffffd100Character (in-game Mail):|r",
+    UI_SUPPORT_COPY_HINT = "Click and press Ctrl+C to copy for Mail",
 
     UI_DROP_PROTECTED = "Drag item here or enter ItemID/Link to Lock",
     UI_DROP_AUTOSELL = "Drag item here or enter ItemID/Link for Auto-Sell",

@@ -201,6 +201,17 @@ It syntax-checks every file declared in `LockInventory.toc` and verifies default
 
 ---
 
+## Support & Feedback
+
+Enjoying **Lock Inventory**? If you would like to say thanks and support ongoing development, tips or a kind message via in-game Mail are always welcome!
+
+- **Server:** World of Warcraft: Forever (**PvP**)
+- **Character (In-Game Mail):** **`Golddigger Tips`**
+
+You can also view and copy the character name anytime inside the addon via **`/li` → Support**.
+
+---
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
