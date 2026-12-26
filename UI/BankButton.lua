@@ -7,12 +7,20 @@ BankBtn.bar = nil
 BankBtn.moveToBtn = nil
 BankBtn.moveFromBtn = nil
 BankBtn.modeBtn = nil
-BankBtn.targetBtn = nil
 BankBtn.fixPinsBtn = nil
 BankBtn.menu = nil
 BankBtn.menuCatcher = nil
 BankBtn._updateScheduled = false
 BankBtn._bankHooksInstalled = false
+
+local BUTTON_BACKDROP = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true,
+    tileSize = 8,
+    edgeSize = 10,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
 
 local function GetSelectedTarget()
     return ns.BankMove and ns.BankMove.GetSelectedTarget() or "ALL"
@@ -55,18 +63,14 @@ local function FormatFallbackReason(reason)
     return ns.L.BANK_REASON_FULL
 end
 
-local function FormatFilterSummary(bagKey, bankKey)
-    if bagKey == "ALL" and bankKey == "ALL" then
-        return ns.L.BANK_TARGET_ALL_SHORT
+local function CountUsedSlots(bagID, numSlots)
+    local used = 0
+    for slot = 1, (numSlots or 0) do
+        if ns.Api.GetContainerItemID(bagID, slot) then
+            used = used + 1
+        end
     end
-    local bShort = ns.Database.GetPlayerBagDisplayName(bagKey, true)
-    local kShort = (bankKey == "ALL") and ns.L.BANK_TARGET_ALL_SHORT or ns.Database.GetBankTargetDisplayName(bankKey, true)
-    if bagKey == "ALL" then
-        return kShort
-    elseif bankKey == "ALL" then
-        return bShort
-    end
-    return bShort .. ":" .. kShort
+    return used
 end
 
 local function ShowMoveToTooltip(anchor)
@@ -184,13 +188,25 @@ local function ShowModeTooltip(anchor)
     if not GameTooltip or (BankBtn.menu and BankBtn.menu:IsShown()) then
         return
     end
+    local target = GetSelectedTarget()
+    local playerBag = GetSelectedPlayerBag()
+    local mode = GetTransferMode()
+
     GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(ns.L.BANK_MODE_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+    GameTooltip:AddLine(
+        string.format(
+            ns.L.BANK_BTN_ACTIVE_FILTER,
+            GetModeLongLabel(mode),
+            ns.Database.GetPlayerBagDisplayName(playerBag),
+            ns.Database.GetBankTargetDisplayName(target)
+        ),
+        0.75, 0.85, 0.95, true
+    )
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(ns.L.BANK_MODE_DESC_MATCH, 0.9, 0.9, 0.9, true)
     GameTooltip:AddLine(ns.L.BANK_MODE_DESC_ALL, 0.9, 0.9, 0.9, true)
-    GameTooltip:AddLine(ns.L.BANK_MODE_DESC_RULES, 0.9, 0.9, 0.9, true)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(ns.L.BANK_MODE_HINT, 0.65, 0.85, 1.0, true)
     GameTooltip:Show()
@@ -320,12 +336,11 @@ local function BuildTargetMenuRows(menu)
         yOffset = yOffset - 20
     end
 
-    -- Section 1: Transfer Mode
+    -- Section 1: Transfer Mode (simplified: Match or All only)
     AddHeader(ns.L.BANK_MENU_SECTION_MODE)
     local modes = {
         { key = "MATCH", label = ns.L.BANK_MODE_MATCH, color = { 0.55, 0.95, 0.65 } },
         { key = "ALL_ITEMS", label = ns.L.BANK_MODE_ALL, color = { 1.0, 0.84, 0.35 } },
-        { key = "RULES", label = ns.L.BANK_MODE_RULES, color = { 0.65, 0.85, 1.0 } },
     }
     for _, m in ipairs(modes) do
         local mKey = m.key
@@ -347,8 +362,9 @@ local function BuildTargetMenuRows(menu)
     local playerBags = ns.Api.GetPlayerBagContainers()
     for _, pb in ipairs(playerBags) do
         if pb.equipped then
+            local used = CountUsedSlots(pb.bagID, pb.numSlots)
             local bName = (pb.bagIndex > 0 and pb.name and pb.name ~= "") and (" — " .. pb.name) or ""
-            local lbl = string.format("%s%s (%d)", ns.Database.GetPlayerBagDisplayName(pb.key), bName, pb.numSlots or 0)
+            local lbl = string.format("%s%s (%d/%d)", ns.Database.GetPlayerBagDisplayName(pb.key), bName, used, pb.numSlots or 0)
             local pKey = pb.key
             AddOption(lbl, selectedBag == pKey, true, nil, function()
                 ns.BankMove.SetSelectedPlayerBag(pKey)
@@ -370,10 +386,12 @@ local function BuildTargetMenuRows(menu)
     for _, c in ipairs(bankContainers) do
         local label
         if c.key == "MAIN" then
-            label = string.format("%s (%d)", ns.L.BANK_TARGET_MAIN, c.numSlots or 0)
+            local used = CountUsedSlots(c.bagID, c.numSlots)
+            label = string.format("%s (%d/%d)", ns.L.BANK_TARGET_MAIN, used, c.numSlots or 0)
         elseif c.purchased and c.equipped then
+            local used = CountUsedSlots(c.bagID, c.numSlots)
             local bName = c.name and c.name ~= "" and (" — " .. c.name) or ""
-            label = string.format("%s%s (%d)", ns.Database.GetBankTargetDisplayName(c.key), bName, c.numSlots or 0)
+            label = string.format("%s%s (%d/%d)", ns.Database.GetBankTargetDisplayName(c.key), bName, used, c.numSlots or 0)
         elseif c.purchased then
             label = string.format("%s (%s)", ns.Database.GetBankTargetDisplayName(c.key), ns.L.BANK_REASON_NO_BAG)
         else
@@ -412,7 +430,7 @@ local function BuildTargetMenuRows(menu)
     if fw > maxWidth then maxWidth = fw end
     yOffset = yOffset - 20
 
-    local finalW = math.max(235, math.min(320, math.ceil(maxWidth)))
+    local finalW = math.max(235, math.min(340, math.ceil(maxWidth)))
     menu:SetWidth(finalW)
     for i = 1, rowIdx do
         menu.rows[i]:SetWidth(finalW - 12)
@@ -496,61 +514,137 @@ function BankBtn.ToggleMenu(anchor)
     menu:Show()
 end
 
+-- Create a sleek icon+label button matching BagLockButton's inventory footer style
+local function CreateFooterButton(parent, name, iconTexture)
+    local btn = CreateFrame("Button", name, parent, "BackdropTemplate")
+    btn:SetHeight(20)
+    btn:SetWidth(64)
+    btn:SetBackdrop(BUTTON_BACKDROP)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(btn)
+    hl:SetColorTexture(1.0, 1.0, 1.0, 0.14)
+    hl:SetBlendMode("ADD")
+    btn.highlight = hl
+
+    local icon = btn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(13, 13)
+    icon:SetPoint("LEFT", btn, "LEFT", 4, 0)
+    icon:SetTexture(iconTexture)
+    btn.icon = icon
+
+    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", icon, "RIGHT", 3, 0)
+    label:SetJustifyH("LEFT")
+    btn.text = label
+
+    -- Keep GetText/SetText compatibility with Blizzard UIPanelButtonTemplate helpers & tests
+    btn.SetText = function(self, text)
+        self.text:SetText(text)
+    end
+    btn.GetText = function(self)
+        return self.text:GetText()
+    end
+
+    return btn
+end
+
+local function UpdateFooterAnchor()
+    if not BankBtn.bar or not BankFrame then
+        return
+    end
+    local moneyFrame = BankFrame.MoneyFrame or _G.BankFrameMoneyFrame
+    local offsetX = 8
+    local offsetY = 8
+
+    if moneyFrame and moneyFrame.GetBottom and moneyFrame.GetHeight and BankFrame.GetBottom then
+        local mfBottom = moneyFrame:GetBottom()
+        local mfHeight = moneyFrame:GetHeight()
+        local bankBottom = BankFrame:GetBottom()
+        if type(mfBottom) == "number" and type(mfHeight) == "number" and type(bankBottom) == "number" and mfHeight > 0 then
+            local centeredY = (mfBottom + mfHeight * 0.5) - bankBottom - 10
+            if centeredY >= 2 and centeredY <= 60 then
+                offsetY = math.floor(centeredY + 0.5)
+            end
+        end
+    end
+
+    local baseLevel = BankFrame:GetFrameLevel() or 1
+    if moneyFrame and moneyFrame.GetFrameLevel then
+        baseLevel = math.max(baseLevel, moneyFrame:GetFrameLevel() or 1)
+    end
+
+    BankBtn.bar:ClearAllPoints()
+    BankBtn.bar:SetPoint("BOTTOMLEFT", BankFrame, "BOTTOMLEFT", offsetX, offsetY)
+    BankBtn.bar:SetFrameLevel(baseLevel + 8)
+end
+
+local function ResizeIconButton(btn, minW, maxW)
+    local tw = (btn.text and btn.text.GetStringWidth and btn.text:GetStringWidth()) or 36
+    if tw <= 0 then
+        tw = 36
+    end
+    btn:SetWidth(math.max(minW or 48, math.min(maxW or 120, math.ceil(tw) + 25)))
+end
+
 function BankBtn.Init()
     if BankBtn.bar or not BankFrame then
         return
     end
 
-    local bar = CreateFrame("Frame", "LockInventoryBankBar", BankFrame, "BackdropTemplate")
-    bar:SetSize(408, 28)
-    bar:SetPoint("BOTTOMLEFT", BankFrame, "TOPLEFT", 4, 2)
+    -- Invisible footer anchor container docked at BOTTOMLEFT of BankFrame (matching BagLockButton)
+    local bar = CreateFrame("Frame", "LockInventoryBankBar", BankFrame)
+    bar:SetHeight(20)
+    bar:SetWidth(260)
     bar:SetClampedToScreen(true)
-    bar:SetFrameLevel((BankFrame:GetFrameLevel() or 1) + 6)
-    bar:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
-        tileSize = 8,
-        edgeSize = 10,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    bar:SetBackdropColor(0.05, 0.06, 0.08, 0.94)
-    bar:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.88)
 
-    local moveToBtn = CreateFrame("Button", "LockInventoryBankMoveToBtn", bar, "UIPanelButtonTemplate")
-    moveToBtn:SetSize(96, 20)
-    moveToBtn:SetPoint("LEFT", bar, "LEFT", 6, 0)
-    moveToBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    moveToBtn:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            BankBtn.ToggleMenu(self)
-            return
-        end
+    -- 1. Fix Pins button (identical icon & behavior to the inventory Fix Pins button)
+    local fixPinsBtn = CreateFrame("Button", "LockInventoryBankFixPinsBtn", bar, "BackdropTemplate")
+    fixPinsBtn:SetHeight(20)
+    fixPinsBtn:SetWidth(22)
+    fixPinsBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+    fixPinsBtn:SetBackdrop(BUTTON_BACKDROP)
+    fixPinsBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local fixHl = fixPinsBtn:CreateTexture(nil, "HIGHLIGHT")
+    fixHl:SetAllPoints(fixPinsBtn)
+    fixHl:SetColorTexture(1.0, 1.0, 1.0, 0.14)
+    fixHl:SetBlendMode("ADD")
+
+    local fixIcon = fixPinsBtn:CreateTexture(nil, "OVERLAY")
+    fixIcon:SetSize(13, 13)
+    fixIcon:SetPoint("CENTER", fixPinsBtn, "CENTER", 0, 0)
+    fixIcon:SetTexture(ns.Constants.ICONS.REPOSITION)
+    fixPinsBtn.icon = fixIcon
+
+    local fixCount = fixPinsBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fixCount:SetPoint("LEFT", fixIcon, "RIGHT", 3, 0)
+    fixCount:SetJustifyH("LEFT")
+    fixCount:Hide()
+    fixPinsBtn.countText = fixCount
+
+    fixPinsBtn.SetText = function(self, text) self.countText:SetText(text) end
+    fixPinsBtn.GetText = function(self) return self.countText:GetText() end
+
+    fixPinsBtn:SetScript("OnClick", function(self, mouseButton)
         BankBtn.HideMenu()
-        ns.BankMove.MoveTo()
-    end)
-    moveToBtn:SetScript("OnEnter", function(self) ShowMoveToTooltip(self) end)
-    moveToBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-
-    local moveFromBtn = CreateFrame("Button", "LockInventoryBankMoveFromBtn", bar, "UIPanelButtonTemplate")
-    moveFromBtn:SetSize(96, 20)
-    moveFromBtn:SetPoint("LEFT", moveToBtn, "RIGHT", 4, 0)
-    moveFromBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    moveFromBtn:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            BankBtn.ToggleMenu(self)
-            return
+        if ns.PositionLock then
+            if mouseButton == "RightButton" then
+                ns.PositionLock.FixPins("BANK")
+            else
+                ns.PositionLock.FixPins("ALL")
+            end
         end
-        BankBtn.HideMenu()
-        ns.BankMove.MoveFrom()
+        BankBtn.Update()
+        ShowFixPinsTooltip(self)
     end)
-    moveFromBtn:SetScript("OnEnter", function(self) ShowMoveFromTooltip(self) end)
-    moveFromBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    fixPinsBtn:SetScript("OnEnter", function(self) ShowFixPinsTooltip(self) end)
+    fixPinsBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
-    local modeBtn = CreateFrame("Button", "LockInventoryBankModeBtn", bar, "UIPanelButtonTemplate")
-    modeBtn:SetSize(64, 20)
-    modeBtn:SetPoint("LEFT", moveFromBtn, "RIGHT", 4, 0)
-    modeBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- 2. Transfer Mode button (Match / All only; Right-Click opens bag/mode menu)
+    local modeBtn = CreateFooterButton(bar, "LockInventoryBankModeBtn", ns.Constants.ICONS.BANK_MODE)
+    modeBtn:SetPoint("LEFT", fixPinsBtn, "RIGHT", 3, 0)
     modeBtn:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
             BankBtn.ToggleMenu(self)
@@ -564,35 +658,41 @@ function BankBtn.Init()
     modeBtn:SetScript("OnEnter", function(self) ShowModeTooltip(self) end)
     modeBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
-    local targetBtn = CreateFrame("Button", "LockInventoryBankTargetBtn", bar, "UIPanelButtonTemplate")
-    targetBtn:SetSize(74, 20)
-    targetBtn:SetPoint("LEFT", modeBtn, "RIGHT", 4, 0)
-    targetBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    targetBtn:SetScript("OnClick", function(self)
-        BankBtn.ToggleMenu(self)
-    end)
-
-    local fixPinsBtn = CreateFrame("Button", "LockInventoryBankFixPinsBtn", bar, "UIPanelButtonTemplate")
-    fixPinsBtn:SetSize(56, 20)
-    fixPinsBtn:SetPoint("LEFT", targetBtn, "RIGHT", 4, 0)
-    fixPinsBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    fixPinsBtn:SetScript("OnClick", function(_, mouseButton)
-        BankBtn.HideMenu()
+    -- 3. Move To Bank button (with deposit icon)
+    local moveToBtn = CreateFooterButton(bar, "LockInventoryBankMoveToBtn", ns.Constants.ICONS.BANK_TO)
+    moveToBtn:SetPoint("LEFT", modeBtn, "RIGHT", 3, 0)
+    moveToBtn:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
-            ns.PositionLock.FixPins("BANK")
-        else
-            ns.PositionLock.FixPins("ALL")
+            BankBtn.ToggleMenu(self)
+            return
         end
+        BankBtn.HideMenu()
+        ns.BankMove.MoveTo()
     end)
-    fixPinsBtn:SetScript("OnEnter", function(self) ShowFixPinsTooltip(self) end)
-    fixPinsBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    moveToBtn:SetScript("OnEnter", function(self) ShowMoveToTooltip(self) end)
+    moveToBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+    -- 4. Move From Bank button (with withdraw icon)
+    local moveFromBtn = CreateFooterButton(bar, "LockInventoryBankMoveFromBtn", ns.Constants.ICONS.BANK_FROM)
+    moveFromBtn:SetPoint("LEFT", moveToBtn, "RIGHT", 3, 0)
+    moveFromBtn:SetScript("OnClick", function(self, mouseButton)
+        if mouseButton == "RightButton" then
+            BankBtn.ToggleMenu(self)
+            return
+        end
+        BankBtn.HideMenu()
+        ns.BankMove.MoveFrom()
+    end)
+    moveFromBtn:SetScript("OnEnter", function(self) ShowMoveFromTooltip(self) end)
+    moveFromBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
     BankBtn.bar = bar
+    BankBtn.fixPinsBtn = fixPinsBtn
+    BankBtn.modeBtn = modeBtn
     BankBtn.moveToBtn = moveToBtn
     BankBtn.moveFromBtn = moveFromBtn
-    BankBtn.modeBtn = modeBtn
-    BankBtn.targetBtn = targetBtn
-    BankBtn.fixPinsBtn = fixPinsBtn
+
+    UpdateFooterAnchor()
 
     if not BankBtn._bankHooksInstalled and BankFrame.HookScript then
         BankBtn._bankHooksInstalled = true
@@ -616,6 +716,33 @@ function BankBtn.ScheduleUpdate(delay)
     end)
 end
 
+local function UpdateFixPinsButtonVisual(fixBtn, misplacedCount)
+    fixBtn.icon:SetTexture(ns.Constants.ICONS.REPOSITION)
+    if misplacedCount > 0 then
+        fixBtn:SetBackdropColor(0.09, 0.22, 0.17, 0.95)
+        fixBtn:SetBackdropBorderColor(0.35, 0.90, 0.68, 0.98)
+        fixBtn.icon:SetVertexColor(0.45, 0.98, 0.72, 1.0)
+        fixBtn.icon:ClearAllPoints()
+        fixBtn.icon:SetPoint("LEFT", fixBtn, "LEFT", 4, 0)
+        fixBtn.countText:SetText(tostring(misplacedCount))
+        if fixBtn.countText.SetTextColor then
+            fixBtn.countText:SetTextColor(0.55, 1.0, 0.78)
+        end
+        fixBtn.countText:Show()
+        local cw = (fixBtn.countText.GetStringWidth and fixBtn.countText:GetStringWidth()) or 10
+        fixBtn:SetWidth(math.max(32, math.ceil(cw) + 24))
+    else
+        fixBtn:SetBackdropColor(0.07, 0.10, 0.12, 0.92)
+        fixBtn:SetBackdropBorderColor(0.38, 0.62, 0.72, 0.80)
+        fixBtn.icon:SetVertexColor(0.55, 0.88, 0.98, 0.92)
+        fixBtn.icon:ClearAllPoints()
+        fixBtn.icon:SetPoint("CENTER", fixBtn, "CENTER", 0, 0)
+        fixBtn.countText:SetText("")
+        fixBtn.countText:Hide()
+        fixBtn:SetWidth(22)
+    end
+end
+
 function BankBtn.Update()
     if not BankBtn.bar then
         BankBtn.Init()
@@ -627,6 +754,8 @@ function BankBtn.Update()
         return
     end
 
+    UpdateFooterAnchor()
+
     local target = GetSelectedTarget()
     local playerBag = GetSelectedPlayerBag()
     local mode = GetTransferMode()
@@ -634,17 +763,67 @@ function BankBtn.Update()
     local _, fromStats = ns.BankMove.ScanMoveFrom(target, mode, playerBag)
     local misplaced = ns.PositionLock and ns.PositionLock.ScanMisplaced("ALL") or {}
 
-    BankBtn.moveToBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_TO, toStats.count))
-    BankBtn.moveFromBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_FROM, fromStats.count))
-    if BankBtn.modeBtn then
-        BankBtn.modeBtn:SetText(GetModeShortLabel(mode))
+    -- 1. Fix Pins visual (same as inventory footer)
+    UpdateFixPinsButtonVisual(BankBtn.fixPinsBtn, #misplaced)
+
+    -- 2. Mode button visual (Match = mint green, All = warm gold)
+    local modeBtn = BankBtn.modeBtn
+    if modeBtn then
+        local hasFilter = (target ~= "ALL" or playerBag ~= "ALL")
+        local modeText = GetModeShortLabel(mode) .. (hasFilter and "*" or "")
+        modeBtn:SetText(modeText)
+        if mode == "ALL_ITEMS" then
+            modeBtn:SetBackdropColor(0.24, 0.18, 0.05, 0.94)
+            modeBtn:SetBackdropBorderColor(0.95, 0.78, 0.25, 0.92)
+            modeBtn.icon:SetVertexColor(1.0, 0.86, 0.35, 1.0)
+            if modeBtn.text.SetTextColor then modeBtn.text:SetTextColor(1.0, 0.90, 0.50) end
+        else
+            modeBtn:SetBackdropColor(0.07, 0.18, 0.12, 0.94)
+            modeBtn:SetBackdropBorderColor(0.35, 0.82, 0.52, 0.92)
+            modeBtn.icon:SetVertexColor(0.50, 0.96, 0.64, 1.0)
+            if modeBtn.text.SetTextColor then modeBtn.text:SetTextColor(0.68, 0.98, 0.78) end
+        end
+        ResizeIconButton(modeBtn, 52, 86)
     end
-    BankBtn.targetBtn:SetText(FormatFilterSummary(playerBag, target))
-    if #misplaced > 0 then
-        BankBtn.fixPinsBtn:SetText(string.format(ns.L.PIN_FIX_BTN_COUNT, #misplaced))
+
+    -- 3. Move To button visual
+    local toBtn = BankBtn.moveToBtn
+    toBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_TO, toStats.count))
+    if toStats.count > 0 then
+        toBtn:SetBackdropColor(0.06, 0.15, 0.22, 0.95)
+        toBtn:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.95)
+        toBtn.icon:SetVertexColor(0.45, 0.86, 1.0, 1.0)
+        if toBtn.text.SetTextColor then toBtn.text:SetTextColor(0.75, 0.94, 1.0) end
     else
-        BankBtn.fixPinsBtn:SetText(ns.L.PIN_FIX_BTN)
+        toBtn:SetBackdropColor(0.07, 0.09, 0.11, 0.90)
+        toBtn:SetBackdropBorderColor(0.32, 0.42, 0.50, 0.75)
+        toBtn.icon:SetVertexColor(0.55, 0.65, 0.72, 0.85)
+        if toBtn.text.SetTextColor then toBtn.text:SetTextColor(0.68, 0.72, 0.76) end
     end
+    ResizeIconButton(toBtn, 58, 98)
+
+    -- 4. Move From button visual
+    local fromBtn = BankBtn.moveFromBtn
+    fromBtn:SetText(string.format(ns.L.BANK_BTN_MOVE_FROM, fromStats.count))
+    if fromStats.count > 0 then
+        fromBtn:SetBackdropColor(0.07, 0.19, 0.12, 0.95)
+        fromBtn:SetBackdropBorderColor(0.36, 0.85, 0.52, 0.95)
+        fromBtn.icon:SetVertexColor(0.50, 0.96, 0.64, 1.0)
+        if fromBtn.text.SetTextColor then fromBtn.text:SetTextColor(0.76, 0.98, 0.82) end
+    else
+        fromBtn:SetBackdropColor(0.07, 0.09, 0.11, 0.90)
+        fromBtn:SetBackdropBorderColor(0.32, 0.42, 0.50, 0.75)
+        fromBtn.icon:SetVertexColor(0.55, 0.65, 0.72, 0.85)
+        if fromBtn.text.SetTextColor then fromBtn.text:SetTextColor(0.68, 0.72, 0.76) end
+    end
+    ResizeIconButton(fromBtn, 62, 102)
+
+    local totalW = BankBtn.fixPinsBtn:GetWidth()
+        + (modeBtn and modeBtn:GetWidth() or 0)
+        + toBtn:GetWidth()
+        + fromBtn:GetWidth()
+        + 9
+    BankBtn.bar:SetWidth(totalW)
     BankBtn.bar:Show()
 end
 

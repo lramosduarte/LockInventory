@@ -79,11 +79,8 @@ function BankMove.CycleTransferMode()
     local cur = BankMove.GetTransferMode()
     if cur == "MATCH" then
         return BankMove.SetTransferMode("ALL_ITEMS")
-    elseif cur == "ALL_ITEMS" then
-        return BankMove.SetTransferMode("RULES")
-    else
-        return BankMove.SetTransferMode("MATCH")
     end
+    return BankMove.SetTransferMode("MATCH")
 end
 
 function BankMove.GetSelectedTarget()
@@ -920,9 +917,12 @@ local function ExecuteQueue(queue, direction, fallbackCount)
         return false, 0, 0
     end
     if #queue == 0 then
+        ns.AppendLog("BANK", "ExecuteQueue(%s): empty queue", tostring(direction))
         ns.Print(direction == "TO_BANK" and ns.L.BANK_MOVE_TO_NONE or ns.L.BANK_MOVE_FROM_NONE)
         return true, 0, 0
     end
+
+    ns.AppendLog("BANK", "ExecuteQueue(%s) start: queued=%d", tostring(direction), #queue)
 
     BankMove.isMoving = true
     BankMove._resumeFn = nil
@@ -935,6 +935,7 @@ local function ExecuteQueue(queue, direction, fallbackCount)
     local function Finish(interruptedByCombat)
         BankMove.isMoving = false
         BankMove._resumeFn = nil
+        ns.AppendLog("BANK", "ExecuteQueue(%s) finish: movedOps=%d/%d movedUnits=%d combat=%s", tostring(direction), movedOps, #queue, movedUnits, tostring(interruptedByCombat == true))
         if interruptedByCombat then
             ns.Warn(ns.L.BANK_MOVE_COMBAT)
         elseif movedOps > 0 then
@@ -993,6 +994,9 @@ local function ExecuteQueue(queue, direction, fallbackCount)
             if cursorBusy then
                 ns.Api.ClearCursor()
             end
+            ns.AppendLog("BANK", "Skipped locked op: item=%s %d:%d -> %d:%d (cursor=%s srcLock=%s dstLock=%s)",
+                tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot,
+                tostring(cursorBusy), tostring(srcInfo and srcInfo.isLocked), tostring(dstInfo and dstInfo.isLocked))
             ns.Debug("BankMove skipped locked op (%s %d:%d -> %d:%d)", tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot)
             index = index + 1
             retries = 0
@@ -1020,9 +1024,15 @@ local function ExecuteQueue(queue, direction, fallbackCount)
                         movedUnits = movedUnits + amt
                         table.insert(BankMove.lastMovedEntries, op)
                     else
+                        ns.AppendLog("BANK", "Pickup returned empty cursor: item=%s %d:%d -> %d:%d amt=%d",
+                            tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot, amt)
                         ns.Debug("BankMove pickup returned empty cursor (%s %d:%d)", tostring(op.itemID), op.srcBag, op.srcSlot)
                     end
                 end
+            else
+                ns.AppendLog("BANK", "Skipped mismatch op: item=%s %d:%d(actual=%s) -> %d:%d(actual=%s)",
+                    tostring(op.itemID), op.srcBag, op.srcSlot, tostring(srcInfo and srcInfo.itemID),
+                    op.dstBag, op.dstSlot, tostring(dstInfo and dstInfo.itemID))
             end
         end
 
@@ -1049,6 +1059,11 @@ function BankMove.MoveTo(targetFilter, modeOverride, playerBagFilter)
         ns.PositionLock.RebuildIndex()
     end
     local queue, stats = BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter)
+    ns.AppendLog("BANK", "MoveTo scan: mode=%s pBag=%s bTarget=%s queued=%d units=%d skipped=%d",
+        tostring(modeOverride or BankMove.GetTransferMode()),
+        tostring(playerBagFilter or BankMove.GetSelectedPlayerBag()),
+        tostring(targetFilter or BankMove.GetSelectedTarget()),
+        stats.count, stats.totalUnits, stats.skippedCount)
     return ExecuteQueue(queue, "TO_BANK", stats.fallbackCount)
 end
 
@@ -1060,6 +1075,166 @@ function BankMove.MoveFrom(targetFilter, modeOverride, playerBagFilter)
     if ns.PositionLock then
         ns.PositionLock.RebuildIndex()
     end
-    local queue = BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
+    local queue, stats = BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
+    ns.AppendLog("BANK", "MoveFrom scan: mode=%s pBag=%s bTarget=%s queued=%d units=%d skipped=%d",
+        tostring(modeOverride or BankMove.GetTransferMode()),
+        tostring(playerBagFilter or BankMove.GetSelectedPlayerBag()),
+        tostring(targetFilter or BankMove.GetSelectedTarget()),
+        stats.count, stats.totalUnits, stats.skippedCount)
     return ExecuteQueue(queue, "FROM_BANK", 0)
+end
+
+function BankMove.DumpDebug()
+    local function Emit(fmt, ...)
+        local ok, text = pcall(string.format, tostring(fmt), ...)
+        local line = ok and text or tostring(fmt)
+        ns.AppendLog("BANK", line)
+        ns.Print(line)
+    end
+
+    local bankOpen = ns.Api.IsBankOpen()
+    local mode = BankMove.GetTransferMode()
+    local pFilter = BankMove.GetSelectedPlayerBag()
+    local bFilter = BankMove.GetSelectedTarget()
+    local fb = ns.db and ns.db.settings and ns.db.settings.bankFallbackMode or "ANY"
+    local numPurchased = ns.Api.GetNumBankSlots()
+    local enumBank = Enum and Enum.BagIndex and Enum.BagIndex.Bank
+    local enumReagent = Enum and Enum.BagIndex and Enum.BagIndex.Reagentbank
+    local enumBB1 = Enum and Enum.BagIndex and Enum.BagIndex.BankBag_1
+    local enumCT1 = Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1
+    local enumAT1 = Enum and Enum.BagIndex and Enum.BagIndex.AccountBankTab_1
+
+    local cBankCharTabs = -1
+    local cBankAccTabs = -1
+    if C_Bank and C_Bank.FetchPurchasedBankTabData and Enum and Enum.BankType then
+        if Enum.BankType.Character ~= nil then
+            local ok, t = pcall(C_Bank.FetchPurchasedBankTabData, Enum.BankType.Character)
+            cBankCharTabs = (ok and type(t) == "table") and #t or -2
+        end
+        if Enum.BankType.Account ~= nil then
+            local ok, t = pcall(C_Bank.FetchPurchasedBankTabData, Enum.BankType.Account)
+            cBankAccTabs = (ok and type(t) == "table") and #t or -2
+        end
+    end
+
+    Emit(
+        "BankDebug: open=%s mode=%s pBag=%s bTarget=%s fb=%s | NUM_BAG=%s TOTAL_BAG=%s NUM_BANKBAG=%s purchased=%s",
+        tostring(bankOpen), tostring(mode), tostring(pFilter), tostring(bFilter), tostring(fb),
+        tostring(NUM_BAG_SLOTS), tostring(NUM_TOTAL_EQUIPPED_BAG_SLOTS), tostring(NUM_BANKBAGSLOTS), tostring(numPurchased)
+    )
+    Emit(
+        "BankDebug API: Enum.Bank=%s Reagent=%s BB1=%s CT1=%s AT1=%s | C_Bank=%s charTabs=%d accTabs=%d",
+        tostring(enumBank), tostring(enumReagent), tostring(enumBB1), tostring(enumCT1), tostring(enumAT1),
+        tostring(C_Bank ~= nil), cBankCharTabs, cBankAccTabs
+    )
+
+    local pSim = BuildPlayerBagSimulation()
+    local pParts = {}
+    local pSample = {}
+    local pItemCount = 0
+    for _, c in ipairs(pSim.containers) do
+        local sim = pSim.byKey[c.key]
+        local used = 0
+        for s = 1, (sim and sim.numSlots or 0) do
+            local st = sim.slots[s]
+            if st and st.itemID then
+                used = used + 1
+                pItemCount = pItemCount + 1
+                if #pSample < 8 then
+                    table.insert(pSample, string.format("%d@%s:%d(x%d/%d%s)",
+                        st.itemID, c.key, s, st.stackCount, st.maxStack, st.isLocked and ",L" or ""))
+                end
+            end
+        end
+        table.insert(pParts, string.format("%s(id=%d slots=%d used=%d free=%d type=%d)", c.key, c.bagID, c.numSlots, used, c.freeSlots or 0, c.bagType or 0))
+    end
+    Emit("PlayerBags [%d items]: %s", pItemCount, table.concat(pParts, ", "))
+    if #pSample > 0 then
+        Emit("PlayerSample: %s", table.concat(pSample, ", "))
+    end
+
+    local bSim = BuildBankSimulation()
+    local bParts = {}
+    local bSample = {}
+    local bItemCount = 0
+    for _, c in ipairs(bSim.containers) do
+        local sim = bSim.byKey[c.key]
+        local used = 0
+        for s = 1, (sim and sim.numSlots or 0) do
+            local st = sim.slots[s]
+            if st and st.itemID then
+                used = used + 1
+                bItemCount = bItemCount + 1
+                if #bSample < 8 then
+                    table.insert(bSample, string.format("%d@%s:%d(x%d/%d%s)",
+                        st.itemID, c.key, s, st.stackCount, st.maxStack, st.isLocked and ",L" or ""))
+                end
+            end
+        end
+        table.insert(bParts, string.format("%s(id=%d pur=%s eq=%s slots=%d used=%d free=%d type=%d)",
+            c.key, c.bagID, tostring(c.purchased), tostring(c.equipped), c.numSlots, used, c.freeSlots or 0, c.bagType or 0))
+    end
+    Emit("BankBags [%d items]: %s", bItemCount, table.concat(bParts, ", "))
+    if #bSample > 0 then
+        Emit("BankSample: %s", table.concat(bSample, ", "))
+    end
+
+    -- Also probe raw bagIDs -3..16 in case WoW: Forever exposes extra bank containers not in GetBankContainers()
+    local rawProbe = {}
+    for _, bid in ipairs({ -3, -2, -1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }) do
+        local nsSlots = ns.Api.GetContainerNumSlots(bid)
+        if nsSlots and nsSlots > 0 then
+            local used = 0
+            for s = 1, nsSlots do
+                if ns.Api.GetContainerItemID(bid, s) then used = used + 1 end
+            end
+            local _, bType = ns.Api.GetContainerNumFreeSlots(bid)
+            table.insert(rawProbe, string.format("id%d=%d/%d(t%d)", bid, used, nsSlots, bType or 0))
+        end
+    end
+    Emit("RawBagProbe: %s", #rawProbe > 0 and table.concat(rawProbe, ", ") or "(none)")
+
+    local common = {}
+    for itemID, bList in pairs(bSim.existingByItem) do
+        if pSim.existingByItem[itemID] then
+            table.insert(common, { itemID = itemID, pKeys = pSim.existingByItem[itemID], bKeys = bList })
+        end
+    end
+    Emit("Common itemIDs: %d", #common)
+    for i = 1, math.min(#common, 8) do
+        local entry = common[i]
+        local pFirst = entry.pKeys[1] and entry.pKeys[1].key or "?"
+        local bFirst = entry.bKeys[1] and entry.bKeys[1].key or "?"
+        local bFirstSim = bSim.byKey[bFirst]
+        local pFirstSim = pSim.byKey[pFirst]
+        local fitBank = bFirstSim and ns.Api.CanItemFitInBag(entry.itemID, bFirstSim.bagType) or false
+        local fitBag = pFirstSim and ns.Api.CanItemFitInBag(entry.itemID, pFirstSim.bagType) or false
+        local pin = ns.PositionLock and ns.PositionLock.GetPinForItem(entry.itemID)
+        local meta = ns.Api.GetItemNameAndLink(entry.itemID)
+        Emit("  #%d %s (id=%d) p=%s b=%s fitBank=%s fitBag=%s pin=%s",
+            i, meta.name, entry.itemID, pFirst, bFirst, tostring(fitBank), tostring(fitBag), tostring(pin and pin.container or "none"))
+    end
+
+    if bankOpen then
+        local _, toMatch = BankMove.ScanMoveTo("ALL", "MATCH", "ALL")
+        local _, fromMatch = BankMove.ScanMoveFrom("ALL", "MATCH", "ALL")
+        local _, toAll = BankMove.ScanMoveTo("ALL", "ALL_ITEMS", "ALL")
+        local _, fromAll = BankMove.ScanMoveFrom("ALL", "ALL_ITEMS", "ALL")
+        local _, toCur = BankMove.ScanMoveTo()
+        local _, fromCur = BankMove.ScanMoveFrom()
+        Emit(
+            "Scans: CUR(to=%d skip=%d from=%d) | ALL+MATCH(to=%d skip=%d from=%d) | ALL+ALL_ITEMS(to=%d skip=%d from=%d)",
+            toCur.count, toCur.skippedCount, fromCur.count,
+            toMatch.count, toMatch.skippedCount, fromMatch.count,
+            toAll.count, toAll.skippedCount, fromAll.count
+        )
+        if toMatch.skipped and #toMatch.skipped > 0 then
+            for i = 1, math.min(#toMatch.skipped, 5) do
+                local sk = toMatch.skipped[i]
+                Emit("  SkippedMatchTo #%d: id=%s target=%s reason=%s", i, tostring(sk.itemID), tostring(sk.desiredTarget), tostring(sk.reason))
+            end
+        end
+    end
+
+    ns.Print(ns.L.DEBUG_LOG_SAVED_HINT)
 end

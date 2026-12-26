@@ -45,6 +45,9 @@ ns.RegisterCallback("LOCALE_CHANGED", function()
     if ns.ConfigFrame and ns.ConfigFrame.RefreshLocale then
         ns.ConfigFrame.RefreshLocale()
     end
+    if ns.DebugLogFrame and ns.DebugLogFrame.Refresh then
+        ns.DebugLogFrame.Refresh()
+    end
     RefreshAllViews()
 end)
 ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
@@ -58,7 +61,15 @@ ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
         ns.MerchantButton.Update()
     end
 end)
-ns.RegisterCallback("AUTOSELL_FINISHED", function()
+ns.RegisterCallback("PINS_FIXED", function(movedCount)
+    if ns.BagLockButton then
+        ns.BagLockButton.Update()
+    end
+    if (movedCount or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
+        ns.SupportPopup.RecordUse()
+    end
+end)
+ns.RegisterCallback("AUTOSELL_FINISHED", function(soldStacks)
     if ns.BagOverlays then
         ns.BagOverlays.ScheduleRefresh()
     end
@@ -67,6 +78,14 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function()
     end
     if ns.ConfigFrame then
         ns.ConfigFrame.Refresh()
+    end
+    if (soldStacks or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
+        ns.SupportPopup.RecordUse()
+    end
+end)
+ns.RegisterCallback("BANK_MOVE_FINISHED", function(_, movedOps)
+    if (movedOps or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
+        ns.SupportPopup.RecordUse()
     end
 end)
 ns.RegisterCallback("BAGS_SORTED", function()
@@ -362,6 +381,23 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
     elseif cmd == "sort" then
         ns.BagSort.Sort()
 
+    elseif cmd == "bankdebug" then
+        if ns.BankMove and ns.BankMove.DumpDebug then
+            ns.BankMove.DumpDebug()
+        end
+
+    elseif cmd == "log" or cmd == "logs" or cmd == "debuglog" then
+        local sub = (rest or ""):match("^%s*(%S+)")
+        if sub and sub:lower() == "clear" then
+            ns.ClearDebugLog()
+            ns.Print(ns.L.DEBUG_LOG_CLEARED)
+            if ns.DebugLogFrame and ns.DebugLogFrame.Refresh then
+                ns.DebugLogFrame.Refresh()
+            end
+        elseif ns.DebugLogFrame and ns.DebugLogFrame.Show then
+            ns.DebugLogFrame.Show()
+        end
+
     elseif cmd == "moveto" or cmd == "tobank" then
         local a1, a2 = (rest or ""):match("^%s*(%S+)%s*(%S*)")
         local modeOverride, targetArg = nil, a1
@@ -584,6 +620,13 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
             else
                 ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
             end
+        end
+
+    elseif cmd == "support" then
+        if ns.ConfigFrame and ns.ConfigFrame.OpenTab then
+            ns.ConfigFrame.OpenTab(5)
+        elseif ns.SupportPopup and ns.SupportPopup.Show then
+            ns.SupportPopup.Show(true)
         end
 
     elseif cmd == "cat" then

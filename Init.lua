@@ -14,7 +14,7 @@ local function ResolveVersion()
     if type(ver) == "string" and ver ~= "" and not ver:find("@project%-version@") then
         return ver
     end
-    return "0.6.1"
+    return "0.6.4"
 end
 
 ns.version = ResolveVersion()
@@ -53,6 +53,88 @@ function ns.Warn(msg, ...)
     end
 end
 
+ns.MAX_DEBUG_LOG_LINES = 300
+ns._pendingDebugLog = {}
+
+local function StripColorCodes(text)
+    if type(text) ~= "string" then
+        return tostring(text or "")
+    end
+    local clean = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    clean = clean:gsub("|H[^|]+|h(.-)|h", "%1")
+    return clean
+end
+
+local function FormatLogTimestamp()
+    if date then
+        local ok, stamp = pcall(date, "%Y-%m-%d %H:%M:%S")
+        if ok and type(stamp) == "string" then
+            return stamp
+        end
+    end
+    return tostring(time and time() or 0)
+end
+
+function ns.AppendLog(category, msg, ...)
+    local text = msg
+    if select("#", ...) > 0 then
+        local ok, formatted = pcall(string.format, tostring(msg), ...)
+        text = ok and formatted or tostring(msg)
+    else
+        text = tostring(msg or "")
+    end
+    local line = string.format("[%s][%s] %s", FormatLogTimestamp(), tostring(category or "LOG"), StripColorCodes(text))
+    local target = (ns.db and ns.db.debugLog) or ns._pendingDebugLog
+    table.insert(target, line)
+    local maxLines = ns.MAX_DEBUG_LOG_LINES or 300
+    while #target > maxLines do
+        table.remove(target, 1)
+    end
+    return line
+end
+
+function ns.ClearDebugLog()
+    ns._pendingDebugLog = {}
+    if ns.db then
+        ns.db.debugLog = {}
+    end
+end
+
+function ns.GetDebugLogText()
+    local lines = {}
+    local buildVer, buildNum, _, tocVer = "?", "?", "?", "?"
+    if GetBuildInfo then
+        local ok, v, b, _, t = pcall(GetBuildInfo)
+        if ok then
+            buildVer = tostring(v or "?")
+            buildNum = tostring(b or "?")
+            tocVer = tostring(t or "?")
+        end
+    end
+    local locale = (ns.GetActiveLocale and ns.GetActiveLocale()) or "enUS"
+    table.insert(lines, string.format("=== Lock Inventory Debug Log (v%s) ===", tostring(ns.version)))
+    table.insert(lines, string.format("Client: %s (build %s, toc %s) | Locale: %s", buildVer, buildNum, tocVer, tostring(locale)))
+    if ns.db and ns.db.settings then
+        local s = ns.db.settings
+        table.insert(lines, string.format(
+            "Settings: mode=%s pBag=%s bTarget=%s fb=%s debug=%s",
+            tostring(s.bankTransferMode), tostring(s.bankSelectedBag), tostring(s.bankSelectedTarget),
+            tostring(s.bankFallbackMode), tostring(s.debug)
+        ))
+    end
+    table.insert(lines, "SavedVariables file: WTF/Account/<ACCOUNT>/SavedVariables/LockInventory.lua (persists on /reload or logout)")
+    table.insert(lines, "----------------------------------------")
+    local log = (ns.db and ns.db.debugLog) or ns._pendingDebugLog
+    if #log == 0 then
+        table.insert(lines, "(no log entries yet — open Bank and run /li bankdebug)")
+    else
+        for i = 1, #log do
+            table.insert(lines, log[i])
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
 function ns.Debug(msg, ...)
     if ns.db and ns.db.settings and ns.db.settings.debug then
         local text = msg
@@ -61,6 +143,7 @@ function ns.Debug(msg, ...)
         else
             text = tostring(msg)
         end
+        ns.AppendLog("DEBUG", text)
         ns.Print("|cff9e9e9e[DEBUG]|r " .. text)
     end
 end

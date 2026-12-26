@@ -77,6 +77,17 @@ function DB.Init()
     db.categories = db.categories or {}
     db.lockedItems = db.lockedItems or {}
     db.autoSellItems = db.autoSellItems or {}
+    db.debugLog = db.debugLog or {}
+    if ns._pendingDebugLog and #ns._pendingDebugLog > 0 then
+        for i = 1, #ns._pendingDebugLog do
+            table.insert(db.debugLog, ns._pendingDebugLog[i])
+        end
+        ns._pendingDebugLog = {}
+        local maxLines = ns.MAX_DEBUG_LOG_LINES or 300
+        while #db.debugLog > maxLines do
+            table.remove(db.debugLog, 1)
+        end
+    end
 
     local charDb = LockInventoryCharDB
     charDb.version = charDb.version or 1
@@ -85,6 +96,11 @@ function DB.Init()
     charDb.pinnedSlots = charDb.pinnedSlots or {}
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
+
+    -- Simplify bank transfer mode to MATCH / ALL_ITEMS for now
+    if db.settings.bankTransferMode == "RULES" then
+        db.settings.bankTransferMode = "MATCH"
+    end
 
     -- Ensure built-in categories exist
     for idx, catDef in ipairs(ns.Constants.BUILTIN_CATEGORIES) do

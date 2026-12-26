@@ -9,6 +9,28 @@
   - Sorting stops in combat or while a spell is waiting for a target.
 - **Blocked-Slot Padlock (`UI/BagOverlays.lua`):** The padlock shown on protected slots while a vendor is open or a destructive spell is targeting moved from the center to the top-left corner, so it no longer covers cooldown and stack count text.
 
+## v0.6.4 (2026-12-26)
+- **Simplified Bank Footer Controls Matching the Inventory Bar (`UI/BankButton.lua`, `Media/Bank*.tga`):**
+  - Moved Bank Move controls from the top tab-like bar into the **bottom-left footer of `BankFrame`**, matching the sleek `BackdropTemplate` style and alignment of the inventory `Fix Pins` / `Locked` buttons.
+  - Unified the **Fix Pins** button on `BankFrame` to use the exact same compact icon (`Media/Reposition.tga`) and misplaced-count badge as the inventory window.
+  - Simplified transfer modes to **Match** (`Items in Common`) and **All** (`Selected Bag / All Bags`), removed the redundant target button, added custom 64×64 icons (`BankMode.tga`, `BankTo.tga`, `BankFrom.tga`), and updated the bag filter popup to display `used/total` slots per bag.
+- **Persistent Debug Log & Copyable Support Window (`Init.lua`, `Core/BankMove.lua`, `UI/DebugLogFrame.lua`):**
+  - Persists up to 300 clean timestamped debug entries into `LockInventoryDB.debugLog` (saved automatically to `WTF/Account/<ACCOUNT>/SavedVariables/LockInventory.lua` on `/reload` or logout).
+  - Added `/li bankdebug` (logs client build, `Enum.BagIndex`, `C_Bank`, player/bank containers, raw container probe `-3..16`, common items, and scan results) and `/li log` (plus a **View / Copy Debug Log** button in **Settings**) with one-click `Ctrl+C` copy and `/li log clear`.
+  - Full `enUS` and `ptBR` localization parity verified across all 22 Lua files and Tests A–X.
+
+## v0.6.3 (2026-12-25)
+- **Support Tab & Happy-Moment Tip Card (`UI/SupportPopup.lua`, `UI/ConfigFrame.lua`):**
+  - Added a dedicated **Support / Apoiar** tab (`Tab 5` in `/li`, or `/li support`) with a one-click copyable in-game Mail character field (**`Golddigger Tips`** on WoW: Forever PvP) and a **Fill in Mailbox / Preencher no Mail** button that automatically populates `SendMailNameEditBox` when a Mailbox is open.
+  - Added a non-intrusive out-of-combat **Support Card** that appears once after 5+ real addon uses (Auto-Sell, Bank Move, or Fix Pins) with **Remind Later (14d)** and **Don't Show Again** controls saved per account.
+  - Full `enUS` and `ptBR` localization parity verified by automated tests (**Test X**).
+
+## v0.6.2 (2026-12-25)
+- **Dedicated Fix Pins (Reposition) Button on WoW Bag Window (`UI/BagLockButton.lua`):**
+  - Added a standalone **Fix Pins** button directly to the left of the `Locked / Unlocked` button on both Combined Backpack and Separate Backpack frames, using a custom circular reposition icon (`Media/Reposition.tga`).
+  - Stays compact (`22×20`) when all pinned items are in place, and highlights in mint-green with a live misplaced count badge whenever pinned items are out of position.
+  - Clicking restores misplaced pinned items immediately (bags, or bags + bank while bank is open), with a detailed hover tooltip listing misplaced slots, while keeping the `Fix Pins` entry in the right-click menu as well.
+
 ## v0.6.1 (2026-12-25)
 - **Fixed Bank Move on Modern / WoW: Forever Bank UI & Added 1-Click Matching + Single/All Bag Modes:**
   - **Fixed Bank Container Detection (`Core/ApiCompat.lua`):** Now uses `Enum.BagIndex.BankBag_1..7` (fixing ReagentBag index offsets) and supports modern Character Bank Tabs (`C_Bank.FetchPurchasedBankTabData` + `BANK_TABS_CHANGED`), as well as detecting any bank bag with slots even when `GetNumBankSlots()` is unavailable.

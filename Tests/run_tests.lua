@@ -1715,7 +1715,13 @@ do
     assertTrue(ns.BankButton.bar ~= nil and ns.BankButton.bar:IsShown(), "BankButton bar initialized and shown")
     assertTrue(ns.BankButton.moveToBtn ~= nil, "Move To button created")
     assertTrue(ns.BankButton.moveFromBtn ~= nil, "Move From button created")
+    assertTrue(ns.BankButton.modeBtn ~= nil, "Mode button created")
     assertTrue(ns.BankButton.fixPinsBtn ~= nil, "Fix Pins button created")
+    assertEq(ns.BankButton.targetBtn, nil, "Redundant target/main button removed from bank footer")
+    assertEq(ns.BankButton.fixPinsBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Bank Fix Pins uses Reposition icon")
+    assertEq(ns.BankButton.modeBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_MODE, "Bank Mode uses BankMode icon")
+    assertEq(ns.BankButton.moveToBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_TO, "Bank To uses BankTo icon")
+    assertEq(ns.BankButton.moveFromBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_FROM, "Bank From uses BankFrom icon")
 
     -- Slash commands
     SlashCmdList["LOCKINVENTORY"]("bank 4001 1")
@@ -1724,10 +1730,29 @@ do
     ns.BankButton.Update()
     assertTrue(ns.BankButton.moveToBtn:GetText():find("1") ~= nil, "BankButton Move To shows (1) item queued")
 
-    -- Target menu opens & switches target
-    ns.BankButton.ToggleMenu(ns.BankButton.targetBtn)
+    -- Target menu opens & switches target (anchored from modeBtn)
+    ns.BankButton.ToggleMenu(ns.BankButton.modeBtn)
     assertTrue(ns.BankButton.menu:IsShown(), "Bank target popup menu opens")
     ns.BankButton.HideMenu()
+
+    -- CycleTransferMode cycles ONLY between MATCH and ALL_ITEMS (simplified UI)
+    ns.BankMove.SetTransferMode("MATCH")
+    assertEq(ns.BankMove.CycleTransferMode(), "ALL_ITEMS", "CycleTransferMode MATCH -> ALL_ITEMS")
+    assertEq(ns.BankMove.CycleTransferMode(), "MATCH", "CycleTransferMode ALL_ITEMS -> MATCH")
+    ns.BankMove.SetTransferMode("RULES")
+
+    -- /li bankdebug persists to LockInventoryDB.debugLog & /li log opens copyable window
+    ns.ClearDebugLog()
+    SlashCmdList["LOCKINVENTORY"]("bankdebug")
+    assertTrue(ns.db.debugLog and #ns.db.debugLog >= 4, "bankdebug persists entries into LockInventoryDB.debugLog")
+    local logText = ns.GetDebugLogText()
+    assertTrue(logText:find("BankDebug:") ~= nil and logText:find("RawBagProbe:") ~= nil, "GetDebugLogText includes BankDebug and RawBagProbe")
+    SlashCmdList["LOCKINVENTORY"]("log")
+    assertTrue(ns.DebugLogFrame.frame ~= nil and ns.DebugLogFrame.frame:IsShown(), "/li log opens copyable DebugLogFrame")
+    assertTrue(tostring(ns.DebugLogFrame.frame.editBox:GetText()):find("BankDebug:") ~= nil, "DebugLogFrame editBox displays persisted log")
+    ns.DebugLogFrame.frame:Hide()
+    SlashCmdList["LOCKINVENTORY"]("log clear")
+    assertEq(#ns.db.debugLog, 0, "/li log clear empties LockInventoryDB.debugLog")
 
     SlashCmdList["LOCKINVENTORY"]("pin 4001")
     assertEq(ns.PositionLock.GetPinAtSlot(0, 1), 4001, "/li pin 4001 pinned item at Bag 0 Slot 1")
@@ -1914,6 +1939,38 @@ do
     assertEq(modernContainers[1].name, "Tab One", "Tab 1 preserves tab name")
     assertEq(modernContainers[2].bagID, 7, "Tab 2 uses container ID 7")
 
+    -- Verify standalone Fix Pins button docked to the left of Bag Lock/Unlock button
+    assertTrue(ns.BagLockButton.combinedFixBtn ~= nil, "Standalone Fix Pins button created on Combined Bags")
+    assertTrue(ns.BagLockButton.backpackFixBtn ~= nil, "Standalone Fix Pins button created on Backpack")
+    local fixBtn = ns.BagLockButton.combinedFixBtn
+    assertEq(fixBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Fix Pins button uses Reposition.tga icon")
+
+    -- Pin item 3001 at Bag 0 Slot 1, then move it to Slot 7 -> Fix Pins button shows count "1" and restores it on click!
+    state.bags = { [0] = { [1] = { itemID = 3001, stackCount = 1 } } }
+    state.bagSizes = { [0] = 16 }
+    ns.Database.LockItem(3001, "equipment", nil, "ACCOUNT")
+    ns.PositionLock.PinSlot(0, 1, false)
+    ns.BagLockButton.Update()
+    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden when all pins are in place")
+    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button is compact 22px when idle")
+
+    -- Displace pinned sword to slot 7
+    state.bags[0][7] = state.bags[0][1]
+    state.bags[0][1] = nil
+    ns.BagLockButton.Update()
+    assertTrue(fixBtn.countText:IsShown(), "Fix Pins count shown when pinned item is misplaced")
+    assertEq(fixBtn.countText:GetText(), "1", "Fix Pins button displays misplaced count 1")
+    assertTrue(fixBtn:GetWidth() >= 32, "Fix Pins button expands to fit count badge")
+
+    -- Click Fix Pins button -> restores sword to Bag 0 Slot 1 and clears badge!
+    fixBtn._scripts["OnClick"](fixBtn, "LeftButton")
+    assertEq(state.bags[0][1].itemID, 3001, "Clicking Bag Fix Pins button restored sword to Slot 1")
+    assertEq(state.bags[0][7], nil, "Old misplaced slot emptied")
+    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden again after restore")
+    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button returns to 22px after restore")
+    ns.PositionLock.UnpinItem(3001)
+    ns.Database.UnlockItem(3001, "ACCOUNT")
+
     -- Restore globals & cleanup
     C_Bank = origCBank
     Enum = origEnum
@@ -1927,7 +1984,71 @@ do
     print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
--- Test X: Lock-aware bag sort
+-- Test X: SupportPopup Happy-Moment Prompt, Combat Guard, Snooze/Dismiss & Mailbox Auto-Fill
+do
+    ns.db.supportPrompt = { uses = 0, dismissed = false, snoozeUntil = 0 }
+    ns.SupportPopup.ResetSessionForTests()
+
+    for i = 1, 4 do
+        local shown, reason = ns.SupportPopup.RecordUse(100000)
+        assertFalse(shown, "SupportPopup stays hidden on use #" .. i)
+        assertEq(reason, "BELOW_THRESHOLD", "Reason is BELOW_THRESHOLD before 5th use")
+    end
+
+    -- 5th use during combat is blocked
+    state.inCombat = true
+    local shownCombat, reasonCombat = ns.SupportPopup.RecordUse(100000)
+    assertFalse(shownCombat, "SupportPopup never opens in combat")
+    assertEq(reasonCombat, "IN_COMBAT", "Combat suppresses popup")
+    state.inCombat = false
+
+    -- Next use out of combat opens card
+    local shownNow = ns.SupportPopup.RecordUse(100000)
+    assertTrue(shownNow, "SupportPopup opens out of combat once >= 5 uses")
+    assertTrue(ns.SupportPopup.IsShown(), "SupportPopup frame is visible")
+
+    -- Snooze suppresses for 14 days
+    ns.SupportPopup.Snooze(100000)
+    assertFalse(ns.SupportPopup.IsShown(), "Snooze hides popup")
+    ns.SupportPopup.ResetSessionForTests()
+    local shownSnooze, reasonSnooze = ns.SupportPopup.RecordUse(100000 + 86400)
+    assertFalse(shownSnooze, "Popup suppressed during 14-day snooze")
+    assertEq(reasonSnooze, "SNOOZED", "Returns SNOOZED")
+    assertTrue(ns.SupportPopup.RecordUse(100000 + 15 * 86400), "Popup can re-trigger after 14-day snooze")
+
+    -- FillInGameMail closed vs open
+    MailFrame = nil
+    local okClosed, errClosed = ns.SupportPopup.FillInGameMail()
+    assertFalse(okClosed, "FillInGameMail returns false when Mailbox is closed")
+    assertEq(errClosed, "MAIL_CLOSED", "Returns MAIL_CLOSED")
+
+    local filledTo, filledSub, tabIdx = nil, nil, nil
+    MailFrame = { IsShown = function() return true end }
+    MailFrameTab_OnClick = function(_, idx) tabIdx = idx end
+    SendMailNameEditBox = { SetText = function(_, t) filledTo = t end }
+    SendMailSubjectEditBox = { GetText = function() return "" end, SetText = function(_, t) filledSub = t end }
+    local okOpen, resOpen = ns.SupportPopup.FillInGameMail()
+    assertTrue(okOpen, "FillInGameMail succeeds when Mailbox is open")
+    assertEq(resOpen, "FILLED", "Returns FILLED")
+    assertEq(tabIdx, 2, "Switches to Send Mail tab")
+    assertEq(filledTo, "Golddigger Tips", "Fills Golddigger Tips into SendMailNameEditBox")
+    assertTrue(filledSub and filledSub:find("Lock Inventory") ~= nil, "Fills default Lock Inventory subject")
+    MailFrame = nil
+    MailFrameTab_OnClick = nil
+    SendMailNameEditBox = nil
+    SendMailSubjectEditBox = nil
+
+    -- DismissForever permanently suppresses popup
+    ns.SupportPopup.DismissForever()
+    assertFalse(ns.SupportPopup.IsShown(), "DismissForever hides popup")
+    ns.SupportPopup.ResetSessionForTests()
+    local shownAfterDismiss, reasonDismiss = ns.SupportPopup.RecordUse(100000 + 60 * 86400)
+    assertFalse(shownAfterDismiss, "DismissForever permanently blocks popup")
+    assertEq(reasonDismiss, "DISMISSED", "Returns DISMISSED")
+    print("[PASS] Test X: SupportPopup happy-moment threshold, combat guard, 14d snooze, permanent dismiss & Mailbox auto-fill")
+end
+
+-- Test Y: Lock-aware bag sort
 do
     local S = ns.db.settings
     state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
@@ -2164,7 +2285,7 @@ do
     assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
 
     ns.Database.UnlockItem(3001)
-    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
+    print("[PASS] Test Y: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")
