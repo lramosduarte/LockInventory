@@ -41,10 +41,24 @@ local function IsSlotHeld(bag, slot, info, planCache)
     return false
 end
 
+-- 0: normal item, 1: grey item, 2: Auto-Sell list item. Ranks above 0 go to the last slots.
+-- Judged per item, not per slot, so the rank cannot change while stacks move.
+local function GetSellRank(itemID, link, quality)
+    local listed = ns.Database.IsInAutoSellList(itemID)
+    if not listed and quality ~= 0 then
+        return 0
+    end
+    if ns.Protection.GetItemPolicy(nil, nil, itemID, link).mode == "FULL" then
+        return 0 -- protection always wins over selling
+    end
+    return listed and 2 or 1
+end
+
 local function BuildStack(info)
     local count = info.stackCount or 1
     local meta = ns.Api.GetItemNameAndLink(info.itemID, info.hyperlink)
     local category = ns.Constants.CLASS_ID_TO_CATEGORY[meta.classID or -1] or "misc"
+    local quality = info.quality or meta.quality
     -- Stacks only merge when item, link and binding all match
     local mergeKey = tostring(info.itemID) .. "|" .. tostring(info.hyperlink) .. "|" .. tostring(info.isBound == true)
     return {
@@ -54,12 +68,14 @@ local function BuildStack(info)
         mergeKey = mergeKey,
         category = CATEGORY_ORDER[category] or 99,
         classID = meta.classID or 99,
-        quality = info.quality or meta.quality or 0,
+        quality = quality or 0,
+        sellRank = GetSellRank(info.itemID, info.hyperlink, quality),
         name = meta.name or "",
     }
 end
 
 local function StackBefore(a, b)
+    if a.sellRank ~= b.sellRank then return a.sellRank < b.sellRank end
     if a.category ~= b.category then return a.category < b.category end
     if a.classID ~= b.classID then return a.classID < b.classID end
     if a.quality ~= b.quality then return a.quality > b.quality end
@@ -167,7 +183,8 @@ function BagSort.BuildPlan(held)
         end
     end
 
-    -- 2. Move matching items from general bags into free specialty slots (herb bag, etc.)
+    -- 2. Move matching items from general bags into free specialty slots (herb bag, etc.).
+    -- Items to sell stay out, so they end up in the last general slots.
     local general = groupByKey[0]
     if general then
         for _, group in ipairs(groups) do
@@ -175,7 +192,7 @@ function BagSort.BuildPlan(held)
                 for _, dst in ipairs(group.cells) do
                     if not dst.stack then
                         for _, src in ipairs(general.cells) do
-                            if src.stack and ns.Api.CanItemFitInBag(src.stack.itemID, group.key) then
+                            if src.stack and src.stack.sellRank == 0 and ns.Api.CanItemFitInBag(src.stack.itemID, group.key) then
                                 AddOp(src, dst)
                                 dst.stack, src.stack = src.stack, nil
                                 break
@@ -187,7 +204,7 @@ function BagSort.BuildPlan(held)
         end
     end
 
-    -- 3. Sort each group into its first free-to-move slots
+    -- 3. Sort each group: normal items fill its first free-to-move slots, items to sell its last
     for _, group in ipairs(groups) do
         local cells = group.cells
         local want = {}
@@ -197,15 +214,19 @@ function BagSort.BuildPlan(held)
             end
         end
         table.sort(want, StackBefore)
-        for i = 1, #want do
+        local target = {} -- [cell index] = stack; cells left out end up empty
+        for i, stack in ipairs(want) do
+            target[stack.sellRank > 0 and (#cells - #want + i) or i] = stack
+        end
+        for i = 1, #cells do
             local dst = cells[i]
-            if not SameStack(dst.stack, want[i]) then
+            if target[i] and not SameStack(dst.stack, target[i]) then
                 local pick
-                for j = i + 1, #cells do
-                    if SameStack(cells[j].stack, want[i]) and not SameStack(cells[j].stack, want[j]) then
+                for j = 1, #cells do
+                    if SameStack(cells[j].stack, target[i]) and not SameStack(cells[j].stack, target[j]) then
                         pick = pick or j
                         -- Prefer a swap that also puts the displaced stack where it belongs
-                        if SameStack(dst.stack, want[j]) then
+                        if SameStack(dst.stack, target[j]) then
                             pick = j
                             break
                         end

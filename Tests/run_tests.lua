@@ -2008,6 +2008,52 @@ do
     assertEq(Layout(0), "4001x1 2001x1 - -", "General bag sorted")
     assertEq(Layout(1), "2002x1 2003x1", "Herb bag holds only herbs")
 
+    -- Grey and Auto-Sell items go to the last slots, across bags and around held slots
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    ns.Database.AddAutoSellItem(2003, nil, "CHARACTER")
+    Reset({ [0] = 4, [1] = 6 }, nil, {
+        [0] = { [1] = { itemID = 1001 }, [2] = { itemID = 6001 }, [3] = { itemID = 2001 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 5 }, [3] = { itemID = 4001 }, [5] = { itemID = 3001 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "4001x1 2001x1 - -", "Normal items first")
+    assertEq(Layout(1), "- - 1001x1 6001x1 3001x1 2003x5", "Greys, then Auto-Sell items, in the last slots")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with items to sell")
+
+    -- Items to sell stay out of specialty bags
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2003 }, [2] = { itemID = 2002 } }, [1] = {},
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0) .. " / " .. Layout(1), "- - - 2003x1 / 2002x1 -", "Herb to sell stays in the general bag")
+
+    -- A full bag still sorts
+    Reset({ [0] = 3 }, nil, { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 }, [3] = { itemID = 2001 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "2001x1 1001x1 6001x1", "Full bag")
+
+    -- A locked item is never treated as one to sell, even when locks are released for sorting
+    ns.Database.LockItem(6001, nil, nil, "CHARACTER")
+    ns.Database.LockItem(1001)
+    assertTrue(ns.Database.IsInAutoSellList(6001), "Still on the account Auto-Sell list")
+    S.sortKeepLocked = false
+    Reset({ [0] = 5 }, nil, { [0] = { [4] = { itemID = 1001 }, [5] = { itemID = 6001 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001x1 1001x1 - - -", "Locked items sort as normal items")
+    S.sortKeepLocked = true
+    ns.Database.UnlockItem(6001, "CHARACTER")
+    ns.Database.UnlockItem(1001)
+
+    -- minKeep: the reserve stack stays, only the excess goes to the end
+    ns.Database.AddAutoSellItem(4001, nil, "ACCOUNT", 10)
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 4001, stackCount = 3 }, [2] = { itemID = 4001, stackCount = 10 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- 4001x10 - - 4001x3", "Only the excess moves to the end")
+    for _, id in ipairs({ 6001, 2003, 4001 }) do
+        ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
+        ns.Database.RemoveAutoSellItem(id, "CHARACTER")
+    end
+
     -- Refuses in combat and while a spell or the cursor is active
     local function AssertRefused(msg)
         local before = Layout(0)
@@ -2049,6 +2095,8 @@ do
     state.asyncMode, state.timers = false, {}
 
     -- Randomized: locked slots untouched, item totals preserved, result stable
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    ns.Database.AddAutoSellItem(2004, nil, "ACCOUNT")
     math.randomseed(42)
     local ids = { 1001, 2001, 2002, 2003, 2004, 3001, 3002, 4001, 5001, 6001, 9999 }
     for _ = 1, 300 do
@@ -2080,7 +2128,22 @@ do
         end
         for id, left in pairs(before) do assertEq(left, 0, "No units lost: " .. id) end
         assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort")
+        -- General bags read: normal items, empty slots, greys, Auto-Sell items
+        local last = 0
+        for bag = 0, 1 do
+            for s = 1, state.bagSizes[bag] do
+                local it = state.bags[bag][s]
+                local id = it and it.itemID
+                if id ~= 3001 and id ~= 5001 then
+                    local zone = not id and 1 or id == 1001 and 2 or (id == 6001 or id == 2004) and 3 or 0
+                    assertTrue(zone >= last, "Items to sell are in the last slots")
+                    last = zone
+                end
+            end
+        end
     end
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+    ns.Database.RemoveAutoSellItem(2004, "ACCOUNT")
 
     -- UI: fallback without Blizzard's button, cover with it, plus slash command
     ns.BagSortButton.Init()
@@ -2101,7 +2164,7 @@ do
     assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
 
     ns.Database.UnlockItem(3001)
-    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, specialty bags, safety stops, cover button)")
+    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")
