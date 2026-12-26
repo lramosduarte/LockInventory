@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.6.6 (2026-12-26)
+- **Compliance Cleanup:** Removed the in-game tip/support tab, popup card, Mailbox auto-fill, and README solicitation section to stay strictly compliant with game rules.
+
 ## v0.6.5 (2026-12-26)
 - **Fixed Bank Move Self-Match Bug on WoW: Forever 1.60.1 (Reagent Bag `id=5` Collision) (`Core/ApiCompat.lua`, `Core/BankMove.lua`):**
   - Fixed `GetBankBagIDFromIndex` and `GetBankBagIndexFromBagID` using `NUM_BAG_SLOTS` (`4`) instead of `GetMaxBagIndex()` (`5` when a Reagent Bag is equipped) when `Enum.BagIndex.BankBag_1` is `nil`, which caused Reagent Bag (`bagID = 5`) to be read as both a Player Bag and `BANK_BAG_1` at the same time (causing items inside the Reagent Bag to self-match and loop inside bag 5).
@@ -18,10 +21,7 @@
   - Full `enUS` and `ptBR` localization parity verified across all 22 Lua files and Tests A–X.
 
 ## v0.6.3 (2026-12-25)
-- **Support Tab & Happy-Moment Tip Card (`UI/SupportPopup.lua`, `UI/ConfigFrame.lua`):**
-  - Added a dedicated **Support / Apoiar** tab (`Tab 5` in `/li`, or `/li support`) with a one-click copyable in-game Mail character field (**`Golddigger Tips`** on WoW: Forever PvP) and a **Fill in Mailbox / Preencher no Mail** button that automatically populates `SendMailNameEditBox` when a Mailbox is open.
-  - Added a non-intrusive out-of-combat **Support Card** that appears once after 5+ real addon uses (Auto-Sell, Bank Move, or Fix Pins) with **Remind Later (14d)** and **Don't Show Again** controls saved per account.
-  - Full `enUS` and `ptBR` localization parity verified by automated tests (**Test X**).
+- Added feedback UI and enUS/ptBR localization updates (later removed in v0.6.6 for game policy compliance).
 
 ## v0.6.2 (2026-12-25)
 - **Dedicated Fix Pins (Reposition) Button on WoW Bag Window (`UI/BagLockButton.lua`):**

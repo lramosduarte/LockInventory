@@ -1617,78 +1617,6 @@ local function RefreshSettingsTab(panel)
     end
 end
 
-local function BuildSupportTab(panel)
-    local icon = panel:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(48, 48)
-    icon:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -18)
-    icon:SetTexture(ns.Constants.ICONS.ADDON)
-
-    local hdr = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    hdr:SetPoint("TOPLEFT", icon, "TOPRIGHT", 14, -2)
-    hdr:SetText(ns.title .. "  |cff9e9e9ev" .. ns.version .. "|r")
-
-    local author = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    author:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
-    author:SetText(ns.L.UI_SUPPORT_AUTHOR)
-    panel.authorText = author
-
-    local body = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    body:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -22)
-    body:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -20, -88)
-    body:SetJustifyH("LEFT")
-    body:SetText(ns.L.UI_SUPPORT_BODY)
-    panel.bodyText = body
-
-    local mailBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-    mailBox:SetSize(220, 22)
-    mailBox:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -8)
-    mailBox:SetAutoFocus(false)
-    if mailBox.SetFontObject then mailBox:SetFontObject("ChatFontNormal") end
-    if mailBox.SetTextColor then mailBox:SetTextColor(1, 0.88, 0.35, 1) end
-    mailBox:SetText("Golddigger Tips")
-    if mailBox.SetCursorPosition then mailBox:SetCursorPosition(0) end
-    mailBox:SetScript("OnEditFocusGained", function(self)
-        self:SetText("Golddigger Tips")
-        if self.HighlightText then self:HighlightText() end
-    end)
-    mailBox:SetScript("OnTextChanged", function(self, userInput)
-        if userInput then
-            self:SetText("Golddigger Tips")
-            if self.HighlightText then self:HighlightText() end
-        end
-    end)
-    mailBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    panel.mailBox = mailBox
-
-    local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("LEFT", mailBox, "RIGHT", 10, 0)
-    hint:SetText(ns.L.UI_SUPPORT_COPY_HINT)
-    panel.hintText = hint
-
-    local fillBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    fillBtn:SetSize(156, 24)
-    fillBtn:SetPoint("TOPLEFT", mailBox, "BOTTOMLEFT", -4, -12)
-    fillBtn:SetText(ns.L.UI_SUPPORT_BTN_FILL_MAIL)
-    fillBtn:SetScript("OnClick", function()
-        if ns.SupportPopup and ns.SupportPopup.FillInGameMail then
-            ns.SupportPopup.FillInGameMail(mailBox)
-        end
-    end)
-    panel.fillBtn = fillBtn
-end
-
-local function RefreshSupportTab(panel)
-    if not panel then return end
-    if panel.authorText then panel.authorText:SetText(ns.L.UI_SUPPORT_AUTHOR) end
-    if panel.bodyText then panel.bodyText:SetText(ns.L.UI_SUPPORT_BODY) end
-    if panel.hintText then panel.hintText:SetText(ns.L.UI_SUPPORT_COPY_HINT) end
-    if panel.fillBtn then panel.fillBtn:SetText(ns.L.UI_SUPPORT_BTN_FILL_MAIL) end
-    if panel.mailBox then
-        panel.mailBox:SetText("Golddigger Tips")
-        if panel.mailBox.SetCursorPosition then panel.mailBox:SetCursorPosition(0) end
-    end
-end
-
 -- =========================================================================
 -- MAIN WINDOW
 -- =========================================================================
@@ -1731,8 +1659,6 @@ function UI.Refresh()
         RefreshShareTab(UI.frame.panels[3])
     elseif UI.activeTab == 4 then
         RefreshSettingsTab(UI.frame.panels[4])
-    elseif UI.activeTab == 5 then
-        RefreshSupportTab(UI.frame.panels[5])
     end
 end
 
@@ -1850,14 +1776,14 @@ function UI.Create()
     end
 
     -- Top tab buttons
-    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_AUTOSELL, ns.L.TAB_SHARE, ns.L.TAB_SETTINGS, ns.L.TAB_SUPPORT }
+    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_AUTOSELL, ns.L.TAB_SHARE, ns.L.TAB_SETTINGS }
     f.tabButtons = {}
     f.panels = {}
 
     for i, label in ipairs(tabLabels) do
         local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        btn:SetSize(128, 24)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 134, -30)
+        btn:SetSize(160, 24)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 168, -30)
         btn:SetText(label)
         btn:SetScript("OnClick", function()
             UI.SelectTab(i)
@@ -1875,7 +1801,6 @@ function UI.Create()
     BuildAutoSellTab(f.panels[2])
     BuildShareTab(f.panels[3])
     BuildSettingsTab(f.panels[4])
-    BuildSupportTab(f.panels[5])
 
     f:SetScript("OnShow", function()
         if ns.EquipmentSets then
@@ -1898,7 +1823,7 @@ function UI.RefreshLocale()
         RefreshSettingsTab(UI.blizzPanel)
     end
     if UI.frame then
-        local tabKeys = { "TAB_PROTECTED", "TAB_AUTOSELL", "TAB_SHARE", "TAB_SETTINGS", "TAB_SUPPORT" }
+        local tabKeys = { "TAB_PROTECTED", "TAB_AUTOSELL", "TAB_SHARE", "TAB_SETTINGS" }
         for i, btn in ipairs(UI.frame.tabButtons or {}) do
             btn:SetText(ns.L[tabKeys[i]])
         end
@@ -1948,13 +1873,6 @@ function UI.RefreshLocale()
         if p4 then
             RefreshSettingsTab(p4)
         end
-        local p5 = UI.frame.panels and UI.frame.panels[5]
-        if p5 then
-            RefreshSupportTab(p5)
-        end
-    end
-    if ns.SupportPopup and ns.SupportPopup.RefreshLocale then
-        ns.SupportPopup.RefreshLocale()
     end
     UI.Refresh()
 end

@@ -60,15 +60,12 @@ ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
         ns.MerchantButton.Update()
     end
 end)
-ns.RegisterCallback("PINS_FIXED", function(movedCount)
+ns.RegisterCallback("PINS_FIXED", function()
     if ns.BagLockButton then
         ns.BagLockButton.Update()
     end
-    if (movedCount or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
-        ns.SupportPopup.RecordUse()
-    end
 end)
-ns.RegisterCallback("AUTOSELL_FINISHED", function(soldStacks)
+ns.RegisterCallback("AUTOSELL_FINISHED", function()
     if ns.BagOverlays then
         ns.BagOverlays.ScheduleRefresh()
     end
@@ -77,14 +74,6 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function(soldStacks)
     end
     if ns.ConfigFrame then
         ns.ConfigFrame.Refresh()
-    end
-    if (soldStacks or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
-        ns.SupportPopup.RecordUse()
-    end
-end)
-ns.RegisterCallback("BANK_MOVE_FINISHED", function(_, movedOps)
-    if (movedOps or 0) > 0 and ns.SupportPopup and ns.SupportPopup.RecordUse then
-        ns.SupportPopup.RecordUse()
     end
 end)
 ns.RegisterCallback("SHARE_RECEIVED", function(offer)
@@ -604,13 +593,6 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
             else
                 ns.Print(ns.L.ITEM_AUTOSELL_REMOVED, meta.link)
             end
-        end
-
-    elseif cmd == "support" then
-        if ns.ConfigFrame and ns.ConfigFrame.OpenTab then
-            ns.ConfigFrame.OpenTab(5)
-        elseif ns.SupportPopup and ns.SupportPopup.Show then
-            ns.SupportPopup.Show(true)
         end
 
     elseif cmd == "cat" then
