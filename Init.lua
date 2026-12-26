@@ -12,9 +12,9 @@ local function ResolveVersion()
         ver = GetAddOnMetadata(ns.name, "Version")
     end
     if type(ver) == "string" and ver ~= "" and not ver:find("@project%-version@") then
-        return ver
+        return (ver:gsub("^[vV]", ""))
     end
-    return "0.6.4"
+    return "0.6.5"
 end
 
 ns.version = ResolveVersion()

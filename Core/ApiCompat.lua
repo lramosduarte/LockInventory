@@ -74,6 +74,7 @@ function Api.GetBankBagIDFromIndex(bankBagIndex)
     if type(bankBagIndex) ~= "number" or bankBagIndex < 1 then
         return nil
     end
+    local maxPlayerBag = Api.GetMaxBagIndex()
     -- Modern Character Bank Tabs (11.2+ / TWW bank UI) when classic Main Bank has 0 slots
     local mainSlots = Api.GetContainerNumSlots(Api.GetBankContainerID())
     if mainSlots == 0 then
@@ -82,18 +83,33 @@ function Api.GetBankBagIDFromIndex(bankBagIndex)
             return tabs[bankBagIndex].ID
         end
     end
-    -- Prefer Enum.BagIndex.BankBag_N when available (handles ReagentBag offset on Mainline/1.60 clients!)
+    -- Prefer Enum.BagIndex.BankBag_N when available and strictly after player bags (incl. Reagent Bag!)
     if Enum and Enum.BagIndex and Enum.BagIndex["BankBag_" .. bankBagIndex] ~= nil then
-        return Enum.BagIndex["BankBag_" .. bankBagIndex]
+        local id = Enum.BagIndex["BankBag_" .. bankBagIndex]
+        if id > maxPlayerBag then
+            return id
+        end
+    end
+    -- Fallback to Enum.BagIndex.CharacterBankTab_N when BankBag_N is nil (e.g., WoW: Forever 1.60.x)
+    if Enum and Enum.BagIndex and Enum.BagIndex["CharacterBankTab_" .. bankBagIndex] ~= nil then
+        local id = Enum.BagIndex["CharacterBankTab_" .. bankBagIndex]
+        if id > maxPlayerBag then
+            return id
+        end
     end
     if bankBagIndex > Api.GetMaxBankBagSlots() then
         return nil
     end
-    return Api.GetNumBagSlots() + bankBagIndex
+    return maxPlayerBag + bankBagIndex
 end
 
 function Api.GetBankBagIndexFromBagID(bagID)
     if type(bagID) ~= "number" then
+        return nil
+    end
+    local maxPlayerBag = Api.GetMaxBagIndex()
+    -- Player bags (0..maxPlayerBag, including Reagent Bag at 5) are NEVER bank bags
+    if bagID >= 0 and bagID <= maxPlayerBag then
         return nil
     end
     local mainSlots = Api.GetContainerNumSlots(Api.GetBankContainerID())
@@ -119,8 +135,7 @@ function Api.GetBankBagIndexFromBagID(bagID)
             end
         end
     end
-    local base = Api.GetNumBagSlots()
-    local idx = bagID - base
+    local idx = bagID - maxPlayerBag
     if idx >= 1 and idx <= Api.GetMaxBankBagSlots() then
         return idx
     end
