@@ -9,6 +9,13 @@
   - Sorting stops in combat or while a spell is waiting for a target.
 - **Blocked-Slot Padlock (`UI/BagOverlays.lua`):** The padlock shown on protected slots while a vendor is open or a destructive spell is targeting moved from the center to the top-left corner, so it no longer covers cooldown and stack count text.
 
+## v0.6.5 (2026-12-26)
+- **Fixed Bank Move Self-Match Bug on WoW: Forever 1.60.1 (Reagent Bag `id=5` Collision) (`Core/ApiCompat.lua`, `Core/BankMove.lua`):**
+  - Fixed `GetBankBagIDFromIndex` and `GetBankBagIndexFromBagID` using `NUM_BAG_SLOTS` (`4`) instead of `GetMaxBagIndex()` (`5` when a Reagent Bag is equipped) when `Enum.BagIndex.BankBag_1` is `nil`, which caused Reagent Bag (`bagID = 5`) to be read as both a Player Bag and `BANK_BAG_1` at the same time (causing items inside the Reagent Bag to self-match and loop inside bag 5).
+  - Bank bags now strictly start after `GetMaxBagIndex()` (preferring `Enum.BagIndex.BankBag_N` / `CharacterBankTab_N` when `> maxPlayerBag`), guaranteeing zero overlap between Player Bags (including Reagent Bag) and Bank Bags.
+  - Hardened `ExecuteQueue` to skip any same-container operation (`srcBag == dstBag`) and never count a failed drop (where the cursor remains occupied) as a completed move, logging any drop error to `LockInventoryDB.debugLog`.
+  - Fixed duplicate `vv` prefix in version header when packaged (`ResolveVersion` now strips any leading `v`).
+
 ## v0.6.4 (2026-12-26)
 - **Simplified Bank Footer Controls Matching the Inventory Bar (`UI/BankButton.lua`, `Media/Bank*.tga`):**
   - Moved Bank Move controls from the top tab-like bar into the **bottom-left footer of `BankFrame`**, matching the sleek `BackdropTemplate` style and alignment of the inventory `Fix Pins` / `Locked` buttons.

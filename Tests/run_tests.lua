@@ -136,7 +136,7 @@ NUM_BAG_SLOTS = 4
 NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4
 NUM_BANKBAGSLOTS = 6
 BANK_CONTAINER = -1
-GetNumBankSlots = function() return state.purchasedBankSlots, state.purchasedBankSlots >= NUM_BANKBAGSLOTS end
+GetNumBankSlots = function() return state.purchasedBankSlots, state.purchasedBankSlots >= (NUM_BANKBAGSLOTS or 7) end
 SlashCmdList = {}
 UISpecialFrames = {}
 UIParent = {}
@@ -1938,6 +1938,59 @@ do
     assertEq(modernContainers[1].bagID, 6, "Tab 1 uses container ID 6")
     assertEq(modernContainers[1].name, "Tab One", "Tab 1 preserves tab name")
     assertEq(modernContainers[2].bagID, 7, "Tab 2 uses container ID 7")
+
+    -- 4b. Regression test for WoW: Forever 1.60.1: NUM_BAG_SLOTS=4, NUM_TOTAL_EQUIPPED_BAG_SLOTS=5 (Reagent Bag at id=5),
+    -- Enum.BagIndex.BankBag_1=nil, CharacterBankTab_1=6, Main Bank (-1) has 32 slots!
+    -- Bag 5 MUST NEVER collide with BANK_BAG_1 (no self-matching items inside Reagent Bag!)
+    local origTotalEquipped = NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    local origNumBankBagSlots = NUM_BANKBAGSLOTS
+    NUM_BAG_SLOTS = 4
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    NUM_BANKBAGSLOTS = nil
+    Enum = {
+        BagIndex = {
+            CharacterBankTab_1 = 6,
+            CharacterBankTab_2 = 7,
+        },
+        BankType = { Character = 1, Account = 2 },
+    }
+    C_Bank = { FetchPurchasedBankTabData = function() return {} end }
+    state.purchasedBankSlots = 0
+    state.bagSizes = { [0] = 20, [1] = 14, [2] = 14, [3] = 14, [4] = 14, [5] = 14, [-1] = 32, [6] = 14 }
+    state.bags = {
+        [0] = {},
+        [1] = {},
+        [2] = {},
+        [3] = {},
+        [4] = {},
+        [5] = {
+            [1] = { itemID = 2001, stackCount = 4 }, -- Reagent Bag item NOT in bank
+            [2] = { itemID = 2002, stackCount = 2 }, -- Reagent Bag item ALSO in Main Bank (-1)
+        },
+        [-1] = {
+            [1] = { itemID = 2002, stackCount = 5 }, -- Common item in Main Bank
+        },
+        [6] = {},
+    }
+    assertFalse(ns.Api.IsBankBagID(5), "Reagent Bag (id=5) must NEVER be classified as a Bank bag")
+    assertEq(ns.Api.GetBankBagIDFromIndex(1), 6, "BANK_BAG_1 must start at id=6 after Reagent Bag (id=5)")
+    assertEq(ns.Api.GetBankBagIndexFromBagID(5), nil, "Reverse lookup for Reagent Bag (id=5) must return nil")
+    assertEq(ns.Api.GetBankBagIndexFromBagID(6), 1, "Reverse lookup for id=6 must return BANK_BAG_1 (1)")
+    ns.BankMove.SetTransferMode("MATCH")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+    ns.BankMove.SetSelectedTarget("ALL")
+    local qForeverTo, sForeverTo = ns.BankMove.ScanMoveTo("ALL", "MATCH", "ALL")
+    assertEq(sForeverTo.count, 1, "Only real common item (2002) matches — Reagent Bag item 2001 does NOT self-match!")
+    assertEq(qForeverTo[1].itemID, 2002, "Queued item is 2002")
+    assertEq(qForeverTo[1].srcBag, 5, "Source is Reagent Bag (5)")
+    assertEq(qForeverTo[1].dstBag, -1, "Destination is Main Bank (-1)")
+    local okFTo, opsFTo = ns.BankMove.MoveTo("ALL", "MATCH", "ALL")
+    assertTrue(okFTo and opsFTo == 1, "MoveTo from Reagent Bag -> Main Bank succeeded")
+    assertEq(state.bags[5][1].itemID, 2001, "Non-common Reagent Bag item stayed untouched")
+    assertEq(state.bags[5][2], nil, "Common Reagent Bag item moved out cleanly")
+    assertEq(state.bags[-1][1].stackCount, 7, "Common item stacked onto Main Bank (5+2=7)")
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = origTotalEquipped
+    NUM_BANKBAGSLOTS = origNumBankBagSlots
 
     -- Verify standalone Fix Pins button docked to the left of Bag Lock/Unlock button
     assertTrue(ns.BagLockButton.combinedFixBtn ~= nil, "Standalone Fix Pins button created on Combined Bags")

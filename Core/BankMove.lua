@@ -1005,7 +1005,10 @@ local function ExecuteQueue(queue, direction, fallbackCount)
             retries = 0
             local srcOk = srcInfo and srcInfo.itemID == op.itemID
             local dstOk = (not dstInfo) or (dstInfo.itemID == op.itemID)
-            if srcOk and dstOk then
+            if op.srcBag == op.dstBag then
+                ns.AppendLog("BANK", "Skipped same-container op: item=%s %d:%d -> %d:%d",
+                    tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot)
+            elseif srcOk and dstOk then
                 local srcCount = srcInfo.stackCount or 1
                 local amt = math.min(op.amount, srcCount)
                 if amt > 0 then
@@ -1018,11 +1021,15 @@ local function ExecuteQueue(queue, direction, fallbackCount)
                     if ns.Api.GetCursorInfo() ~= nil then
                         ns.Api.PickupContainerItem(op.dstBag, op.dstSlot)
                         if ns.Api.GetCursorInfo() ~= nil then
+                            -- Drop failed or swapped unexpectedly; clear cursor and do NOT count as moved!
                             ns.Api.ClearCursor()
+                            ns.AppendLog("BANK", "Drop failed (cursor still busy): item=%s %d:%d -> %d:%d amt=%d",
+                                tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot, amt)
+                        else
+                            movedOps = movedOps + 1
+                            movedUnits = movedUnits + amt
+                            table.insert(BankMove.lastMovedEntries, op)
                         end
-                        movedOps = movedOps + 1
-                        movedUnits = movedUnits + amt
-                        table.insert(BankMove.lastMovedEntries, op)
                     else
                         ns.AppendLog("BANK", "Pickup returned empty cursor: item=%s %d:%d -> %d:%d amt=%d",
                             tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot, amt)
