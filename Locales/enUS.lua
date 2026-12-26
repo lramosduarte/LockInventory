@@ -170,8 +170,8 @@ ns.RegisterLocale("enUS", "English (US)", {
     BANK_REASON_NO_BAG = "no bag equipped",
     BANK_REASON_FULL = "full",
     BANK_REASON_INCOMPATIBLE = "incompatible bag",
-    BANK_BTN_MOVE_TO = "Move To (%d)",
-    BANK_BTN_MOVE_FROM = "Move From (%d)",
+    BANK_BTN_MOVE_TO = "To (%d)",
+    BANK_BTN_MOVE_FROM = "From (%d)",
     BANK_BTN_MOVE_TO_TITLE = "Lock Inventory — Move To Bank (%s)",
     BANK_BTN_MOVE_FROM_TITLE = "Lock Inventory — Move From Bank (%s)",
     BANK_BTN_MOVE_TO_EMPTY = "No items queued to move to bank for the selected target.",
@@ -314,7 +314,17 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_PIN_KEYBIND = "Mouse shortcut to Pin / Unpin slot:",
     SET_BANK_FALLBACK = "If target bank bag is not purchased / full:",
     SET_LANGUAGE = "Language (install Locale packs for more):",
+    SET_OPEN_DEBUG_LOG = "View / Copy Debug Log",
     LANG_AUTO = "Auto (Client)",
+
+    -- Debug Log Window
+    DEBUG_LOG_TITLE = "Lock Inventory — Debug Log",
+    DEBUG_LOG_HINT = "Press Ctrl+C to copy. Also saved to WTF/Account/<ACCOUNT>/SavedVariables/LockInventory.lua on /reload.",
+    DEBUG_LOG_BTN_BANK = "Run Bank Debug",
+    DEBUG_LOG_BTN_SELECT = "Select All",
+    DEBUG_LOG_BTN_CLEAR = "Clear Log",
+    DEBUG_LOG_CLEARED = "Debug log cleared.",
+    DEBUG_LOG_SAVED_HINT = "Saved to LockInventoryDB.debugLog (run /li log to copy, or /reload to flush SavedVariables to disk).",
 
     KEY_ALT_LEFT = "Alt + Left Click",
     KEY_ALT_RIGHT = "Alt + Right Click",

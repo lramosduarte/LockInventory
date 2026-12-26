@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.4 (2026-12-26)
+- **Simplified Bank Footer Controls Matching the Inventory Bar (`UI/BankButton.lua`, `Media/Bank*.tga`):**
+  - Moved Bank Move controls from the top tab-like bar into the **bottom-left footer of `BankFrame`**, matching the sleek `BackdropTemplate` style and alignment of the inventory `Fix Pins` / `Locked` buttons.
+  - Unified the **Fix Pins** button on `BankFrame` to use the exact same compact icon (`Media/Reposition.tga`) and misplaced-count badge as the inventory window.
+  - Simplified transfer modes to **Match** (`Items in Common`) and **All** (`Selected Bag / All Bags`), removed the redundant target button, added custom 64×64 icons (`BankMode.tga`, `BankTo.tga`, `BankFrom.tga`), and updated the bag filter popup to display `used/total` slots per bag.
+- **Persistent Debug Log & Copyable Support Window (`Init.lua`, `Core/BankMove.lua`, `UI/DebugLogFrame.lua`):**
+  - Persists up to 300 clean timestamped debug entries into `LockInventoryDB.debugLog` (saved automatically to `WTF/Account/<ACCOUNT>/SavedVariables/LockInventory.lua` on `/reload` or logout).
+  - Added `/li bankdebug` (logs client build, `Enum.BagIndex`, `C_Bank`, player/bank containers, raw container probe `-3..16`, common items, and scan results) and `/li log` (plus a **View / Copy Debug Log** button in **Settings**) with one-click `Ctrl+C` copy and `/li log clear`.
+  - Full `enUS` and `ptBR` localization parity verified across all 22 Lua files and Tests A–X.
+
 ## v0.6.3 (2026-12-25)
 - **Support Tab & Happy-Moment Tip Card (`UI/SupportPopup.lua`, `UI/ConfigFrame.lua`):**
   - Added a dedicated **Support / Apoiar** tab (`Tab 5` in `/li`, or `/li support`) with a one-click copyable in-game Mail character field (**`Golddigger Tips`** on WoW: Forever PvP) and a **Fill in Mailbox / Preencher no Mail** button that automatically populates `SendMailNameEditBox` when a Mailbox is open.

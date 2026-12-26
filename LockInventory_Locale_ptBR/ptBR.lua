@@ -175,7 +175,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     BANK_REASON_NO_BAG = "sem bolsa equipada",
     BANK_REASON_FULL = "cheia",
     BANK_REASON_INCOMPATIBLE = "bolsa incompatível",
-    BANK_BTN_MOVE_TO = "Mover p/ (%d)",
+    BANK_BTN_MOVE_TO = "Enviar (%d)",
     BANK_BTN_MOVE_FROM = "Puxar (%d)",
     BANK_BTN_MOVE_TO_TITLE = "Lock Inventory — Mover para o Banco (%s)",
     BANK_BTN_MOVE_FROM_TITLE = "Lock Inventory — Puxar do Banco (%s)",
@@ -319,7 +319,17 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SET_PIN_KEYBIND = "Atalho do mouse para Fixar / Desfixar (Pin):",
     SET_BANK_FALLBACK = "Se a bolsa alvo no banco não estiver comprada / cheia:",
     SET_LANGUAGE = "Idioma (instale pacotes Locale para mais):",
+    SET_OPEN_DEBUG_LOG = "Ver / Copiar Log de Debug",
     LANG_AUTO = "Automático (Cliente)",
+
+    -- Debug Log Window
+    DEBUG_LOG_TITLE = "Lock Inventory — Log de Debug",
+    DEBUG_LOG_HINT = "Aperte Ctrl+C para copiar. Também fica salvo em WTF/Account/<CONTA>/SavedVariables/LockInventory.lua ao dar /reload.",
+    DEBUG_LOG_BTN_BANK = "Rodar Bank Debug",
+    DEBUG_LOG_BTN_SELECT = "Selecionar Tudo",
+    DEBUG_LOG_BTN_CLEAR = "Limpar Log",
+    DEBUG_LOG_CLEARED = "Log de debug limpo.",
+    DEBUG_LOG_SAVED_HINT = "Salvo em LockInventoryDB.debugLog (use /li log para copiar, ou /reload para gravar o SavedVariables no disco).",
 
     KEY_ALT_LEFT = "Alt + Clique Esquerdo",
     KEY_ALT_RIGHT = "Alt + Clique Direito",

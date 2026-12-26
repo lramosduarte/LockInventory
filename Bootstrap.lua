@@ -44,6 +44,9 @@ ns.RegisterCallback("LOCALE_CHANGED", function()
     if ns.ConfigFrame and ns.ConfigFrame.RefreshLocale then
         ns.ConfigFrame.RefreshLocale()
     end
+    if ns.DebugLogFrame and ns.DebugLogFrame.Refresh then
+        ns.DebugLogFrame.Refresh()
+    end
     RefreshAllViews()
 end)
 ns.RegisterCallback("BLOCK_MODE_CHANGED", function()
@@ -361,6 +364,23 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     if cmd == "sell" then
         ns.AutoSell.SellAll(false)
+
+    elseif cmd == "bankdebug" then
+        if ns.BankMove and ns.BankMove.DumpDebug then
+            ns.BankMove.DumpDebug()
+        end
+
+    elseif cmd == "log" or cmd == "logs" or cmd == "debuglog" then
+        local sub = (rest or ""):match("^%s*(%S+)")
+        if sub and sub:lower() == "clear" then
+            ns.ClearDebugLog()
+            ns.Print(ns.L.DEBUG_LOG_CLEARED)
+            if ns.DebugLogFrame and ns.DebugLogFrame.Refresh then
+                ns.DebugLogFrame.Refresh()
+            end
+        elseif ns.DebugLogFrame and ns.DebugLogFrame.Show then
+            ns.DebugLogFrame.Show()
+        end
 
     elseif cmd == "moveto" or cmd == "tobank" then
         local a1, a2 = (rest or ""):match("^%s*(%S+)%s*(%S*)")

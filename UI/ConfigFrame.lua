@@ -1557,6 +1557,18 @@ local function BuildSettingsControls(panel, startY, targetContainer)
     end)
     panel.langBtn = langBtn
 
+    y = y - 32
+    local debugLogBtn = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    debugLogBtn:SetSize(185, 22)
+    debugLogBtn:SetPoint("TOPLEFT", host, "TOPLEFT", 16, y)
+    debugLogBtn:SetText(ns.L.SET_OPEN_DEBUG_LOG)
+    debugLogBtn:SetScript("OnClick", function()
+        if ns.DebugLogFrame and ns.DebugLogFrame.Show then
+            ns.DebugLogFrame.Show()
+        end
+    end)
+    panel.debugLogBtn = debugLogBtn
+
     if targetContainer and targetContainer.SetHeight then
         targetContainer:SetHeight(math.max(1, -y + 40))
     end
@@ -1599,6 +1611,9 @@ local function RefreshSettingsTab(panel)
     end
     if panel.langBtn then
         panel.langBtn:SetText(ns.GetLocaleDisplayName(ns.GetLanguageSetting()))
+    end
+    if panel.debugLogBtn then
+        panel.debugLogBtn:SetText(ns.L.SET_OPEN_DEBUG_LOG)
     end
 end
 

@@ -1715,7 +1715,13 @@ do
     assertTrue(ns.BankButton.bar ~= nil and ns.BankButton.bar:IsShown(), "BankButton bar initialized and shown")
     assertTrue(ns.BankButton.moveToBtn ~= nil, "Move To button created")
     assertTrue(ns.BankButton.moveFromBtn ~= nil, "Move From button created")
+    assertTrue(ns.BankButton.modeBtn ~= nil, "Mode button created")
     assertTrue(ns.BankButton.fixPinsBtn ~= nil, "Fix Pins button created")
+    assertEq(ns.BankButton.targetBtn, nil, "Redundant target/main button removed from bank footer")
+    assertEq(ns.BankButton.fixPinsBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Bank Fix Pins uses Reposition icon")
+    assertEq(ns.BankButton.modeBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_MODE, "Bank Mode uses BankMode icon")
+    assertEq(ns.BankButton.moveToBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_TO, "Bank To uses BankTo icon")
+    assertEq(ns.BankButton.moveFromBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_FROM, "Bank From uses BankFrom icon")
 
     -- Slash commands
     SlashCmdList["LOCKINVENTORY"]("bank 4001 1")
@@ -1724,10 +1730,29 @@ do
     ns.BankButton.Update()
     assertTrue(ns.BankButton.moveToBtn:GetText():find("1") ~= nil, "BankButton Move To shows (1) item queued")
 
-    -- Target menu opens & switches target
-    ns.BankButton.ToggleMenu(ns.BankButton.targetBtn)
+    -- Target menu opens & switches target (anchored from modeBtn)
+    ns.BankButton.ToggleMenu(ns.BankButton.modeBtn)
     assertTrue(ns.BankButton.menu:IsShown(), "Bank target popup menu opens")
     ns.BankButton.HideMenu()
+
+    -- CycleTransferMode cycles ONLY between MATCH and ALL_ITEMS (simplified UI)
+    ns.BankMove.SetTransferMode("MATCH")
+    assertEq(ns.BankMove.CycleTransferMode(), "ALL_ITEMS", "CycleTransferMode MATCH -> ALL_ITEMS")
+    assertEq(ns.BankMove.CycleTransferMode(), "MATCH", "CycleTransferMode ALL_ITEMS -> MATCH")
+    ns.BankMove.SetTransferMode("RULES")
+
+    -- /li bankdebug persists to LockInventoryDB.debugLog & /li log opens copyable window
+    ns.ClearDebugLog()
+    SlashCmdList["LOCKINVENTORY"]("bankdebug")
+    assertTrue(ns.db.debugLog and #ns.db.debugLog >= 4, "bankdebug persists entries into LockInventoryDB.debugLog")
+    local logText = ns.GetDebugLogText()
+    assertTrue(logText:find("BankDebug:") ~= nil and logText:find("RawBagProbe:") ~= nil, "GetDebugLogText includes BankDebug and RawBagProbe")
+    SlashCmdList["LOCKINVENTORY"]("log")
+    assertTrue(ns.DebugLogFrame.frame ~= nil and ns.DebugLogFrame.frame:IsShown(), "/li log opens copyable DebugLogFrame")
+    assertTrue(tostring(ns.DebugLogFrame.frame.editBox:GetText()):find("BankDebug:") ~= nil, "DebugLogFrame editBox displays persisted log")
+    ns.DebugLogFrame.frame:Hide()
+    SlashCmdList["LOCKINVENTORY"]("log clear")
+    assertEq(#ns.db.debugLog, 0, "/li log clear empties LockInventoryDB.debugLog")
 
     SlashCmdList["LOCKINVENTORY"]("pin 4001")
     assertEq(ns.PositionLock.GetPinAtSlot(0, 1), 4001, "/li pin 4001 pinned item at Bag 0 Slot 1")
