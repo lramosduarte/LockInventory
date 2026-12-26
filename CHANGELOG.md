@@ -7,6 +7,7 @@
   - Covers Blizzard's bag clean-up button, so clicking it runs this sorter instead. Also available as `/li sort` and `LockInventoryAPI.SortBags()`.
   - New **Keep locked items in place when sorting bags** setting (on by default). The temporary unlock also releases items for sorting.
   - Sorting stops in combat or while a spell is waiting for a target.
+- **Blocked-Slot Padlock (`UI/BagOverlays.lua`):** The padlock shown on protected slots while a vendor is open or a destructive spell is targeting moved from the center to the top-left corner, so it no longer covers cooldown and stack count text.
 
 ## v0.6.1 (2026-12-25)
 - **Fixed Bank Move on Modern / WoW: Forever Bank UI & Added 1-Click Matching + Single/All Bag Modes:**
