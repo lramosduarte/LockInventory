@@ -74,6 +74,9 @@ local state = {
     bagSizes = {},  -- optional override per bagID (default 16 for bags, 28 for main bank)
     bagTypes = {},  -- optional bagType bitmask per bagID (e.g., 32 = Herb Bag)
     bagNames = {},  -- optional bag name per bagID
+    bagSlotFlags = {}, -- optional Blizzard bag slot flags [bag][flag] = true
+    sortRightToLeft = false,
+    backpackAutosortDisabled = false,
     spellTargeting = false,
     currentSpells = {},
     altDown = false,
@@ -85,21 +88,23 @@ local state = {
     cursor = nil, -- { "item", itemID, link, amount, srcBag, srcSlot, isSplit }
     bags = {},    -- [bag][slot] = { itemID, hyperlink, quality, stackCount, isLocked, hasNoValue, isQuest }
     items = {
-        -- [itemID] = { name, link, quality, sellPrice, classID, family, maxStack }
+        -- [itemID] = { name, link, quality, sellPrice, classID, family, maxStack, isCraftingReagent, subClassID, equipLoc, iLevel }
         [6948]  = { name = "Hearthstone", link = "|cffffffff|Hitem:6948::::::::60:::::|h[Hearthstone]|h|r", quality = 1, sellPrice = 0, classID = 15, maxStack = 1 },
+        [2901]  = { name = "Mining Pick", link = "|cffffffff|Hitem:2901::::::::60:::::|h[Mining Pick]|h|r", quality = 1, sellPrice = 10, classID = 2, maxStack = 1 },
         [1001]  = { name = "Worn Fur", link = "|cff9d9d9d|Hitem:1001::::::::60:::::|h[Worn Fur]|h|r", quality = 0, sellPrice = 250, classID = 15 },
         [1002]  = { name = "Lucky Grey Rock", link = "|cff9d9d9d|Hitem:1002::::::::60:::::|h[Lucky Grey Rock]|h|r", quality = 0, sellPrice = 100, classID = 15 },
-        [2001]  = { name = "Linen Cloth", link = "|cffffffff|Hitem:2001::::::::60:::::|h[Linen Cloth]|h|r", quality = 1, sellPrice = 50, classID = 7 },
-        [2002]  = { name = "Black Lotus", link = "|cff0070dd|Hitem:2002::::::::60:::::|h[Black Lotus]|h|r", quality = 3, sellPrice = 500, classID = 7, family = 32, maxStack = 20 },
-        [2003]  = { name = "Unprotected Herb", link = "|cffffffff|Hitem:2003::::::::60:::::|h[Unprotected Herb]|h|r", quality = 1, sellPrice = 80, classID = 7, family = 32, maxStack = 20 },
-        [2004]  = { name = "Arcanite Bar", link = "|cff1eff00|Hitem:2004::::::::60:::::|h[Arcanite Bar]|h|r", quality = 2, sellPrice = 400, classID = 7, maxStack = 20 },
-        [3001]  = { name = "Sword of Forever", link = "|cff1eff00|Hitem:3001::::::::60:::::|h[Sword of Forever]|h|r", quality = 2, sellPrice = 5000, classID = 2, maxStack = 1 },
-        [3002]  = { name = "Tank Shield", link = "|cff0070dd|Hitem:3002::::::::60:::::|h[Tank Shield]|h|r", quality = 3, sellPrice = 12000, classID = 4, maxStack = 1 },
-        [3003]  = { name = "Ring of Power", link = "|cff0070dd|Hitem:3003::::::::60:::::|h[Ring of Power]|h|r", quality = 3, sellPrice = 9000, classID = 4, maxStack = 1 },
-        [3004]  = { name = "ItemRack Trinket", link = "|cffa335ee|Hitem:3004::::::::60:::::|h[ItemRack Trinket]|h|r", quality = 4, sellPrice = 15000, classID = 4, maxStack = 1 },
-        [4001]  = { name = "Major Healing Potion", link = "|cffffffff|Hitem:4001::::::::60:::::|h[Major Healing Potion]|h|r", quality = 1, sellPrice = 300, classID = 0, maxStack = 20 },
+        [2001]  = { name = "Linen Cloth", link = "|cffffffff|Hitem:2001::::::::60:::::|h[Linen Cloth]|h|r", quality = 1, sellPrice = 50, classID = 7, subClassID = 5, isCraftingReagent = true },
+        [2002]  = { name = "Black Lotus", link = "|cff0070dd|Hitem:2002::::::::60:::::|h[Black Lotus]|h|r", quality = 3, sellPrice = 500, classID = 7, subClassID = 9, family = 32, maxStack = 20, isCraftingReagent = true },
+        [2003]  = { name = "Unprotected Herb", link = "|cffffffff|Hitem:2003::::::::60:::::|h[Unprotected Herb]|h|r", quality = 1, sellPrice = 80, classID = 7, subClassID = 9, family = 32, maxStack = 20, isCraftingReagent = true },
+        [2004]  = { name = "Arcanite Bar", link = "|cff1eff00|Hitem:2004::::::::60:::::|h[Arcanite Bar]|h|r", quality = 2, sellPrice = 400, classID = 7, subClassID = 7, maxStack = 20, isCraftingReagent = true },
+        [3001]  = { name = "Sword of Forever", link = "|cff1eff00|Hitem:3001::::::::60:::::|h[Sword of Forever]|h|r", quality = 2, sellPrice = 5000, classID = 2, subClassID = 7, equipLoc = "INVTYPE_WEAPON", iLevel = 60, maxStack = 1 },
+        [3002]  = { name = "Tank Shield", link = "|cff0070dd|Hitem:3002::::::::60:::::|h[Tank Shield]|h|r", quality = 3, sellPrice = 12000, classID = 4, subClassID = 6, equipLoc = "INVTYPE_SHIELD", iLevel = 65, maxStack = 1 },
+        [3003]  = { name = "Ring of Power", link = "|cff0070dd|Hitem:3003::::::::60:::::|h[Ring of Power]|h|r", quality = 3, sellPrice = 9000, classID = 4, subClassID = 0, equipLoc = "INVTYPE_FINGER", iLevel = 63, maxStack = 1 },
+        [3004]  = { name = "ItemRack Trinket", link = "|cffa335ee|Hitem:3004::::::::60:::::|h[ItemRack Trinket]|h|r", quality = 4, sellPrice = 15000, classID = 4, subClassID = 0, equipLoc = "INVTYPE_TRINKET", iLevel = 70, maxStack = 1 },
+        [4001]  = { name = "Major Healing Potion", link = "|cffffffff|Hitem:4001::::::::60:::::|h[Major Healing Potion]|h|r", quality = 1, sellPrice = 300, classID = 0, subClassID = 1, maxStack = 20 },
+        [4002]  = { name = "Roasted Quail", link = "|cffffffff|Hitem:4002::::::::60:::::|h[Roasted Quail]|h|r", quality = 1, sellPrice = 100, classID = 0, subClassID = 5, maxStack = 20 },
         [5001]  = { name = "Mysterious Quest Scroll", link = "|cffffffff|Hitem:5001::::::::60:::::|h[Mysterious Quest Scroll]|h|r", quality = 1, sellPrice = 50, classID = 12, maxStack = 1 },
-        [6001]  = { name = "BoE Trash Bracers", link = "|cff1eff00|Hitem:6001::::::::60:::::|h[BoE Trash Bracers]|h|r", quality = 2, sellPrice = 3500, classID = 4, maxStack = 1 },
+        [6001]  = { name = "BoE Trash Bracers", link = "|cff1eff00|Hitem:6001::::::::60:::::|h[BoE Trash Bracers]|h|r", quality = 2, sellPrice = 3500, classID = 4, subClassID = 1, equipLoc = "INVTYPE_WRIST", iLevel = 55, maxStack = 1 },
     },
     equipmentSets = {},
     buyback = {},
@@ -297,6 +302,15 @@ C_Container = {
     GetBagName = function(bag)
         return state.bagNames[bag]
     end,
+    GetSortBagsRightToLeft = function()
+        return state.sortRightToLeft == true
+    end,
+    GetBackpackAutosortDisabled = function()
+        return state.backpackAutosortDisabled == true
+    end,
+    GetBagSlotFlag = function(bag, flag)
+        return state.bagSlotFlags[bag] and state.bagSlotFlags[bag][flag] == true or false
+    end,
     GetContainerItemInfo = function(bag, slot)
         local item = state.bags[bag] and state.bags[bag][slot]
         if not item then return nil end
@@ -407,13 +421,13 @@ C_Item = {
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
         local m = id and state.items[id]
         if not m then return nil end
-        return m.name, m.link, m.quality, 60, 60, "", "", m.maxStack or 20, "", 134400, m.sellPrice, m.classID, 0
+        return m.name, m.link, m.quality, m.iLevel or 60, 60, "", "", m.maxStack or 20, m.equipLoc or "", 134400, m.sellPrice, m.classID, m.subClassID or 0, 0, m.expacID or 0, nil, m.isCraftingReagent == true
     end,
     GetItemInfoInstant = function(item)
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
         local m = id and state.items[id]
         if not m then return nil end
-        return id, "", "", "", 134400, m.classID, 0
+        return id, "", "", m.equipLoc or "", 134400, m.classID, m.subClassID or 0
     end,
     GetItemFamily = function(item)
         local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)"))
@@ -2053,7 +2067,10 @@ do
         end
     end
     ns.Guards.SetBypassMode("NONE")
-    S.protectQuestItems, S.sortKeepLocked = true, true
+    -- Verify new Blizzard-friendly defaults first: sortKeepLocked = false, sortSellLast = false
+    assertFalse(S.sortKeepLocked, "Default sortKeepLocked is false (compacts spaces, only pins stay fixed)")
+    assertFalse(S.sortSellLast, "Default sortSellLast is false (packs contiguously like Blizzard)")
+    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast = true, true, true
 
     local function Reset(sizes, types, bags)
         state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
@@ -2229,7 +2246,7 @@ do
     state.bags[0][2] = { itemID = 6001 } -- looted mid-sort into the destination
     FlushTimers(500)
     assertFalse(ns.BagSort.isSorting, "Finished after replanning")
-    assertEq(Layout(0), "3002x1 6001x1 4001x1 2001x1 - -", "New item included after replanning")
+    assertEq(Layout(0), "6001x1 3002x1 4001x1 2001x1 - -", "New item included after replanning")
 
     for _, flag in ipairs({ "inCombat", "spellTargeting" }) do
         Reset({ [0] = 6 }, nil, Three())
@@ -2253,13 +2270,13 @@ do
 
     -- Same when the new pin is on the destination of a pending swap
     Reset({ [0] = 4 }, nil, { [0] = {
-        [1] = { itemID = 6001 }, [2] = { itemID = 3002 }, [3] = { itemID = 2001 }, [4] = { itemID = 4001 },
+        [1] = { itemID = 3002 }, [2] = { itemID = 6001 }, [3] = { itemID = 2001 }, [4] = { itemID = 4001 },
     } })
     ns.BagSort.Sort()
     assertTrue(ns.PositionLock.PinSlot(0, 3), "Destination pinned while sorting")
     FlushTimers(500)
     assertFalse(ns.BagSort.isSorting, "Finished after the destination was pinned")
-    assertEq(Layout(0), "3002x1 6001x1 2001x1 4001x1", "Newly pinned destination is not swapped out")
+    assertEq(Layout(0), "6001x1 3002x1 2001x1 4001x1", "Newly pinned destination is not swapped out")
     ns.Database.ClearPinnedSlot(2001)
     ns.Database.UnlockItem(2001)
 
@@ -2363,7 +2380,216 @@ do
     ns.Guards.SetBypassMode("NONE")
 
     ns.Database.UnlockItem(3001)
+    S.sortKeepLocked, S.sortSellLast = false, false
     print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
+end
+
+-- Test Y: Reagent Bag empty routing, Blizzard-aligned sort, bag flags, RTL direction & v1->v2 migration
+do
+    local S = ns.db.settings
+    local origEnum = Enum
+    local origTotalBags = NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.sortRightToLeft, state.backpackAutosortDisabled, state.bagSlotFlags = false, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast = true, false, false
+
+    local function Reset(sizes, types, bags, flags)
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes = types or {}
+        state.bagSlotFlags = flags or {}
+        state.bags = bags
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+
+    -- 1. Reagent Bag completely EMPTY: crafting reagents move from general bags into Bag 5, non-reagents stay out
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = {
+        BagIndex = { ReagentBag = 5 },
+        BagSlotFlags = {
+            DisableAutoSort = 1,
+            PriorityEquipment = 2,
+            PriorityConsumables = 4,
+            PriorityTradeGoods = 8,
+            PriorityJunk = 16,
+            PriorityQuestItems = 32,
+        },
+    }
+    Reset({ [0] = 6, [5] = 4 }, { [5] = 0 }, {
+        [0] = {
+            [1] = { itemID = 1001 },            -- Grey junk (not a reagent)
+            [2] = { itemID = 2001, stackCount = 5 }, -- Linen Cloth (isCraftingReagent)
+            [3] = { itemID = 3001 },            -- Sword (not a reagent)
+            [4] = { itemID = 2004, stackCount = 3 }, -- Arcanite Bar (isCraftingReagent)
+            [5] = { itemID = 6948 },            -- Hearthstone (first in general bag!)
+            [6] = { itemID = 4001, stackCount = 2 }, -- Potion (not a reagent)
+        },
+        [5] = {}, -- Completely empty Reagent Bag!
+    })
+    assertTrue(ns.BagSort.Sort(), "Reagent Bag sort runs")
+    assertEq(Layout(5), "2001x5 2004x3 - -", "Crafting reagents moved into EMPTY Reagent Bag and sorted by subClassID")
+    assertEq(Layout(0), "6948x1 3001x1 4001x2 1001x1 - -", "General bag compacted: Hearthstone first, Equipment, Consumable, Grey last (no empty middle gap)")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after Reagent Bag sort")
+
+    -- 2. Reagent Bag detected even when Enum.BagIndex.ReagentBag is nil (WoW: Forever fallback via NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5 > 4)
+    Enum = { BagIndex = {}, BagSlotFlags = Enum.BagSlotFlags }
+    Reset({ [0] = 4, [5] = 2 }, { [5] = 0 }, {
+        [0] = { [1] = { itemID = 2001 }, [2] = { itemID = 3001 }, [3] = { itemID = 2004 } },
+        [5] = {},
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(5), "2001x1 2004x1", "Reagent Bag detected via NUM_TOTAL_EQUIPPED_BAG_SLOTS fallback")
+    assertEq(Layout(0), "3001x1 - - -", "Non-reagent stays in general bag")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Reagent Bag fallback")
+
+    -- 3. Herb Bag (bagType=32) + Reagent Bag (Bag 5): Herbs fill Herb Bag first (even pulling from Reagent Bag!), overflow goes to Reagent Bag
+    Enum.BagIndex.ReagentBag = 5
+    Reset({ [0] = 4, [1] = 1, [5] = 3 }, { [1] = 32, [5] = 0 }, {
+        [0] = { [1] = { itemID = 2003 }, [2] = { itemID = 2001 }, [3] = { itemID = 4001 } },
+        [1] = {}, -- Empty Herb Bag (1 slot)
+        [5] = { [1] = { itemID = 2002 } }, -- Black Lotus (quality 3 herb) currently in Reagent Bag
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(1), "2002x1", "Highest-priority herb (Black Lotus) fills Herb Bag first")
+    assertEq(Layout(5), "2001x1 2003x1 -", "Cloth + overflow herb fill Reagent Bag")
+    assertEq(Layout(0), "4001x1 - - -", "Potion remains in general bag")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Herb Bag + Reagent Bag")
+
+    -- 4. Default sortKeepLocked=false compacts around locked items, while Pinned slots stay fixed
+    ns.Database.LockItem(3001)
+    Reset({ [0] = 6 }, nil, {
+        [0] = { [2] = { itemID = 4001 }, [4] = { itemID = 3001 }, [6] = { itemID = 6948 } },
+    })
+    assertTrue(ns.PositionLock.PinSlot(0, 2), "Pin potion at slot 2")
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6948x1 4001x1 3001x1 - - -", "Locked sword compacts into slot 3 while pinned potion stays at slot 2")
+    ns.Database.ClearPinnedSlot(4001)
+    ns.Database.UnlockItem(4001)
+    ns.Database.UnlockItem(3001)
+
+    -- 5. Blizzard ordering: Hearthstone -> Essentials -> Equipment (class/subClass/equipLoc/quality/iLevel) -> Consumables (subClass) -> Junk
+    Reset({ [0] = 8 }, nil, {
+        [0] = {
+            [1] = { itemID = 1001 }, -- Grey junk
+            [2] = { itemID = 4002 }, -- Food (consumable subClass 5)
+            [3] = { itemID = 4001 }, -- Potion (consumable subClass 1)
+            [4] = { itemID = 2901 }, -- Mining Pick (default essential)
+            [5] = { itemID = 6948 }, -- Hearthstone
+            [6] = { itemID = 3003 }, -- Ring (armor subClass 0, quality 3)
+            [7] = { itemID = 3004 }, -- Trinket (armor subClass 0, quality 4)
+            [8] = { itemID = 3001 }, -- Sword (weapon class 2)
+        },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6948x1 2901x1 3001x1 3003x1 3004x1 4001x1 4002x1 1001x1", "Blizzard-aligned sort order (Hearthstone, Essentials, Weapon, Armor by equipLoc, Potion before Food, Junk last)")
+
+    -- 6. Blizzard Bag Slot Flags: DisableAutoSort ignores bag; PriorityEquipment / PriorityJunk route items + overflow
+    Reset({ [0] = 4, [1] = 2, [2] = 2, [3] = 2 }, nil, {
+        [0] = { [1] = { itemID = 1001 }, [2] = { itemID = 3001 }, [3] = { itemID = 4001 }, [4] = { itemID = 3002 } },
+        [1] = {}, -- PriorityEquipment
+        [2] = {}, -- PriorityJunk
+        [3] = { [2] = { itemID = 6001 } }, -- DisableAutoSort (must NOT be touched!)
+    }, {
+        [1] = { [Enum.BagSlotFlags.PriorityEquipment] = true },
+        [2] = { [Enum.BagSlotFlags.PriorityJunk] = true },
+        [3] = { [Enum.BagSlotFlags.DisableAutoSort] = true },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(1), "3001x1 3002x1", "PriorityEquipment bag receives equipment")
+    assertEq(Layout(2), "1001x1 -", "PriorityJunk bag receives grey junk")
+    assertEq(Layout(0), "4001x1 - - -", "Unfiltered bag receives remaining normal items")
+    assertEq(Layout(3), "- 6001x1", "DisableAutoSort bag is completely untouched")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Blizzard bag priority & ignore flags")
+
+    -- Backpack DisableAutoSort
+    state.backpackAutosortDisabled = true
+    Reset({ [0] = 3, [1] = 3 }, nil, {
+        [0] = { [3] = { itemID = 3001 } },
+        [1] = { [3] = { itemID = 4001 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- - 3001x1", "Backpack untouched when GetBackpackAutosortDisabled is true")
+    assertEq(Layout(1), "4001x1 - -", "Other bags still sort normally")
+    state.backpackAutosortDisabled = false
+
+    -- 7. Blizzard Reverse Cleanup direction (GetSortBagsRightToLeft = true)
+    state.sortRightToLeft = true
+    Reset({ [0] = 3, [1] = 3 }, nil, {
+        [0] = { [1] = { itemID = 4001 }, [2] = { itemID = 6948 } },
+        [1] = {},
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- - -", "RTL leaves Bag 0 empty when Bag 1 holds all items")
+    assertEq(Layout(1), "- 4001x1 6948x1", "RTL fills from Bag 1 last slot backwards")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable in RTL mode")
+    state.sortRightToLeft = false
+
+    -- 8. Randomized stress test with Reagent Bag + Herb Bag + Priority Flag + Pinned slot
+    math.randomseed(99)
+    local stressIds = { 1001, 2001, 2002, 2003, 2004, 3001, 3002, 4001, 4002, 5001, 6001, 6948 }
+    for _ = 1, 200 do
+        Reset({ [0] = 8, [1] = 6, [2] = 4, [5] = 6 }, { [2] = 32, [5] = 0 }, { [0] = {}, [1] = {}, [2] = {}, [5] = {} }, {
+            [1] = { [Enum.BagSlotFlags.PriorityEquipment] = true },
+        })
+        local before = {}
+        for _, bag in ipairs({ 0, 1, 2, 5 }) do
+            for s = 1, state.bagSizes[bag] do
+                if math.random() < 0.65 then
+                    local id
+                    if bag == 2 then
+                        id = math.random() < 0.5 and 2002 or 2003
+                    elseif bag == 5 then
+                        local rids = { 2001, 2002, 2003, 2004 }
+                        id = rids[math.random(#rids)]
+                    else
+                        id = stressIds[math.random(#stressIds)]
+                    end
+                    local max = (state.items[id] and state.items[id].maxStack) or 20
+                    local n = math.random(max)
+                    state.bags[bag][s] = { itemID = id, stackCount = n }
+                    before[id] = (before[id] or 0) + n
+                end
+            end
+        end
+        ns.BagSort.Sort()
+        for _, bag in ipairs({ 0, 1, 2, 5 }) do
+            for _, it in pairs(state.bags[bag]) do
+                before[it.itemID] = before[it.itemID] - (it.stackCount or 1)
+                if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
+                if bag == 5 then assertTrue(state.items[it.itemID].isCraftingReagent, "Only crafting reagents in Reagent Bag") end
+            end
+        end
+        for id, left in pairs(before) do assertEq(left, 0, "No units lost in stress test: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort with Reagent Bag + Herb Bag + Priority bag")
+    end
+
+    -- 9. One-time DB migration from v1 (v0.7.0) -> v2 switches sortKeepLocked to false once, preserving later user changes
+    LockInventoryDB.version = 1
+    LockInventoryDB.settings.sortKeepLocked = true
+    ns.Database.Init()
+    assertEq(LockInventoryDB.version, 2, "DB migrated to version 2")
+    assertFalse(ns.db.settings.sortKeepLocked, "v1->v2 migration switched sortKeepLocked to false")
+    ns.db.settings.sortKeepLocked = true
+    ns.Database.Init()
+    assertTrue(ns.db.settings.sortKeepLocked, "Subsequent reload preserves user choice for sortKeepLocked")
+    ns.db.settings.sortKeepLocked = false
+
+    -- Cleanup globals
+    Enum = origEnum
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = origTotalBags
+    state.bagSlotFlags = {}
+    state.sortRightToLeft = false
+    state.backpackAutosortDisabled = false
+    print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v2 migration")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

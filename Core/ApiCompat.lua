@@ -146,6 +146,122 @@ function Api.IsPlayerBagID(bag)
     return type(bag) == "number" and bag >= 0 and bag <= Api.GetMaxBagIndex()
 end
 
+function Api.IsReagentBag(bagID)
+    if type(bagID) ~= "number" then
+        return false
+    end
+    if Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag ~= nil then
+        return bagID == Enum.BagIndex.ReagentBag
+    end
+    -- Fallback when NUM_TOTAL_EQUIPPED_BAG_SLOTS includes Reagent Bag beyond NUM_BAG_SLOTS (e.g., 5 > 4)
+    if NUM_BAG_SLOTS and NUM_TOTAL_EQUIPPED_BAG_SLOTS and NUM_TOTAL_EQUIPPED_BAG_SLOTS > NUM_BAG_SLOTS then
+        return bagID > NUM_BAG_SLOTS and bagID <= NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    end
+    return false
+end
+
+function Api.IsCraftingReagent(item)
+    if not item then
+        return false
+    end
+    local name, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isCraftingReagent = Api.GetItemInfo(item)
+    if name == nil then
+        local id = ns.ExtractItemID(item)
+        if id then
+            Api.RequestLoadItemDataByID(id)
+        end
+        return false
+    end
+    return isCraftingReagent == true
+end
+
+function Api.CanItemFitInReagentBag(item, bagType)
+    if not item then
+        return false
+    end
+    if Api.IsCraftingReagent(item) then
+        return true
+    end
+    if bagType and bagType ~= 0 then
+        local itemID = ns.ExtractItemID(item) or item
+        return Api.CanItemFitInBag(itemID, bagType)
+    end
+    return false
+end
+
+function Api.GetSortBagsRightToLeft()
+    if C_Container and C_Container.GetSortBagsRightToLeft then
+        return C_Container.GetSortBagsRightToLeft() and true or false
+    end
+    if GetSortBagsRightToLeft then
+        return GetSortBagsRightToLeft() and true or false
+    end
+    return false
+end
+
+function Api.IsBagAutoSortDisabled(bagID)
+    if type(bagID) ~= "number" then
+        return false
+    end
+    if bagID == 0 then
+        if C_Container and C_Container.GetBackpackAutosortDisabled then
+            return C_Container.GetBackpackAutosortDisabled() and true or false
+        end
+        if GetBackpackAutosortDisabled then
+            return GetBackpackAutosortDisabled() and true or false
+        end
+        return false
+    end
+    if bagID >= 1 then
+        local flag = (Enum and Enum.BagSlotFlags and Enum.BagSlotFlags.DisableAutoSort)
+            or LE_BAG_FILTER_FLAG_IGNORE_CLEANUP
+        if flag ~= nil then
+            local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
+            if getter then
+                local ok, val = pcall(getter, bagID, flag)
+                if ok and val then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function Api.GetBagPriorityFlags(bagID)
+    if type(bagID) ~= "number" or bagID < 1 then
+        return nil
+    end
+    local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
+    if not getter then
+        return nil
+    end
+    local E = Enum and Enum.BagSlotFlags
+    local function HasFlag(enumKey, legacyGlobal)
+        local flag = (E and E[enumKey]) or legacyGlobal
+        if flag == nil then
+            return false
+        end
+        local ok, val = pcall(getter, bagID, flag)
+        return ok and val == true
+    end
+    local eq = HasFlag("PriorityEquipment", LE_BAG_FILTER_FLAG_EQUIPMENT)
+    local co = HasFlag("PriorityConsumables", LE_BAG_FILTER_FLAG_CONSUMABLES)
+    local tg = HasFlag("PriorityTradeGoods", LE_BAG_FILTER_FLAG_TRADE_GOODS)
+    local jk = HasFlag("PriorityJunk", LE_BAG_FILTER_FLAG_JUNK)
+    local qs = HasFlag("PriorityQuestItems", nil)
+    if eq or co or tg or jk or qs then
+        return {
+            equipment = eq,
+            consumables = co,
+            tradeGoods = tg,
+            junk = jk,
+            quest = qs,
+        }
+    end
+    return nil
+end
+
 function Api.IsBankBagID(bag)
     if type(bag) ~= "number" then
         return false
@@ -492,6 +608,33 @@ function Api.GetItemNameAndLink(itemID, fallbackLink)
         sellPrice = sellPrice or 0,
         classID = classID,
         subClassID = subClassID,
+    }
+end
+
+function Api.GetItemSortDetails(itemID, fallbackLink)
+    local query = fallbackLink or itemID
+    local name, link, quality, iLevel, _, _, _, maxStack, equipLoc, _, sellPrice, classID, subClassID, _, expacID, _, isCraftingReagent = Api.GetItemInfo(query)
+    if name == nil and itemID then
+        Api.RequestLoadItemDataByID(itemID)
+    end
+    if not classID or not equipLoc then
+        local _, _, _, instEquipLoc, _, instClassID, instSubClassID = Api.GetItemInfoInstant(query)
+        equipLoc = equipLoc or instEquipLoc
+        classID = classID or instClassID
+        subClassID = subClassID or instSubClassID
+    end
+    return {
+        itemID = itemID or ns.ExtractItemID(link or fallbackLink),
+        name = name or (fallbackLink and fallbackLink:match("%[(.-)%]")) or ("Item #" .. tostring(itemID)),
+        quality = quality,
+        iLevel = iLevel or 0,
+        maxStack = (type(maxStack) == "number" and maxStack > 0) and maxStack or nil,
+        equipLoc = equipLoc or "",
+        sellPrice = sellPrice,
+        classID = classID,
+        subClassID = subClassID,
+        expacID = expacID or 0,
+        isCraftingReagent = isCraftingReagent == true,
     }
 end
 

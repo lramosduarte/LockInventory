@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.1 (2026-12-27)
+- **Fixed Reagent Bag Routing & Blizzard-Aligned Bag Sort (`Core/BagSort.lua`, `Core/ApiCompat.lua`, `Core/Database.lua`):**
+  - **Fixed Empty Reagent Bag Bug:** Crafting reagents (`isCraftingReagent` + `bagType` fallback) are now moved from general bags into empty Reagent Bag slots (`Enum.BagIndex.ReagentBag` or `NUM_TOTAL_EQUIPPED_BAG_SLOTS > NUM_BAG_SLOTS` on WoW: Forever), rather than only merging when a partial stack was already inside. Specific profession bags (Herb, Enchanting, Mining, etc.) still take priority over the Reagent Bag, with overflow going to the Reagent Bag.
+  - **Compacts Empty Bag Spaces by Default:** Switched `sortKeepLocked` default to `false` (with a one-time v1→v2 migration) so only **pinned slots** (Position Lock / Ghost Pins) remain fixed while regular protected items compact cleanly into available slots. Re-enable **Keep locked items in place when sorting bags** in Settings if you prefer freezing all protected items.
+  - **Optional Sell-Last Sorting:** Added the **Sort grey & Auto-Sell items into the last bag slots** (`sortSellLast`) setting (`false` by default) so items pack contiguously without leaving empty gaps in the middle of your bags, while still sorting greys neatly at the end of the packed block.
+  - **Blizzard Sort Order, Bag Flags & Direction:** Updated sort comparator to place Hearthstone and essentials first, group equipment/consumables/reagents by `classID` → `subClassID` → `equipLoc` → `quality` → `iLevel`, respect Blizzard's **Ignore this bag** (`DisableAutoSort` / `GetBackpackAutosortDisabled`), bag category priorities (`PriorityEquipment`, `PriorityConsumables`, `PriorityTradeGoods`, `PriorityJunk`, `PriorityQuestItems`), and **Reverse Cleanup Bags** (`GetSortBagsRightToLeft`).
+  - Full `enUS` / `ptBR` localization parity and expanded unit tests (Test Y).
+
 ## v0.7.0 (2026-12-27)
 - **Lock-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
   - Sorts bags by category, quality and name without moving protected items (locked, equipment sets, quest items, `minKeep` reserves) or pinned slots, including empty Ghost Pins. Merges partial stacks and respects specialty bags.

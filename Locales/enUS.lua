@@ -305,6 +305,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_BLOCK_DISENCHANT = "Block Disenchant / Milling / Prospecting on protected items",
     SET_PIN_BLOCK_DRAG = "Block accidental dragging of pinned slots while Locked",
     SET_SORT_KEEP_LOCKED = "Keep locked items in place when sorting bags",
+    SET_SORT_SELL_LAST = "Sort grey & Auto-Sell items into the last bag slots",
     SET_BANK_MATCH_EXISTING = "Bank Move: also move items already present in destination bag",
     SET_BANK_PULL_ALL_BAG = "Bank Move From: pull all items when a specific bank bag is selected",
     SET_SHOW_BAG_ICONS = "Show padlock / set / coin icons on bag slots",

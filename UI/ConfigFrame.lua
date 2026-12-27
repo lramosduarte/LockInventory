@@ -1427,6 +1427,7 @@ local SETTINGS_CHECKBOXES = {
     { key = "blockDisenchant",      localeKey = "SET_BLOCK_DISENCHANT" },
     { key = "positionLockBlockDrag", localeKey = "SET_PIN_BLOCK_DRAG" },
     { key = "sortKeepLocked",       localeKey = "SET_SORT_KEEP_LOCKED" },
+    { key = "sortSellLast",         localeKey = "SET_SORT_SELL_LAST" },
     { key = "bankMatchExisting",    localeKey = "SET_BANK_MATCH_EXISTING" },
     { key = "bankMoveFromAllInBag", localeKey = "SET_BANK_PULL_ALL_BAG" },
     { key = "showBagIcons",         localeKey = "SET_SHOW_BAG_ICONS" },

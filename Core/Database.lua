@@ -19,7 +19,8 @@ local DEFAULT_SETTINGS = {
     showBankIcons = true,            -- Bank transfer badge on bag/bank slots
     showTooltipInfo = true,          -- Status lines in item tooltips
     positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
-    sortKeepLocked = true,           -- Bag sort leaves protected items in their slots
+    sortKeepLocked = false,          -- Only pinned slots stay fixed by default; enable to also keep locked items in place
+    sortSellLast = false,            -- Optionally place grey and Auto-Sell items in the last bag slots
     bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
     bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
     bankMoveFromAllInBag = true,     -- Pull all items when a specific bank bag is chosen for Move From (Rules mode)
@@ -96,6 +97,13 @@ function DB.Init()
     charDb.pinnedSlots = charDb.pinnedSlots or {}
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
+
+    -- One-time migration from v1 (v0.7.0): switch default sortKeepLocked to false so only
+    -- pinned slots remain fixed and empty bag spaces compact like Blizzard's sort.
+    if (db.version or 1) < 2 then
+        db.settings.sortKeepLocked = false
+        db.version = 2
+    end
 
     -- Simplify bank transfer mode to MATCH / ALL_ITEMS for now
     if db.settings.bankTransferMode == "RULES" then

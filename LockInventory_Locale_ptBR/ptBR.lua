@@ -310,6 +310,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SET_BLOCK_DISENCHANT = "Bloquear Desencantar / Moagem / Prospecção em itens protegidos",
     SET_PIN_BLOCK_DRAG = "Bloquear arraste acidental de slots fixados (Pin) enquanto Bloqueado",
     SET_SORT_KEEP_LOCKED = "Manter itens bloqueados no lugar ao organizar as bolsas",
+    SET_SORT_SELL_LAST = "Enviar itens cinzas e Auto-Sell para os últimos slots ao organizar",
     SET_BANK_MATCH_EXISTING = "Banco: também mover itens que já existem na bolsa de destino",
     SET_BANK_PULL_ALL_BAG = "Puxar do Banco: puxar todos os itens ao selecionar 1 bolsa específica",
     SET_SHOW_BAG_ICONS = "Mostrar ícones de cadeado / set / moeda nas bolsas",
