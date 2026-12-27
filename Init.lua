@@ -14,7 +14,7 @@ local function ResolveVersion()
     if type(ver) == "string" and ver ~= "" and not ver:find("@project%-version@") then
         return (ver:gsub("^[vV]", ""))
     end
-    return "0.6.5"
+    return "0.6.6"
 end
 
 ns.version = ResolveVersion()

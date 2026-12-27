@@ -34,7 +34,6 @@ UI\BagSortButton.lua
 UI\MerchantButton.lua
 UI\BankButton.lua
 UI\DebugLogFrame.lua
-UI\SupportPopup.lua
 UI\ConfigFrame.lua
 
 Bootstrap.lua
