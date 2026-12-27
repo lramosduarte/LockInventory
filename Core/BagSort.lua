@@ -43,12 +43,21 @@ end
 
 -- 0: normal item, 1: grey item, 2: Auto-Sell list item. Ranks above 0 go to the last slots.
 -- Judged per item, not per slot, so the rank cannot change while stacks move.
-local function GetSellRank(itemID, link, quality)
-    local listed = ns.Database.IsInAutoSellList(itemID)
-    if not listed and quality ~= 0 then
+-- Follows the same rules as Protection.GetAutoSellAmount.
+local function GetSellRank(info, quality)
+    local listed = ns.Database.IsInAutoSellList(info.itemID)
+    if not listed and not (ns.db.settings.sellGreyItems and quality == 0) then
         return 0
     end
-    if ns.Protection.GetItemPolicy(nil, nil, itemID, link).mode == "FULL" then
+    if info.hasNoValue then
+        return 0
+    end
+    -- nil until the client has cached the item
+    local sellPrice = select(11, ns.Api.GetItemInfo(info.hyperlink or info.itemID))
+    if sellPrice ~= nil and sellPrice <= 0 then
+        return 0
+    end
+    if ns.Protection.GetItemPolicy(nil, nil, info.itemID, info.hyperlink).mode == "FULL" then
         return 0 -- protection always wins over selling
     end
     return listed and 2 or 1
@@ -69,7 +78,7 @@ local function BuildStack(info)
         category = CATEGORY_ORDER[category] or 99,
         classID = meta.classID or 99,
         quality = quality or 0,
-        sellRank = GetSellRank(info.itemID, info.hyperlink, quality),
+        sellRank = GetSellRank(info, quality),
         name = meta.name or "",
     }
 end
@@ -144,14 +153,15 @@ function BagSort.BuildPlan(held)
         })
     end
 
-    -- 1. Merge partial stacks, filling the ones in specialty bags first
+    -- 1. Merge partial stacks, filling the ones in specialty bags first.
+    -- Items to sell fill the ones in general bags first, so they leave specialty bags.
     local partials, partialOrder = {}, {}
-    local function CollectPartials(wantGeneral)
+    local function CollectPartials(wantGeneral, wantSell)
         for _, group in ipairs(groups) do
             if (group.key == 0) == wantGeneral then
                 for _, cell in ipairs(group.cells) do
                     local st = cell.stack
-                    if st and st.count < st.maxStack then
+                    if st and st.count < st.maxStack and (st.sellRank > 0) == wantSell then
                         if not partials[st.mergeKey] then
                             partials[st.mergeKey] = {}
                             table.insert(partialOrder, st.mergeKey)
@@ -162,8 +172,10 @@ function BagSort.BuildPlan(held)
             end
         end
     end
-    CollectPartials(false)
-    CollectPartials(true)
+    CollectPartials(false, false)
+    CollectPartials(true, false)
+    CollectPartials(true, true)
+    CollectPartials(false, true)
     for _, mergeKey in ipairs(partialOrder) do
         local cells = partials[mergeKey]
         local first, last = 1, #cells

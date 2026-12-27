@@ -9,6 +9,22 @@ ns.BagSortButton = BagSortBtn
 BagSortBtn.cover = nil
 BagSortBtn.fallbacks = {}
 
+-- Describes what a click will move right now, including any temporary unlock
+local function GetTooltipText()
+    local mode = ns.Guards and ns.Guards.GetBypassMode() or "NONE"
+    local keepLocked = ns.db and ns.db.settings.sortKeepLocked
+    if mode == "ALL" or (mode == "PROTECTED" and not keepLocked) then
+        return ns.L.SORT_TOOLTIP_UNLOCKED
+    elseif not keepLocked then
+        return ns.L.SORT_TOOLTIP_ALL
+    elseif mode == "QUEST" then
+        return ns.L.SORT_TOOLTIP_UNLOCKED_QUEST
+    elseif mode == "PROTECTED" then
+        return ns.L.SORT_TOOLTIP_UNLOCKED_PROTECTED
+    end
+    return ns.L.SORT_TOOLTIP_KEEP
+end
+
 local function ShowTooltip(self)
     if not GameTooltip then
         return
@@ -16,8 +32,7 @@ local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(ns.L.SORT_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
-    local keepLocked = ns.db and ns.db.settings.sortKeepLocked
-    GameTooltip:AddLine(keepLocked and ns.L.SORT_TOOLTIP_KEEP or ns.L.SORT_TOOLTIP_ALL, 1, 1, 1, true)
+    GameTooltip:AddLine(GetTooltipText(), 1, 1, 1, true)
     GameTooltip:Show()
 end
 

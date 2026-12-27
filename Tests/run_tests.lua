@@ -2137,6 +2137,38 @@ do
     ns.BagSort.Sort()
     assertEq(Layout(0) .. " / " .. Layout(1), "- - - 2003x1 / 2002x1 -", "Herb to sell stays in the general bag")
 
+    -- Partial stacks to sell merge into the general bag, not the specialty bag
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2003, stackCount = 5 }, [2] = { itemID = 2002, stackCount = 5 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 4 }, [2] = { itemID = 2002, stackCount = 4 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0) .. " / " .. Layout(1), "- - - 2003x9 / 2002x9 -", "Stacks to sell leave the herb bag when merging")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after merging stacks to sell")
+
+    -- Greys follow the sellGreyItems setting; the Auto-Sell list does not depend on it
+    local function Junk(noValue)
+        return { [0] = { [1] = { itemID = 1001, hasNoValue = noValue }, [2] = { itemID = 6001, hasNoValue = noValue } } }
+    end
+    S.sellGreyItems = false
+    Reset({ [0] = 5 }, nil, Junk())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "1001x1 - - - 6001x1", "Greys sort as normal items when greys are not sold")
+    S.sellGreyItems = true
+
+    -- Items a vendor will not buy are not items to sell
+    Reset({ [0] = 5 }, nil, Junk(true))
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001x1 1001x1 - - -", "hasNoValue items sort as normal items")
+    local greyPrice = state.items[1001].sellPrice
+    state.items[1001].sellPrice = 0
+    Reset({ [0] = 5 }, nil, Junk())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "1001x1 - - - 6001x1", "Zero-price items sort as normal items")
+    state.items[1001].sellPrice = greyPrice
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 9998, quality = 0 } } })
+    assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 5, "An uncached grey still counts as an item to sell")
+
     -- A full bag still sorts
     Reset({ [0] = 3 }, nil, { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 }, [3] = { itemID = 2001 } } })
     ns.BagSort.Sort()
@@ -2272,6 +2304,26 @@ do
     state.bags[0] = { [4] = { itemID = 2001 } }
     SlashCmdList["LOCKINVENTORY"]("sort")
     assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
+
+    -- Tooltip says what the current unlock mode and setting will move
+    local oldTooltip, line = GameTooltip, nil
+    GameTooltip = setmetatable({ AddLine = function(_, text) line = text end }, {
+        __index = function() return function() end end,
+    })
+    for _, case in ipairs({
+        { true, "NONE", "KEEP" }, { true, "ALL", "UNLOCKED" },
+        { true, "QUEST", "UNLOCKED_QUEST" }, { true, "PROTECTED", "UNLOCKED_PROTECTED" },
+        { false, "NONE", "ALL" }, { false, "ALL", "UNLOCKED" },
+        { false, "QUEST", "ALL" }, { false, "PROTECTED", "UNLOCKED" },
+    }) do
+        S.sortKeepLocked = case[1]
+        ns.Guards.SetBypassMode(case[2])
+        cover._scripts.OnEnter(cover)
+        assertEq(line, ns.L["SORT_TOOLTIP_" .. case[3]], "Sort tooltip: keep=" .. tostring(case[1]) .. " mode=" .. case[2])
+    end
+    GameTooltip = oldTooltip
+    S.sortKeepLocked = true
+    ns.Guards.SetBypassMode("NONE")
 
     ns.Database.UnlockItem(3001)
     print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")

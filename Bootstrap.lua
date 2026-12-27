@@ -41,7 +41,9 @@ end
 ns.RegisterCallback("DB_CHANGED", RefreshAllViews)
 ns.RegisterCallback("SETTINGS_CHANGED", RefreshAllViews)
 ns.RegisterCallback("LOCALE_CHANGED", function()
-    ns.BagSortButton.Update()
+    if ns.BagSortButton then
+        ns.BagSortButton.Update()
+    end
     if ns.ConfigFrame and ns.ConfigFrame.RefreshLocale then
         ns.ConfigFrame.RefreshLocale()
     end
@@ -164,7 +166,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.BagOverlays.InstallHooks()
         ns.Tooltip.InstallHooks()
         ns.BagLockButton.Init()
-        ns.BagSortButton.Init()
+        if ns.BagSortButton then
+            ns.BagSortButton.Init()
+        end
         ns.MerchantButton.Init()
         if ns.BankButton then
             ns.BankButton.Init()
@@ -179,7 +183,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if ns.BagLockButton then
             ns.BagLockButton.Init()
         end
-        ns.BagSortButton.Init()
+        if ns.BagSortButton then
+            ns.BagSortButton.Init()
+        end
         if ns.BankButton then
             ns.BankButton.Init()
         end

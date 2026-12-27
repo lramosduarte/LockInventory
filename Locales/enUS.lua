@@ -145,6 +145,9 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
     SORT_TOOLTIP_KEEP = "Sorts your bags. Locked, quest and pinned items stay in their slots.",
     SORT_TOOLTIP_ALL = "Sorts your bags, including locked items. Pinned slots stay in place.",
+    SORT_TOOLTIP_UNLOCKED = "Sorts your bags. Temporary unlock is active: locked, quest and pinned items will move too.",
+    SORT_TOOLTIP_UNLOCKED_QUEST = "Sorts your bags. Temporary unlock is active: quest items will move too. Locked and pinned items stay in their slots.",
+    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Sorts your bags. Temporary unlock is active: locked and pinned items will move too. Quest items stay in their slots.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",

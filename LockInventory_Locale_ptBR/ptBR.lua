@@ -150,6 +150,9 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
     SORT_TOOLTIP_KEEP = "Organiza as bolsas. Itens bloqueados, de missão e fixados ficam nos seus slots.",
     SORT_TOOLTIP_ALL = "Organiza as bolsas, incluindo itens bloqueados. Slots fixados ficam no lugar.",
+    SORT_TOOLTIP_UNLOCKED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados, de missão e fixados também serão movidos.",
+    SORT_TOOLTIP_UNLOCKED_QUEST = "Organiza as bolsas. Desbloqueio temporário ativo: itens de missão também serão movidos. Itens bloqueados e fixados ficam nos seus slots.",
+    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados e fixados também serão movidos. Itens de missão ficam nos seus slots.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",
