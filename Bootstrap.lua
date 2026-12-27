@@ -41,6 +41,9 @@ end
 ns.RegisterCallback("DB_CHANGED", RefreshAllViews)
 ns.RegisterCallback("SETTINGS_CHANGED", RefreshAllViews)
 ns.RegisterCallback("LOCALE_CHANGED", function()
+    if ns.BagSortButton then
+        ns.BagSortButton.Update()
+    end
     if ns.ConfigFrame and ns.ConfigFrame.RefreshLocale then
         ns.ConfigFrame.RefreshLocale()
     end
@@ -75,6 +78,12 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function()
     if ns.ConfigFrame then
         ns.ConfigFrame.Refresh()
     end
+end)
+ns.RegisterCallback("BAGS_SORTED", function()
+    -- Overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
+    ns.EquipmentSets.Refresh()
+    ns.PositionLock.RebuildIndex()
+    RefreshAllViews()
 end)
 ns.RegisterCallback("SHARE_RECEIVED", function(offer)
     if not offer or not offer.decoded then
@@ -126,6 +135,9 @@ end
 function LockInventoryAPI.FixPins(scope)
     return ns.PositionLock and ns.PositionLock.FixPins(scope) or false
 end
+function LockInventoryAPI.SortBags()
+    return ns.BagSort and ns.BagSort.Sort() or false
+end
 function LockInventoryAPI.SetBankTarget(itemID, targetKey, scope)
     return ns.Database and ns.Database.SetLockedItemBankTarget(itemID, targetKey, scope) or false
 end
@@ -154,6 +166,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         ns.BagOverlays.InstallHooks()
         ns.Tooltip.InstallHooks()
         ns.BagLockButton.Init()
+        if ns.BagSortButton then
+            ns.BagSortButton.Init()
+        end
         ns.MerchantButton.Init()
         if ns.BankButton then
             ns.BankButton.Init()
@@ -167,6 +182,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
         if ns.BagLockButton then
             ns.BagLockButton.Init()
+        end
+        if ns.BagSortButton then
+            ns.BagSortButton.Init()
         end
         if ns.BankButton then
             ns.BankButton.Init()
@@ -185,6 +203,11 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if (ns.AutoSell and ns.AutoSell.isSelling)
             or (ns.BankMove and ns.BankMove.isMoving)
             or (ns.PositionLock and ns.PositionLock.isFixing) then
+            return
+        end
+        if ns.BagSort and ns.BagSort.isSorting then
+            -- Set items may be moving; keep their slot-based protection current
+            ns.EquipmentSets.Refresh()
             return
         end
         -- Performance optimization: avoid scanning equipment sets & bag UI while in combat or when all containers are closed
@@ -229,7 +252,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
 
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED" then
-        if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
+        if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
             return
         end
         if ns.BankButton and ns.Api.IsBankOpen() then
@@ -353,6 +376,9 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     if cmd == "sell" then
         ns.AutoSell.SellAll(false)
+
+    elseif cmd == "sort" then
+        ns.BagSort.Sort()
 
     elseif cmd == "bankdebug" then
         if ns.BankMove and ns.BankMove.DumpDebug then

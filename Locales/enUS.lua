@@ -135,6 +135,20 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
     BAG_FIX_PINS_TOOLTIP_HINT = "Click: Restore misplaced pinned items back to their pinned slots.",
 
+    -- Bag Sort
+    SORT_BTN = "Sort",
+    SORT_DONE = "Bags sorted (%d move(s)).",
+    SORT_NONE = "Bags are already sorted.",
+    SORT_COMBAT = "Cannot sort bags during combat.",
+    SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
+    SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
+    SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
+    SORT_TOOLTIP_KEEP = "Sorts your bags. Locked, quest and pinned items stay in their slots.",
+    SORT_TOOLTIP_ALL = "Sorts your bags, including locked items. Pinned slots stay in place.",
+    SORT_TOOLTIP_UNLOCKED = "Sorts your bags. Temporary unlock is active: locked, quest and pinned items will move too.",
+    SORT_TOOLTIP_UNLOCKED_QUEST = "Sorts your bags. Temporary unlock is active: quest items will move too. Locked and pinned items stay in their slots.",
+    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Sorts your bags. Temporary unlock is active: locked and pinned items will move too. Quest items stay in their slots.",
+
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
     BANK_TARGET_ALL = "All Bags",
@@ -290,6 +304,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_BLOCK_DELETE = "Block deleting/destroying protected items",
     SET_BLOCK_DISENCHANT = "Block Disenchant / Milling / Prospecting on protected items",
     SET_PIN_BLOCK_DRAG = "Block accidental dragging of pinned slots while Locked",
+    SET_SORT_KEEP_LOCKED = "Keep locked items in place when sorting bags",
     SET_BANK_MATCH_EXISTING = "Bank Move: also move items already present in destination bag",
     SET_BANK_PULL_ALL_BAG = "Bank Move From: pull all items when a specific bank bag is selected",
     SET_SHOW_BAG_ICONS = "Show padlock / set / coin icons on bag slots",
@@ -325,5 +340,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

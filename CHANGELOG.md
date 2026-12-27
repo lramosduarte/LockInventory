@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- **Lock-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
+  - Sorts bags by category, quality and name without moving protected items (locked, equipment sets, quest items, `minKeep` reserves) or pinned slots, including empty Ghost Pins. Merges partial stacks and respects specialty bags.
+  - Grey items and items on the Auto-Sell list go to the last bag slots (greys first, Auto-Sell items at the very end). Greys sort as normal items when `sellGreyItems` is off, and so do items a vendor will not buy.
+  - Covers Blizzard's bag clean-up button, so clicking it runs this sorter instead. Also available as `/li sort` and `LockInventoryAPI.SortBags()`.
+  - New **Keep locked items in place when sorting bags** setting (on by default). The temporary unlock also releases items for sorting, and the button tooltip says which ones.
+  - Sorting stops in combat or while a spell is waiting for a target.
+- **Blocked-Slot Padlock (`UI/BagOverlays.lua`):** The padlock shown on protected slots while a vendor is open or a destructive spell is targeting moved from the center to the top-left corner, so it no longer covers cooldown and stack count text.
+
 ## v0.6.6 (2026-12-26)
 - **Compliance Cleanup:** Removed the in-game tip/support tab, popup card, Mailbox auto-fill, and README solicitation section to stay strictly compliant with game rules.
 

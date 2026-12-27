@@ -140,6 +140,20 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     PIN_FIX_TOOLTIP_HINT = "Clique Esquerdo: Restaurar Bolsas e Banco  |  Clique Direito: Apenas Banco",
     BAG_FIX_PINS_TOOLTIP_HINT = "Clique: Restaurar itens fixados (Pins) fora do lugar para seus slots originais.",
 
+    -- Organizar Bolsas
+    SORT_BTN = "Organizar",
+    SORT_DONE = "Bolsas organizadas (%d movimento(s)).",
+    SORT_NONE = "As bolsas já estão organizadas.",
+    SORT_COMBAT = "Não é possível organizar as bolsas em combate.",
+    SORT_BUSY = "Não é possível agora: conclua antes a ação nas bolsas, o item no cursor ou o feitiço.",
+    SORT_STOPPED = "A organização parou antes de terminar. Tente novamente em instantes.",
+    SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
+    SORT_TOOLTIP_KEEP = "Organiza as bolsas. Itens bloqueados, de missão e fixados ficam nos seus slots.",
+    SORT_TOOLTIP_ALL = "Organiza as bolsas, incluindo itens bloqueados. Slots fixados ficam no lugar.",
+    SORT_TOOLTIP_UNLOCKED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados, de missão e fixados também serão movidos.",
+    SORT_TOOLTIP_UNLOCKED_QUEST = "Organiza as bolsas. Desbloqueio temporário ativo: itens de missão também serão movidos. Itens bloqueados e fixados ficam nos seus slots.",
+    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados e fixados também serão movidos. Itens de missão ficam nos seus slots.",
+
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",
     BANK_TARGET_ALL = "Todas as Bolsas",
@@ -295,6 +309,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SET_BLOCK_DELETE = "Bloquear exclusão/destruição de itens protegidos",
     SET_BLOCK_DISENCHANT = "Bloquear Desencantar / Moagem / Prospecção em itens protegidos",
     SET_PIN_BLOCK_DRAG = "Bloquear arraste acidental de slots fixados (Pin) enquanto Bloqueado",
+    SET_SORT_KEEP_LOCKED = "Manter itens bloqueados no lugar ao organizar as bolsas",
     SET_BANK_MATCH_EXISTING = "Banco: também mover itens que já existem na bolsa de destino",
     SET_BANK_PULL_ALL_BAG = "Puxar do Banco: puxar todos os itens ao selecionar 1 bolsa específica",
     SET_SHOW_BAG_ICONS = "Mostrar ícones de cadeado / set / moeda nas bolsas",
@@ -330,5 +345,5 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     KEY_DISABLED = "Desativado",
 
     -- Slash help
-    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li moveto [bolsa] | /li movefrom [bolsa] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <alvo> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li sort | /li moveto [bolsa] | /li movefrom [bolsa] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <alvo> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

@@ -912,6 +912,10 @@ local function ExecuteQueue(queue, direction, fallbackCount)
         ns.Warn(ns.L.BANK_MOVE_COMBAT)
         return false, 0, 0
     end
+    if ns.BagSort and ns.BagSort.isSorting then
+        ns.Warn(ns.L.SORT_BUSY)
+        return false, 0, 0
+    end
     if BankMove.isMoving then
         ns.Print(ns.L.BANK_MOVE_IN_PROGRESS)
         return false, 0, 0

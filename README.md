@@ -41,6 +41,10 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 - **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
   - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Shift + Left Click` by default, in `/li → Protected`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
   - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves while Locked; **Fix Pins** restores misplaced pinned items back to their slots in one click.
+- **Lock-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
+  - Covers Blizzard's bag clean-up button with one that sorts around protected items and pinned slots instead of moving them. Protected items can be released for sorting in **Settings** or with the temporary unlock.
+  - Grey items and items on the Auto-Sell list go to the last bag slots, away from everything else. Fully protected items, items without a vendor price, and greys while selling greys is turned off sort as normal items.
+  - Blizzard's own sort is not replaced, so another addon or macro that calls `C_Container.SortBags()` directly can still move locked items.
 - **Smart Bank Move (`Core/BankMove.lua` & `UI/BankButton.lua`):**
   - Docks a compact **Bank Bar** onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, **Transfer Mode** (**`Match`** / **`All`** / **`Rules`**), **Bag / Bank Filter** (**All Bags** or a specific **Inventory Bag** / **Bank Bag or Tab**), and **`Fix Pins`**, complete with itemized hover previews.
   - **`Match` (default):** 1-click moves all items in common between Inventory and Bank (any item type, either direction), stacking cleanly onto existing stacks first.
@@ -92,6 +96,7 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | **Pin / Unpin slot (Position Lock)** | `Ctrl + Shift + Left Click` |
 | **Toggle temporary protection Lock / Unlock (All)** | `Left Click` on `Locked` / `Unlocked` padlock button in Bag window |
 | **Choose unlock mode (All / Quests / Protected) or Fix Pins** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
+| **Sort bags (locked items stay in place)** | `Left Click` on the bag clean-up (broom) button |
 | **Move items To / From Bank** | `Left Click` on `Move To (N)` / `Move From (N)` on Bank bar (`Right Click` to pick target bag/options) |
 | **Sell queued items at vendor** | `Left Click` on `Sell (N)` button in Merchant window |
 | **Open Lock Inventory** | `Right Click` on Merchant `Sell (N)` button (or via Bag padlock menu) |
@@ -103,6 +108,7 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | `/li` or `/lockinv` or `/lockinventory` | Open / close the main Lock Inventory window |
 | `/li sell` | Sell all queued items (requires an open merchant window) |
+| `/li sort` | Sort bags without moving protected items or pinned slots |
 | `/li moveto [bag]` | Move matching/ruled items from bags to bank (optional target: `all`, `main`, `1`–`7`) |
 | `/li movefrom [bag]` | Restock or pull items from bank to bags (optional target: `all`, `main`, `1`–`7`) |
 | `/li pin <ItemLink or ItemID> [end]` | Pin an item to its current Bag/Bank slot (optional `end` for From-End pinning) |

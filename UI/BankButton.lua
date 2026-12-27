@@ -750,7 +750,7 @@ function BankBtn.Update()
     if not BankBtn.bar or not ns.Api.IsBankOpen() then
         return
     end
-    if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) then
+    if (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
         return
     end
 

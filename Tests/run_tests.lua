@@ -2037,4 +2037,333 @@ do
     print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
+-- Test X: Lock-aware bag sort
+do
+    local S = ns.db.settings
+    state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.equipmentSets = {}
+    ItemRackUser = nil
+    for itemID in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(itemID) end
+    for id in pairs(state.items) do
+        if id ~= 6948 then
+            while ns.Database.UnlockItem(id) do end
+            ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
+            ns.Database.RemoveAutoSellItem(id, "CHARACTER")
+        end
+    end
+    ns.Guards.SetBypassMode("NONE")
+    S.protectQuestItems, S.sortKeepLocked = true, true
+
+    local function Reset(sizes, types, bags)
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes = types or {}
+        state.bags = bags
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+
+    -- Locked sword and quest item stay; the rest merges and sorts around them
+    ns.Database.LockItem(3001)
+    local function Mixed()
+        return { [0] = {
+            [1] = { itemID = 2001, stackCount = 5 },
+            [2] = { itemID = 3001 },
+            [4] = { itemID = 4001, stackCount = 3 },
+            [5] = { itemID = 5001, isQuest = true },
+            [6] = { itemID = 2001, stackCount = 18 },
+            [7] = { itemID = 3002 },
+        } }
+    end
+    Reset({ [0] = 8 }, nil, Mixed())
+    assertTrue(ns.BagSort.Sort(), "Sort runs")
+    assertEq(Layout(0), "3002x1 3001x1 4001x3 2001x20 5001x1 2001x3 - -", "Sorted around locked and quest items")
+    assertFalse(ns.BagSort.isSorting, "Sort finished")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "A sorted bag needs no further moves")
+
+    -- Setting off, or a temporary unlock, releases locked items
+    S.sortKeepLocked = false
+    Reset({ [0] = 8 }, nil, Mixed())
+    ns.BagSort.Sort()
+    local released = "3001x1 3002x1 4001x3 2001x20 2001x3 5001x1 - -"
+    assertEq(Layout(0), released, "Setting off sorts everything")
+    S.sortKeepLocked = true
+    ns.Guards.SetBypassMode("ALL")
+    Reset({ [0] = 8 }, nil, Mixed())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), released, "Temporary unlock sorts everything")
+    ns.Guards.SetBypassMode("NONE")
+
+    -- Ghost Pin: an empty pinned slot stays empty
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 6001 } } })
+    assertTrue(ns.PositionLock.PinSlot(0, 1), "Pin set")
+    state.bags[0] = { [4] = { itemID = 2001 }, [5] = { itemID = 4001 } }
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- 4001x1 2001x1 - -", "Ghost Pin slot stays reserved")
+    ns.Database.ClearPinnedSlot(6001)
+
+    -- Specialty bag: herbs go in, nothing else does
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2001 }, [2] = { itemID = 2003 }, [4] = { itemID = 4001 } },
+        [1] = { [2] = { itemID = 2002 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "4001x1 2001x1 - -", "General bag sorted")
+    assertEq(Layout(1), "2002x1 2003x1", "Herb bag holds only herbs")
+
+    -- Grey and Auto-Sell items go to the last slots, across bags and around held slots
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    ns.Database.AddAutoSellItem(2003, nil, "CHARACTER")
+    Reset({ [0] = 4, [1] = 6 }, nil, {
+        [0] = { [1] = { itemID = 1001 }, [2] = { itemID = 6001 }, [3] = { itemID = 2001 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 5 }, [3] = { itemID = 4001 }, [5] = { itemID = 3001 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "4001x1 2001x1 - -", "Normal items first")
+    assertEq(Layout(1), "- - 1001x1 6001x1 3001x1 2003x5", "Greys, then Auto-Sell items, in the last slots")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with items to sell")
+
+    -- Items to sell stay out of specialty bags
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2003 }, [2] = { itemID = 2002 } }, [1] = {},
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0) .. " / " .. Layout(1), "- - - 2003x1 / 2002x1 -", "Herb to sell stays in the general bag")
+
+    -- Partial stacks to sell merge into the general bag, not the specialty bag
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2003, stackCount = 5 }, [2] = { itemID = 2002, stackCount = 5 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 4 }, [2] = { itemID = 2002, stackCount = 4 } },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0) .. " / " .. Layout(1), "- - - 2003x9 / 2002x9 -", "Stacks to sell leave the herb bag when merging")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after merging stacks to sell")
+
+    -- Greys follow the sellGreyItems setting; the Auto-Sell list does not depend on it
+    local function Junk(noValue)
+        return { [0] = { [1] = { itemID = 1001, hasNoValue = noValue }, [2] = { itemID = 6001, hasNoValue = noValue } } }
+    end
+    S.sellGreyItems = false
+    Reset({ [0] = 5 }, nil, Junk())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "1001x1 - - - 6001x1", "Greys sort as normal items when greys are not sold")
+    S.sellGreyItems = true
+
+    -- Items a vendor will not buy are not items to sell
+    Reset({ [0] = 5 }, nil, Junk(true))
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001x1 1001x1 - - -", "hasNoValue items sort as normal items")
+    local greyPrice = state.items[1001].sellPrice
+    state.items[1001].sellPrice = 0
+    Reset({ [0] = 5 }, nil, Junk())
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "1001x1 - - - 6001x1", "Zero-price items sort as normal items")
+    state.items[1001].sellPrice = greyPrice
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 9998, quality = 0 } } })
+    assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 5, "An uncached grey still counts as an item to sell")
+
+    -- A quest-flagged item on the Auto-Sell list is not an item to sell, even when released for sorting
+    S.sortKeepLocked = false
+    Reset({ [0] = 5 }, nil, { [0] = { [3] = { itemID = 6001, isQuest = true } } })
+    assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 1, "Quest-flagged item sorts as a normal item")
+    S.sortKeepLocked = true
+
+    -- A full bag still sorts
+    Reset({ [0] = 3 }, nil, { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 }, [3] = { itemID = 2001 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "2001x1 1001x1 6001x1", "Full bag")
+
+    -- A locked item is never treated as one to sell, even when locks are released for sorting
+    ns.Database.LockItem(6001, nil, nil, "CHARACTER")
+    ns.Database.LockItem(1001)
+    assertTrue(ns.Database.IsInAutoSellList(6001), "Still on the account Auto-Sell list")
+    S.sortKeepLocked = false
+    Reset({ [0] = 5 }, nil, { [0] = { [4] = { itemID = 1001 }, [5] = { itemID = 6001 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001x1 1001x1 - - -", "Locked items sort as normal items")
+    S.sortKeepLocked = true
+    ns.Database.UnlockItem(6001, "CHARACTER")
+    ns.Database.UnlockItem(1001)
+
+    -- minKeep: the reserve stack stays, only the excess goes to the end
+    ns.Database.AddAutoSellItem(4001, nil, "ACCOUNT", 10)
+    Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 4001, stackCount = 3 }, [2] = { itemID = 4001, stackCount = 10 } } })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "- 4001x10 - - 4001x3", "Only the excess moves to the end")
+    for _, id in ipairs({ 6001, 2003, 4001 }) do
+        ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
+        ns.Database.RemoveAutoSellItem(id, "CHARACTER")
+    end
+
+    -- Refuses in combat and while a spell or the cursor is active
+    local function AssertRefused(msg)
+        local before = Layout(0)
+        assertFalse(ns.BagSort.Sort(), msg)
+        assertEq(Layout(0), before, msg)
+    end
+    Reset({ [0] = 4 }, nil, { [0] = { [3] = { itemID = 2001 } } })
+    state.inCombat = true; AssertRefused("Combat"); state.inCombat = false
+    state.spellTargeting = true; AssertRefused("Spell targeting"); state.spellTargeting = false
+    state.cursor = { "item", 2001 }; AssertRefused("Cursor busy"); state.cursor = nil
+
+    -- Async: waits on server locks, replans after outside changes, stops for combat and spells
+    state.asyncMode, state.timers = true, {}
+    local function Three()
+        return { [0] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 }, [5] = { itemID = 3002 } } }
+    end
+    Reset({ [0] = 6 }, nil, Three())
+    ns.BagSort.Sort()
+    assertEq(state.bags[0][1].itemID, 3002, "First move done")
+    state.bags[0][4].isLocked = true
+    FlushTimers(3)
+    assertEq(state.bags[0][4].itemID, 4001, "Waits for a server-locked slot")
+    assertFalse(ns.PositionLock.FixPins("BAG"), "Fix Pins refuses while sorting")
+    state.bags[0][4].isLocked = false
+    state.bags[0][2] = { itemID = 6001 } -- looted mid-sort into the destination
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after replanning")
+    assertEq(Layout(0), "3002x1 6001x1 4001x1 2001x1 - -", "New item included after replanning")
+
+    for _, flag in ipairs({ "inCombat", "spellTargeting" }) do
+        Reset({ [0] = 6 }, nil, Three())
+        ns.BagSort.Sort()
+        state[flag] = true
+        FlushTimers(500)
+        assertFalse(ns.BagSort.isSorting, flag .. " stops the sort")
+        assertEq(Layout(0), "3002x1 - 2001x1 4001x1 - -", flag .. " allows no more moves")
+        state[flag] = false
+    end
+
+    -- A slot pinned while sorting is left alone from then on
+    Reset({ [0] = 6 }, nil, Three())
+    ns.BagSort.Sort()
+    assertTrue(ns.PositionLock.PinSlot(0, 4), "Pin set while sorting")
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after the new pin")
+    assertEq(Layout(0), "3002x1 2001x1 - 4001x1 - -", "Item pinned while sorting stays in its slot")
+    ns.Database.ClearPinnedSlot(4001)
+    ns.Database.UnlockItem(4001) -- pinning also locks the item
+
+    -- Same when the new pin is on the destination of a pending swap
+    Reset({ [0] = 4 }, nil, { [0] = {
+        [1] = { itemID = 6001 }, [2] = { itemID = 3002 }, [3] = { itemID = 2001 }, [4] = { itemID = 4001 },
+    } })
+    ns.BagSort.Sort()
+    assertTrue(ns.PositionLock.PinSlot(0, 3), "Destination pinned while sorting")
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after the destination was pinned")
+    assertEq(Layout(0), "3002x1 6001x1 2001x1 4001x1", "Newly pinned destination is not swapped out")
+    ns.Database.ClearPinnedSlot(2001)
+    ns.Database.UnlockItem(2001)
+
+    -- Bank moves are refused with the sort message
+    local oldWarn, warned = ns.Warn, nil
+    ns.Warn = function(msg) warned = msg end
+    state.bankOpen, ns.BagSort.isSorting = true, true
+    assertFalse(ns.BankMove.MoveTo("ALL"), "Bank move refuses while sorting")
+    assertEq(warned, ns.L.SORT_BUSY, "Bank move names the right reason")
+    state.bankOpen, ns.BagSort.isSorting = false, false
+    ns.Warn = oldWarn
+    state.asyncMode, state.timers = false, {}
+
+    -- Randomized: locked slots untouched, item totals preserved, result stable
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    ns.Database.AddAutoSellItem(2004, nil, "ACCOUNT")
+    math.randomseed(42)
+    local ids = { 1001, 2001, 2002, 2003, 2004, 3001, 3002, 4001, 5001, 6001, 9999 }
+    for _ = 1, 300 do
+        Reset({ [0] = 16, [1] = 8, [2] = 6 }, { [2] = 32 }, { [0] = {}, [1] = {}, [2] = {} })
+        local fixed, before = {}, {}
+        for bag = 0, 2 do
+            for s = 1, state.bagSizes[bag] do
+                if math.random() < 0.7 then
+                    local id = ids[math.random(#ids)]
+                    if bag == 2 then id = math.random() < 0.5 and 2002 or 2003 end
+                    local max = (state.items[id] and state.items[id].maxStack) or 20
+                    local n = math.random(max)
+                    state.bags[bag][s] = { itemID = id, stackCount = n }
+                    before[id] = (before[id] or 0) + n
+                    if id == 3001 or id == 5001 then fixed[{ bag, s }] = id end
+                end
+            end
+        end
+        ns.BagSort.Sort()
+        for pos, id in pairs(fixed) do
+            local it = state.bags[pos[1]][pos[2]]
+            assertEq(it and it.itemID, id, "Locked slot unchanged")
+        end
+        for bag = 0, 2 do
+            for _, it in pairs(state.bags[bag]) do
+                before[it.itemID] = before[it.itemID] - (it.stackCount or 1)
+                if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
+            end
+        end
+        for id, left in pairs(before) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort")
+        -- General bags read: normal items, empty slots, greys, Auto-Sell items
+        local last = 0
+        for bag = 0, 1 do
+            for s = 1, state.bagSizes[bag] do
+                local it = state.bags[bag][s]
+                local id = it and it.itemID
+                if id ~= 3001 and id ~= 5001 then
+                    local zone = not id and 1 or id == 1001 and 2 or (id == 6001 or id == 2004) and 3 or 0
+                    assertTrue(zone >= last, "Items to sell are in the last slots")
+                    last = zone
+                end
+            end
+        end
+    end
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+    ns.Database.RemoveAutoSellItem(2004, "ACCOUNT")
+
+    -- UI: fallback without Blizzard's button, cover with it, plus slash command
+    ns.BagSortButton.Init()
+    assertTrue(next(ns.BagSortButton.fallbacks) ~= nil, "Fallback created without Blizzard's button")
+    BagItemAutoSortButton = NewWidget()
+    ns.BagSortButton.Init()
+    for _, btn in pairs(ns.BagSortButton.fallbacks) do
+        assertFalse(btn:IsShown(), "Fallback hidden once Blizzard's button is covered")
+    end
+    local cover = ns.BagSortButton.cover
+    Reset({ [0] = 4 }, nil, { [0] = { [3] = { itemID = 2001 } } })
+    cover._scripts.OnClick(cover, "RightButton")
+    assertEq(Layout(0), "- - 2001x1 -", "Right-click does nothing")
+    cover._scripts.OnClick(cover, "LeftButton")
+    assertEq(Layout(0), "2001x1 - - -", "Cover click sorts")
+    state.bags[0] = { [4] = { itemID = 2001 } }
+    SlashCmdList["LOCKINVENTORY"]("sort")
+    assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
+
+    -- Tooltip says what the current unlock mode and setting will move
+    local oldTooltip, line = GameTooltip, nil
+    GameTooltip = setmetatable({ AddLine = function(_, text) line = text end }, {
+        __index = function() return function() end end,
+    })
+    for _, case in ipairs({
+        { true, "NONE", "KEEP" }, { true, "ALL", "UNLOCKED" },
+        { true, "QUEST", "UNLOCKED_QUEST" }, { true, "PROTECTED", "UNLOCKED_PROTECTED" },
+        { false, "NONE", "ALL" }, { false, "ALL", "UNLOCKED" },
+        { false, "QUEST", "ALL" }, { false, "PROTECTED", "UNLOCKED" },
+    }) do
+        S.sortKeepLocked = case[1]
+        ns.Guards.SetBypassMode(case[2])
+        cover._scripts.OnEnter(cover)
+        assertEq(line, ns.L["SORT_TOOLTIP_" .. case[3]], "Sort tooltip: keep=" .. tostring(case[1]) .. " mode=" .. case[2])
+    end
+    GameTooltip = oldTooltip
+    S.sortKeepLocked = true
+    ns.Guards.SetBypassMode("NONE")
+
+    ns.Database.UnlockItem(3001)
+    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")
