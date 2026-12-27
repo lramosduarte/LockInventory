@@ -2251,6 +2251,18 @@ do
     ns.Database.ClearPinnedSlot(4001)
     ns.Database.UnlockItem(4001) -- pinning also locks the item
 
+    -- Same when the new pin is on the destination of a pending swap
+    Reset({ [0] = 4 }, nil, { [0] = {
+        [1] = { itemID = 6001 }, [2] = { itemID = 3002 }, [3] = { itemID = 2001 }, [4] = { itemID = 4001 },
+    } })
+    ns.BagSort.Sort()
+    assertTrue(ns.PositionLock.PinSlot(0, 3), "Destination pinned while sorting")
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after the destination was pinned")
+    assertEq(Layout(0), "3002x1 6001x1 2001x1 4001x1", "Newly pinned destination is not swapped out")
+    ns.Database.ClearPinnedSlot(2001)
+    ns.Database.UnlockItem(2001)
+
     -- Bank moves are refused with the sort message
     local oldWarn, warned = ns.Warn, nil
     ns.Warn = function(msg) warned = msg end

@@ -80,7 +80,7 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function()
     end
 end)
 ns.RegisterCallback("BAGS_SORTED", function()
-    -- Bag events are ignored while sorting, so slot-based caches are refreshed here
+    -- Overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
     ns.EquipmentSets.Refresh()
     ns.PositionLock.RebuildIndex()
     RefreshAllViews()
