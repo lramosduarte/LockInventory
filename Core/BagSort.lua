@@ -20,10 +20,14 @@ local function IsBypassed(reasonCode)
     return ns.Guards ~= nil and ns.Guards.IsReasonBypassed(reasonCode)
 end
 
+-- Pinned slots stay reserved even when empty (Ghost Pins)
+local function IsPinHeld(bag, slot)
+    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil and not IsBypassed("MANUAL_LOCK")
+end
+
 -- True when the sorter must leave (bag, slot) exactly as it is
 local function IsSlotHeld(bag, slot, info, planCache)
-    -- Pinned slots stay reserved even when empty (Ghost Pins)
-    if ns.PositionLock and ns.PositionLock.GetPinAtSlot(bag, slot) and not IsBypassed("MANUAL_LOCK") then
+    if IsPinHeld(bag, slot) then
         return true
     end
     if not info or not info.itemID then
@@ -44,7 +48,7 @@ end
 -- 0: normal item, 1: grey item, 2: Auto-Sell list item. Ranks above 0 go to the last slots.
 -- Judged per item, not per slot, so the rank cannot change while stacks move.
 -- Follows the same rules as Protection.GetAutoSellAmount.
-local function GetSellRank(info, quality)
+local function GetSellRank(bag, slot, info, quality)
     local listed = ns.Database.IsInAutoSellList(info.itemID)
     if not listed and not (ns.db.settings.sellGreyItems and quality == 0) then
         return 0
@@ -60,10 +64,14 @@ local function GetSellRank(info, quality)
     if ns.Protection.GetItemPolicy(nil, nil, info.itemID, info.hyperlink).mode == "FULL" then
         return 0 -- protection always wins over selling
     end
+    -- Without a slot, the policy finds quest items by class only; this flag also belongs to the item
+    if ns.db.settings.protectQuestItems and ns.Api.IsContainerQuestItem(bag, slot) then
+        return 0
+    end
     return listed and 2 or 1
 end
 
-local function BuildStack(info)
+local function BuildStack(bag, slot, info)
     local count = info.stackCount or 1
     local meta = ns.Api.GetItemNameAndLink(info.itemID, info.hyperlink)
     local category = ns.Constants.CLASS_ID_TO_CATEGORY[meta.classID or -1] or "misc"
@@ -78,7 +86,7 @@ local function BuildStack(info)
         category = CATEGORY_ORDER[category] or 99,
         classID = meta.classID or 99,
         quality = quality or 0,
-        sellRank = GetSellRank(info, quality),
+        sellRank = GetSellRank(bag, slot, info, quality),
         name = meta.name or "",
     }
 end
@@ -137,7 +145,7 @@ function BagSort.BuildPlan(held)
                 table.insert(group.cells, {
                     bag = c.bagID,
                     slot = slot,
-                    stack = info and info.itemID and BuildStack(info) or nil,
+                    stack = info and info.itemID and BuildStack(c.bagID, slot, info) or nil,
                 })
             end
         end
@@ -358,6 +366,11 @@ function BagSort.Sort()
         local op = ops[index]
         if not op then
             return Replan() -- confirms the real result matches the plan
+        end
+
+        -- A slot was pinned after the plan was made
+        if IsPinHeld(op.srcBag, op.srcSlot) or IsPinHeld(op.dstBag, op.dstSlot) then
+            return Replan()
         end
 
         local srcInfo = ns.Api.GetContainerItemInfo(op.srcBag, op.srcSlot)

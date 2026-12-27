@@ -43,7 +43,7 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves while Locked; **Fix Pins** restores misplaced pinned items back to their slots in one click.
 - **Lock-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
   - Covers Blizzard's bag clean-up button with one that sorts around protected items and pinned slots instead of moving them. Protected items can be released for sorting in **Settings** or with the temporary unlock.
-  - Grey items and items on the Auto-Sell list go to the last bag slots, away from everything else. Protected items, items without a vendor price, and greys while selling greys is turned off sort as normal items.
+  - Grey items and items on the Auto-Sell list go to the last bag slots, away from everything else. Fully protected items, items without a vendor price, and greys while selling greys is turned off sort as normal items.
   - Blizzard's own sort is not replaced, so another addon or macro that calls `C_Container.SortBags()` directly can still move locked items.
 - **Smart Bank Move (`Core/BankMove.lua` & `UI/BankButton.lua`):**
   - Docks a compact **Bank Bar** onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, **Transfer Mode** (**`Match`** / **`All`** / **`Rules`**), **Bag / Bank Filter** (**All Bags** or a specific **Inventory Bag** / **Bank Bag or Tab**), and **`Fix Pins`**, complete with itemized hover previews.

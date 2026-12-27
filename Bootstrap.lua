@@ -202,8 +202,12 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "BAG_UPDATE_DELAYED" then
         if (ns.AutoSell and ns.AutoSell.isSelling)
             or (ns.BankMove and ns.BankMove.isMoving)
-            or (ns.PositionLock and ns.PositionLock.isFixing)
-            or (ns.BagSort and ns.BagSort.isSorting) then
+            or (ns.PositionLock and ns.PositionLock.isFixing) then
+            return
+        end
+        if ns.BagSort and ns.BagSort.isSorting then
+            -- Set items may be moving; keep their slot-based protection current
+            ns.EquipmentSets.Refresh()
             return
         end
         -- Performance optimization: avoid scanning equipment sets & bag UI while in combat or when all containers are closed

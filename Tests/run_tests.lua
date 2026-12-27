@@ -2169,6 +2169,12 @@ do
     Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 9998, quality = 0 } } })
     assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 5, "An uncached grey still counts as an item to sell")
 
+    -- A quest-flagged item on the Auto-Sell list is not an item to sell, even when released for sorting
+    S.sortKeepLocked = false
+    Reset({ [0] = 5 }, nil, { [0] = { [3] = { itemID = 6001, isQuest = true } } })
+    assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 1, "Quest-flagged item sorts as a normal item")
+    S.sortKeepLocked = true
+
     -- A full bag still sorts
     Reset({ [0] = 3 }, nil, { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 }, [3] = { itemID = 2001 } } })
     ns.BagSort.Sort()
@@ -2234,6 +2240,25 @@ do
         assertEq(Layout(0), "3002x1 - 2001x1 4001x1 - -", flag .. " allows no more moves")
         state[flag] = false
     end
+
+    -- A slot pinned while sorting is left alone from then on
+    Reset({ [0] = 6 }, nil, Three())
+    ns.BagSort.Sort()
+    assertTrue(ns.PositionLock.PinSlot(0, 4), "Pin set while sorting")
+    FlushTimers(500)
+    assertFalse(ns.BagSort.isSorting, "Finished after the new pin")
+    assertEq(Layout(0), "3002x1 2001x1 - 4001x1 - -", "Item pinned while sorting stays in its slot")
+    ns.Database.ClearPinnedSlot(4001)
+    ns.Database.UnlockItem(4001) -- pinning also locks the item
+
+    -- Bank moves are refused with the sort message
+    local oldWarn, warned = ns.Warn, nil
+    ns.Warn = function(msg) warned = msg end
+    state.bankOpen, ns.BagSort.isSorting = true, true
+    assertFalse(ns.BankMove.MoveTo("ALL"), "Bank move refuses while sorting")
+    assertEq(warned, ns.L.SORT_BUSY, "Bank move names the right reason")
+    state.bankOpen, ns.BagSort.isSorting = false, false
+    ns.Warn = oldWarn
     state.asyncMode, state.timers = false, {}
 
     -- Randomized: locked slots untouched, item totals preserved, result stable
