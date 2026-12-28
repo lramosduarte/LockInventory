@@ -12,6 +12,7 @@ Sets.missingItemIDs = {} -- [itemID] = { setName1, ... } (referenced in Blizzard
 Sets.hasExactBlizzardLocations = false
 Sets.totalSetItems = 0
 Sets._dirty = true
+Sets._slotsMoving = false -- byBagSlot may be out of date: a bag sort is moving items
 
 local function SlotKey(bag, slot)
     return (bag + 10) * 1000 + slot
@@ -107,6 +108,11 @@ function Sets.MarkDirty()
     Sets._dirty = true
 end
 
+-- Called when a bag sort starts. Until the first refresh after its moves settle, set pieces are matched by itemID too.
+function Sets.MarkSlotsMoving()
+    Sets._slotsMoving = true
+end
+
 function Sets.RefreshIfDirty()
     if Sets._dirty then
         Sets.Refresh()
@@ -115,6 +121,9 @@ end
 
 function Sets.Refresh()
     Sets._dirty = false
+    if Sets._slotsMoving and ns.BagSort.IsSettled() then
+        Sets._slotsMoving = false
+    end
     Sets.byBagSlot = {}
     Sets.byItemID = {}
     Sets.fuzzyItemIDs = {}
@@ -149,7 +158,8 @@ function Sets.IsBagSlotInSet(bag, slot, itemID)
         if Sets.fuzzyItemIDs[itemID] then
             return true, Sets.fuzzyItemIDs[itemID]
         end
-        if not Sets.hasExactBlizzardLocations and Sets.byItemID[itemID] then
+        -- While a sort moves items, a duplicate counts as a set piece too: better than exposing the real one
+        if (Sets._slotsMoving or not Sets.hasExactBlizzardLocations) and Sets.byItemID[itemID] then
             return true, Sets.byItemID[itemID]
         end
     end

@@ -3,6 +3,7 @@
 ## Unreleased
 - **Pin and Lock are now fully separate:** a pin keeps an item in its slot, a lock keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
   - **Bag sort:** only pinned slots stay in place. Locked items, quest items and equipment sets are sorted like the rest and stay protected from sale. The **Keep locked items in place when sorting bags** setting is gone: pin the items you want to keep in place.
+  - **Selling while a sort runs:** the vendor overlay follows protected items to their new slots, and equipment set pieces stay protected while they move. Until the sort ends, other copies of a set piece are protected too.
   - **Temporary unlock:** no longer releases pins for sorting, dragging or bank deposits. Unpin an item (or turn off the drag setting) to move it, or to drag it out to destroy it or onto a vendor. Right-click selling and disenchanting work on items that are only pinned.
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting, and in Baganator, as a separate icon in the bottom-left corner.
   - **Tooltip:** separate lines for sale protection and for the pin.

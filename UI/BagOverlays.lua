@@ -529,11 +529,20 @@ function Overlays.HideAllBlockers()
     end
 end
 
+-- Bulk moves pause the refresh. A sort does not pause it while overlays block clicks (vendor open or
+-- destructive spell): the blockers have to follow the protected items to their new slots.
+local function IsRefreshPaused()
+    return (ns.AutoSell and ns.AutoSell.isSelling)
+        or (ns.BankMove and ns.BankMove.isMoving)
+        or (ns.PositionLock and ns.PositionLock.isFixing)
+        or (ns.BagSort and ns.BagSort.isSorting and ns.Guards.GetActiveBlockMode() == nil)
+end
+
 function Overlays.RefreshContainerFrame(frame, planCache, refreshGen)
     if not frame or not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
+    if IsRefreshPaused() then
         return
     end
     planCache = planCache or {}
@@ -571,6 +580,9 @@ local function RefreshBankMainSlots(planCache, refreshGen)
 end
 
 local function RequestBaganatorRefresh()
+    if ns.BagSort and ns.BagSort.isSorting then
+        return -- redrawn once when the sort ends
+    end
     if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
         pcall(_G.Baganator.API.RequestItemButtonsRefresh)
     end
@@ -617,7 +629,7 @@ function Overlays.RefreshAll(force)
     if not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
+    if IsRefreshPaused() then
         return
     end
 

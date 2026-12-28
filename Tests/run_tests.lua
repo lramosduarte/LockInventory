@@ -3015,6 +3015,75 @@ do
     ns.Database.ClearPinnedSlot(PIN)
     while ns.Database.UnlockItem(LOCK) do end
     while ns.Database.UnlockItem(3002) do end
+
+    -- A set piece moved by a sort stays protected at a vendor until its new slot is known, however the sort ends
+    ns.Database.LockItem(LOCK)
+    ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(btns) end
+    ContainerFrameCombinedBags._shown = true
+    local batchSize = ns.BagSort._batchSize
+    for _, ending in ipairs({ "DONE", "COMBAT", "SPELL" }) do
+        local setSlot = { isBags = true, bag = 0, slot = 4 }
+        state.equipmentSets = { { name = "Tank", itemIDs = { [17] = 3002 }, locations = { [17] = setSlot } } }
+        ns.EquipmentSets.Refresh()
+        state.merchantOpen = true
+        ns.Guards.OnMerchantShow()
+        -- The set piece is in slot 4 and slot 2 has a duplicate
+        state.bags = { [0] = { { itemID = 2001 }, { itemID = 3002 }, { itemID = LOCK }, { itemID = 3002 } } }
+        assertFalse(ns.Protection.IsProtected(0, 2, 3002), "A duplicate is not protected before the sort")
+        state.asyncMode, state.timers, ns.BagSort._batchSize = true, {}, 1
+        requests = 0
+        Baganator = { API = { RequestItemButtonsRefresh = function() requests = requests + 1 end } }
+        ns.BagSort.Sort()
+        while state.bags[0][1].itemID ~= LOCK do FlushTimers(1) end
+        assertTrue(ns.BagSort.isSorting, "Still sorting after the last move")
+        assertEq(state.bags[0][3].itemID, 3002, "Set piece moved to slot 3")
+        state.bags[0][3].isLocked = ending ~= "DONE" -- an early stop can leave the last move waiting for the server
+
+        -- The vendor overlay follows the moved items
+        local nextTimer = #state.timers + 1
+        FireEvent("BAG_UPDATE_DELAYED")
+        table.remove(state.timers, nextTimer).fn()
+        assertTrue(ns.BagSort.isSorting, "Only the overlay refresh ran")
+        assertTrue(btns[1]._lockInvBlocker:IsShown(), "Locked item is blocked in its new slot")
+        assertTrue(btns[3]._lockInvBlocker:IsShown(), "Set piece is blocked in its new slot")
+        assertEq(requests, 0, "The overlay refresh does not redraw Baganator during a sort")
+
+        -- If it is sold anyway, it is bought back
+        ns.Guards.RecordSellAttempt(0, 3)
+        table.insert(state.buyback, state.items[3002].link)
+        assertTrue(ns.Guards.CheckEmergencyBuyback(), "Set piece sold during a sort is bought back")
+
+        if ending ~= "DONE" then
+            state.inCombat = ending == "COMBAT"
+            state.spellTargeting = ending == "SPELL"
+            FlushTimers(500)
+            assertFalse(ns.BagSort.isSorting, "Sort stopped: " .. ending)
+            state.bags[0][3].isLocked = nil
+            state.spellTargeting = false
+            assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Still protected until the sets are read again: " .. ending)
+        end
+        setSlot.slot = 3
+        FireEvent("BAG_UPDATE_DELAYED")
+        FlushTimers(500)
+        if ending == "COMBAT" then
+            assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Still protected in combat")
+            state.inCombat = false
+            FireEvent("PLAYER_REGEN_ENABLED")
+            FlushTimers(500)
+        end
+        assertFalse(ns.BagSort.isSorting, "Sort finished: " .. ending)
+        assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Set piece protected in its new slot: " .. ending)
+        assertFalse(ns.Protection.IsProtected(0, 2, 3002), "Duplicate is sellable again: " .. ending)
+        assertFalse(btns[2]._lockInvBlocker:IsShown(), "Duplicate is not blocked after the sort: " .. ending)
+        assertTrue(btns[3]._lockInvBlocker:IsShown(), "Set piece is blocked after the sort: " .. ending)
+    end
+    Baganator = oldBaganator
+    ns.BagSort._batchSize = batchSize
+    state.asyncMode, state.timers, state.merchantOpen, state.equipmentSets = false, {}, false, {}
+    ns.Guards.OnMerchantClosed()
+    ns.EquipmentSets.Refresh()
+    ContainerFrameCombinedBags._shown, ContainerFrameCombinedBags.EnumerateValidItems = false, nil
+    while ns.Database.UnlockItem(LOCK) do end
     state.bagSizes = {}
     print("[PASS] Test AA: Pin and Lock are independent (shortcuts, icons, vendor/Disenchant overlay, tooltip, Pinned tab, bank)")
 end

@@ -15,6 +15,7 @@ BagSort._maxReplans = 5
 BagSort._onWake = nil
 BagSort._watchedSlots = nil
 BagSort._wakeScheduled = false
+BagSort._inFlight = {} -- slots touched by the last sort; may still be locked by the server when it stops early
 
 local CATEGORY_ORDER = {}
 for i, cat in ipairs(ns.Constants.BUILTIN_CATEGORIES) do
@@ -748,6 +749,20 @@ local function HasPendingSlots(held, inFlight, bagSizesCache)
     return false
 end
 
+-- True when no sort is running and the server has finished the moves of the last one
+function BagSort.IsSettled()
+    if BagSort.isSorting then
+        return false
+    end
+    for _, pos in pairs(BagSort._inFlight) do
+        local info = ns.Api.GetContainerItemInfo(pos.bag, pos.slot)
+        if info and info.isLocked then
+            return false
+        end
+    end
+    return true
+end
+
 local function TriggerEventWake()
     if not BagSort.isSorting or not BagSort._onWake or BagSort._wakeScheduled then
         return
@@ -841,9 +856,13 @@ function BagSort.Sort()
     end
 
     BagSort.isSorting = true
+    if ns.EquipmentSets then
+        ns.EquipmentSets.MarkSlotsMoving()
+    end
     local index, retries, replans, moves = 1, 0, 0, 0
     local stepToken = 0
     local inFlight = {}
+    BagSort._inFlight = inFlight
     local bagSizesCache = BuildBagSizesCache()
 
     local function ClearWatch()

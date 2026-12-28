@@ -80,7 +80,7 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function()
     end
 end)
 ns.RegisterCallback("BAGS_SORTED", function()
-    -- Overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
+    -- Most overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
     ns.EquipmentSets.Refresh()
     ns.PositionLock.RebuildIndex()
     RefreshAllViews()
@@ -208,6 +208,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if ns.BagSort and ns.BagSort.isSorting then
             -- Defer EquipmentSets refresh until Replan/Finish instead of rebuilding on every move
             ns.EquipmentSets.MarkDirty()
+            -- Skipped by RefreshAll unless the overlays are blocking clicks (vendor open or destructive spell)
+            ns.BagOverlays.ScheduleRefresh()
             if ns.BagSort.OnBagUpdate then
                 ns.BagSort.OnBagUpdate()
             end
