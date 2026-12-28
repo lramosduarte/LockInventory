@@ -2835,6 +2835,33 @@ do
     end
     state.merchantOpen, state.spellTargeting, state.currentSpells = false, false, {}
 
+    -- Baganator shows one widget per corner, so the pin and the padlock each have their own
+    local oldBaganator, widgets = Baganator, {}
+    Baganator = { API = { RegisterCornerWidget = function(_, id, onUpdate, onInit, position)
+        widgets[id] = { onUpdate = onUpdate, icon = onInit(NewWidget()), corner = position.corner }
+    end } }
+    ns.BagOverlays._baganatorRegistered = false
+    ns.BagOverlays.RegisterThirdPartyBagHooks()
+    Baganator = oldBaganator
+    local status, pinWidget = widgets.lockinventory_status, widgets.lockinventory_pin
+    assertTrue(status.corner ~= pinWidget.corner, "Baganator widgets use different corners")
+    assertEq(pinWidget.icon:GetTexture(), ns.Constants.ICONS.PIN, "Baganator pin icon")
+    local function WidgetShown(widget, itemID, location)
+        local result = widget.onUpdate(widget.icon, { itemID = itemID, itemLink = state.items[itemID].link, itemLocation = location })
+        assertEq(result, widget.icon:IsShown(), "Baganator widget result matches its icon")
+        return result
+    end
+    for slot, want in ipairs(expected) do
+        local id, location = state.bags[0][slot].itemID, { bagID = 0, slotIndex = slot }
+        assertEq(WidgetShown(pinWidget, id, location), want[1], "Baganator pin of slot " .. slot)
+        assertEq(WidgetShown(status, id, location), want[2], "Baganator padlock of slot " .. slot)
+    end
+    assertFalse(WidgetShown(pinWidget, PIN, { bagID = 0, slotIndex = 4 }), "No Baganator pin on a copy outside the pinned slot")
+    assertFalse(WidgetShown(pinWidget, PIN, nil), "No Baganator pin on an item without a location (other characters)")
+    ns.db.settings.showPinIcons = false
+    assertFalse(WidgetShown(pinWidget, PIN, { bagID = 0, slotIndex = 1 }), "Baganator pin respects showPinIcons")
+    ns.db.settings.showPinIcons = true
+
     -- Tooltip: one line for the sale protection, one for the pin
     ns.Tooltip._hooksInstalled = false
     local oldProcessor, oldEnum, append = TooltipDataProcessor, Enum, nil

@@ -131,6 +131,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     PIN_SET_CHAT = "Posição fixada de %s em |cff4dd0e1%s|r.",
     PIN_CLEARED_CHAT = "Pin de posição removido de %s.",
     PIN_NOT_IN_BAGS = "Não foi possível fixar %s: item não encontrado nas bolsas ou banco aberto.",
+    BAGANATOR_PIN_LABEL = "Lock Inventory: Item fixado",
     PIN_FIX_BTN = "Fix Pins",
     PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restaurada(s) %d posição(ões) fixada(s).",

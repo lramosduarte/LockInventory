@@ -126,6 +126,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_SET_CHAT = "Pinned %s to |cff4dd0e1%s|r.",
     PIN_CLEARED_CHAT = "Cleared position pin for %s.",
     PIN_NOT_IN_BAGS = "Could not pin %s: item not found in open bags or bank.",
+    BAGANATOR_PIN_LABEL = "Lock Inventory: Pin",
     PIN_FIX_BTN = "Fix Pins",
     PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restored %d pinned item position(s).",

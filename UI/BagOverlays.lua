@@ -712,6 +712,32 @@ local function RegisterThirdPartyBagHooks()
                 { corner = "top_left", priority = 2 }
             )
         end)
+        -- Baganator shows one widget per corner, so the pin has its own
+        pcall(function()
+            _G.Baganator.API.RegisterCornerWidget(
+                ns.L.BAGANATOR_PIN_LABEL,
+                "lockinventory_pin",
+                function(widget, details)
+                    -- itemLocation is only set for items the player has now, not for cached characters
+                    local loc = details and details.itemLocation
+                    if ns.db and ns.db.settings.showPinIcons ~= false and loc and details.itemID
+                        and ns.PositionLock.GetPinAtSlot(loc.bagID, loc.slotIndex) == details.itemID then
+                        widget:Show()
+                        return true
+                    end
+                    widget:Hide()
+                    return false
+                end,
+                function(itemButton)
+                    local tex = itemButton:CreateTexture(nil, "OVERLAY")
+                    tex:SetSize(14, 14)
+                    tex:SetTexture(ns.Constants.ICONS.PIN)
+                    tex:SetVertexColor(0.35, 0.90, 1.0, 0.95)
+                    return tex
+                end,
+                { corner = "bottom_left", priority = 1 }
+            )
+        end)
     end
 
     -- Bagnon / Combuctor ItemSlot update hook
