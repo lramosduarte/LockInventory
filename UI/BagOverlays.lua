@@ -10,6 +10,7 @@ Overlays._lastClickStamp = { bag = nil, slot = nil, at = 0 }
 Overlays._hooksInstalled = false
 Overlays._refreshScheduled = false
 Overlays._dirty = false
+Overlays._dataChanged = false
 Overlays._refreshGen = 0
 Overlays._baganatorRegistered = false
 
@@ -569,6 +570,12 @@ local function RefreshBankMainSlots(planCache, refreshGen)
     end
 end
 
+local function RequestBaganatorRefresh()
+    if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
+        pcall(_G.Baganator.API.RequestItemButtonsRefresh)
+    end
+end
+
 local function RefreshThirdPartyBagAddons(planCache, refreshGen)
     -- 1. ElvUI Container & Bank Slots
     if _G.ElvUI_ContainerFrame and type(_G.ElvUI_ContainerFrame.Bags) == "table" then
@@ -596,9 +603,7 @@ local function RefreshThirdPartyBagAddons(planCache, refreshGen)
     end
 
     -- 2. Baganator native corner widget refresh
-    if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
-        pcall(_G.Baganator.API.RequestItemButtonsRefresh)
-    end
+    RequestBaganatorRefresh()
 
     -- 3. Already-discovered Bagnon / BetterBags third-party buttons (never Blizzard buttons)
     for _, btn in pairs(Overlays._thirdPartyButtons) do
@@ -616,9 +621,17 @@ function Overlays.RefreshAll(force)
         return
     end
 
+    local dataChanged = Overlays._dataChanged
+    Overlays._dataChanged = false
+
     -- Performance guard: skip full UI pass when all bags & bank are closed
     if not force and not Overlays.IsAnyContainerVisible() then
         Overlays._dirty = true
+        -- Baganator's window is not detected above. Only ask when its icons may have changed, because
+        -- each request redraws all its items and this function also runs on every spell cast
+        if dataChanged then
+            RequestBaganatorRefresh()
+        end
         return
     end
 
@@ -658,7 +671,11 @@ function Overlays.FlushIfDirty()
 end
 
 -- Coalesced 1-frame debounced refresh to prevent refresh storms on BAG_UPDATE_DELAYED / UpdateItems
-function Overlays.ScheduleRefresh()
+-- dataChanged: pins, locks, sets or settings may have changed, not only the vendor or spell state
+function Overlays.ScheduleRefresh(dataChanged)
+    if dataChanged then
+        Overlays._dataChanged = true
+    end
     if Overlays._refreshScheduled then
         return
     end

@@ -22,7 +22,7 @@ eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 
 local function RefreshAllViews()
     if ns.BagOverlays then
-        ns.BagOverlays.ScheduleRefresh()
+        ns.BagOverlays.ScheduleRefresh(true)
     end
     if ns.BagLockButton then
         ns.BagLockButton.Update()

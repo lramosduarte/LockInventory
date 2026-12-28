@@ -241,7 +241,10 @@ local function NewWidget()
     }
     return setmetatable(w, mt)
 end
-CreateFrame = function() return NewWidget() end
+CreateFrame = function()
+    state.lastFrame = NewWidget()
+    return state.lastFrame
+end
 hooksecurefunc = function() end
 
 ContainerFrameCombinedBags = NewWidget()
@@ -479,6 +482,10 @@ local ns = {}
 for _, rel in ipairs(tocFiles) do
     local chunk = assert(loadfile(root .. "/" .. rel))
     chunk("LockInventory", ns)
+end
+local eventFrame = state.lastFrame -- Bootstrap.lua loads last and creates only this frame
+local function FireEvent(event, ...)
+    eventFrame._scripts.OnEvent(eventFrame, event, ...)
 end
 
 ns.Database.Init()
@@ -2861,6 +2868,29 @@ do
     ns.db.settings.showPinIcons = false
     assertFalse(WidgetShown(pinWidget, PIN, { bagID = 0, slotIndex = 1 }), "Baganator pin respects showPinIcons")
     ns.db.settings.showPinIcons = true
+
+    -- Baganator redraws when a pin or lock changes, even if its window is the only one open
+    local requests = 0
+    ns.BagOverlays._refreshScheduled = false -- earlier async tests drop pending timers
+    Baganator = { API = { RequestItemButtonsRefresh = function() requests = requests + 1 end } }
+    assertFalse(ns.BagOverlays.IsAnyContainerVisible(), "No other bag window is open")
+    ns.Database.ClearPinnedSlot(PIN)
+    assertTrue(requests > 0, "Unpinning refreshes Baganator")
+    requests = 0
+    assertTrue(ns.PositionLock.PinSlot(0, 1), "Pin again")
+    assertTrue(requests > 0, "Pinning refreshes Baganator")
+    requests = 0
+    ns.ConfigFrame.frame:Hide()
+    FireEvent("CURRENT_SPELL_CAST_CHANGED")
+    FireEvent("BAG_UPDATE_DELAYED")
+    assertEq(requests, 0, "Spell casts and looting do not redraw Baganator while the other windows are closed")
+    ns.BagSort.isSorting = true
+    ns.FireCallback("SETTINGS_CHANGED")
+    assertEq(requests, 0, "No Baganator refresh during a sort")
+    ns.BagSort.isSorting = false
+    ns.FireCallback("BAGS_SORTED", 0)
+    assertEq(requests, 1, "One Baganator refresh after the sort")
+    Baganator = oldBaganator
 
     -- Tooltip: one line for the sale protection, one for the pin
     ns.Tooltip._hooksInstalled = false
