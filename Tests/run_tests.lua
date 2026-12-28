@@ -2872,6 +2872,40 @@ do
     assertTrue(ns.Database.GetPinnedSlot(3002) == nil, "Remove clears the pin")
     assertTrue(ns.Database.GetLockedItem(3002) ~= nil, "Remove keeps the lock")
 
+    -- A pin-only item cannot be dragged in any unlock mode, but it can be sold with a right-click or disenchanted
+    local unlockModes = { "NONE", "ALL", "QUEST", "PROTECTED" }
+    for _, mode in ipairs(unlockModes) do
+        ns.Guards.SetBypassMode(mode)
+        C_Container.PickupContainerItem(0, 1)
+        ns.Guards.OnPickupContainerItem(0, 1)
+        assertEq(state.cursor, nil, "Pinned item is not dragged out: " .. mode)
+        state.spellTargeting, state.currentSpells = true, { [13262] = true }
+        ns.Guards.OnPickupContainerItem(0, 1) -- Clicking a slot with a targeting spell leaves the cursor empty
+        assertFalse(ns.Guards.HandleBlockedSlotClick(0, 1, "DISENCHANT", "Disenchant"), "Pin-only item can be disenchanted: " .. mode)
+        assertTrue(state.spellTargeting, "Disenchant is not cancelled: " .. mode)
+        state.spellTargeting, state.currentSpells = false, {}
+        assertFalse(ns.Guards.HandleBlockedSlotClick(0, 1, "SELL"), "Pin-only item can be sold with a right-click: " .. mode)
+    end
+
+    -- While unlocked, the bag button tooltip says that pinned items must be unpinned before dragging them out
+    local oldTooltip, tipLines = GameTooltip, nil
+    GameTooltip = setmetatable({ AddLine = function(_, text) table.insert(tipLines, text) end }, {
+        __index = function() return function() end end,
+    })
+    for lang, hint in pairs({ enUS = "unpin them before dragging", ptBR = "remova o pin antes de arrastá-los" }) do
+        LockInventoryAPI.SetLanguage(lang)
+        for _, mode in ipairs(unlockModes) do
+            ns.Guards.SetBypassMode(mode)
+            tipLines = {}
+            ns.BagLockButton.combinedBtn._scripts.OnEnter(ns.BagLockButton.combinedBtn)
+            local found = table.concat(tipLines, "\n"):find(hint, 1, true) ~= nil
+            assertEq(found, mode ~= "NONE", "Unpin hint in the unlock tooltip: " .. lang .. " " .. mode)
+        end
+    end
+    GameTooltip = oldTooltip
+    LockInventoryAPI.SetLanguage("enUS")
+    ns.Guards.SetBypassMode("NONE")
+
     -- Bank deposits leave a pinned item in place even while unlocked
     state.bankOpen, state.bags[-1] = true, {}
     ns.BankMove.OnBankOpened()

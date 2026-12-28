@@ -41,7 +41,7 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 - **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
   - **Pin and Lock are independent:** a **pin** (pushpin, bottom-left) keeps an item in its slot; a **lock** (padlock, top-left) keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
   - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Shift + Left Click` by default, in `/li → Pinned`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
-  - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves until you unpin the item; **Fix Pins** restores misplaced pinned items back to their slots in one click.
+  - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves until you unpin the item, even during a temporary unlock, so unpin it (or turn off **Block accidental dragging of pinned slots** in Settings) before dragging it out to destroy it or onto a vendor; **Fix Pins** restores misplaced pinned items back to their slots in one click.
 - **Pin-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
   - Covers Blizzard's bag clean-up button with one that sorts around pinned slots. Locked items are sorted like any other and stay protected from sale. The temporary unlock does not release pins.
   - Grey items and items on the Auto-Sell list go to the last bag slots, away from everything else. Fully protected items, items without a vendor price, and greys while selling greys is turned off sort as normal items.
@@ -64,7 +64,7 @@ Protected items display a padlock icon and are safely locked while a merchant wi
 ![Protected Items in Combined Backpack](screenshots/lock.png)
 
 ### Temporary Lock / Unlock Button on Bag Window
-Left-click the padlock button in the bottom-left bar of your WoW bag to toggle a full temporary unlock (so you can destroy, sell, or disenchant protected items anytime), or right-click to choose a specific unlock scope (**All**, **Quests**, **Protected**) or run **Fix Pins**.
+Left-click the padlock button in the bottom-left bar of your WoW bag to toggle a full temporary unlock (so you can destroy, sell, or disenchant protected items anytime), or right-click to choose a specific unlock scope (**All**, **Quests**, **Protected**) or run **Fix Pins**. Pinned items must be unpinned before you can drag them out.
 
 ![Bag Lock / Unlock Button](screenshots/unlock-button-bag.png)
 
