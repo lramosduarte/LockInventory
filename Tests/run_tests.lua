@@ -1478,11 +1478,11 @@ do
     }
     ns.BankMove.OnBankOpened()
 
-    -- Pinning an unlocked item (4001) automatically adds it to Protected (unified list!)
+    -- Pinning an unlocked item (4001) ONLY pins its position without auto-locking it
     assertTrue(ns.Database.GetLockedItem(4001) == nil, "4001 not yet locked")
     local okPin, pinData = ns.PositionLock.PinSlot(0, 1, false)
     assertTrue(okPin, "Pinned 4001 at Bag 0 Slot 1")
-    assertTrue(ns.Database.GetLockedItem(4001) ~= nil, "Pinning auto-locked 4001 into Protected list")
+    assertTrue(ns.Database.GetLockedItem(4001) == nil, "Pinning does NOT auto-lock 4001")
     assertEq(ns.PositionLock.GetPinAtSlot(0, 1), 4001, "O(1) GetPinAtSlot returns 4001")
     assertTrue(ns.PositionLock.IsSlotReservedForOther(0, 1, 2001), "Slot 0:1 is reserved for 4001 against other items")
     assertFalse(ns.PositionLock.IsSlotReservedForOther(0, 1, 4001), "Slot 0:1 is NOT reserved against 4001 itself")
@@ -1549,13 +1549,18 @@ do
     assertTrue(ns.BagLockButton.menu.fixPinsRow ~= nil, "BagLockButton popup menu includes Fix Pins row")
     ns.BagLockButton.HideMenu()
 
-    -- Unlocking 4001 clears its orphaned pin automatically
+    -- Locking and then unlocking 4001 preserves its independent position pin
+    ns.Database.LockItem(4001)
+    assertTrue(ns.Database.GetLockedItem(4001) ~= nil, "4001 locked explicitly")
     ns.Database.UnlockItem(4001)
-    assertTrue(ns.Database.GetPinnedSlot(4001) == nil, "Unlocking Protected item clears its pin")
+    assertTrue(ns.Database.GetLockedItem(4001) == nil, "4001 unlocked")
+    assertTrue(ns.Database.GetPinnedSlot(4001) ~= nil, "Unlocking item does NOT remove its position pin")
+    ns.PositionLock.UnpinItem(4001)
+    assertTrue(ns.Database.GetPinnedSlot(4001) == nil, "UnpinItem clears pin explicitly")
     ns.PositionLock.UnpinItem(6948)
-    ns.Database.UnlockItem(3001)
+    ns.PositionLock.UnpinItem(3001)
 
-    print("[PASS] Test S: Position Lock (unified Protected, Bag/Bank pins, fromEnd, Ghost Pin, drag guard, Fix Pins)")
+    print("[PASS] Test S: Position Lock (independent of Lock, Bag/Bank pins, fromEnd, Ghost Pin, drag guard, Fix Pins)")
 end
 
 -- Test T: Bank Move — Move To (purchased bank bags, fallback ANY vs SKIP, minKeep split, specialty bag, unprotected match, Ghost Pin)
@@ -2067,8 +2072,8 @@ do
         end
     end
     ns.Guards.SetBypassMode("NONE")
-    -- Verify new Blizzard-friendly defaults first: sortKeepLocked = false, sortSellLast = false
-    assertFalse(S.sortKeepLocked, "Default sortKeepLocked is false (compacts spaces, only pins stay fixed)")
+    -- Verify defaults: sortKeepLocked = true (matches v0.7.0), sortSellLast = false (contiguous like Blizzard)
+    assertTrue(S.sortKeepLocked, "Default sortKeepLocked is true (keeps locked & pinned items in place)")
     assertFalse(S.sortSellLast, "Default sortSellLast is false (packs contiguously like Blizzard)")
     S.protectQuestItems, S.sortKeepLocked, S.sortSellLast = true, true, true
 
@@ -2265,8 +2270,8 @@ do
     FlushTimers(500)
     assertFalse(ns.BagSort.isSorting, "Finished after the new pin")
     assertEq(Layout(0), "3002x1 2001x1 - 4001x1 - -", "Item pinned while sorting stays in its slot")
+    assertTrue(ns.Database.GetLockedItem(4001) == nil, "Pinning mid-sort does not lock the item")
     ns.Database.ClearPinnedSlot(4001)
-    ns.Database.UnlockItem(4001) -- pinning also locks the item
 
     -- Same when the new pin is on the destination of a pending swap
     Reset({ [0] = 4 }, nil, { [0] = {
@@ -2277,8 +2282,8 @@ do
     FlushTimers(500)
     assertFalse(ns.BagSort.isSorting, "Finished after the destination was pinned")
     assertEq(Layout(0), "6001x1 3002x1 2001x1 4001x1", "Newly pinned destination is not swapped out")
+    assertTrue(ns.Database.GetLockedItem(2001) == nil, "Pinning destination mid-sort does not lock the item")
     ns.Database.ClearPinnedSlot(2001)
-    ns.Database.UnlockItem(2001)
 
     -- Bank moves are refused with the sort message
     local oldWarn, warned = ns.Warn, nil
@@ -2572,16 +2577,16 @@ do
         assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort with Reagent Bag + Herb Bag + Priority bag")
     end
 
-    -- 9. One-time DB migration from v1 (v0.7.0) -> v2 switches sortKeepLocked to false once, preserving later user changes
-    LockInventoryDB.version = 1
-    LockInventoryDB.settings.sortKeepLocked = true
+    -- 9. One-time DB migration from v2 (v0.7.1) -> v3 restores sortKeepLocked = true once, preserving later user changes
+    LockInventoryDB.version = 2
+    LockInventoryDB.settings.sortKeepLocked = false
     ns.Database.Init()
-    assertEq(LockInventoryDB.version, 2, "DB migrated to version 2")
-    assertFalse(ns.db.settings.sortKeepLocked, "v1->v2 migration switched sortKeepLocked to false")
-    ns.db.settings.sortKeepLocked = true
-    ns.Database.Init()
-    assertTrue(ns.db.settings.sortKeepLocked, "Subsequent reload preserves user choice for sortKeepLocked")
+    assertEq(LockInventoryDB.version, 3, "DB migrated to version 3")
+    assertTrue(ns.db.settings.sortKeepLocked, "v2->v3 migration restored sortKeepLocked to true")
     ns.db.settings.sortKeepLocked = false
+    ns.Database.Init()
+    assertFalse(ns.db.settings.sortKeepLocked, "Subsequent reload preserves user choice for sortKeepLocked")
+    ns.db.settings.sortKeepLocked = true
 
     -- Cleanup globals
     Enum = origEnum
@@ -2589,7 +2594,7 @@ do
     state.bagSlotFlags = {}
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
-    print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v2 migration")
+    print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v3 migration")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

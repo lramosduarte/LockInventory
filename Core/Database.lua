@@ -19,7 +19,7 @@ local DEFAULT_SETTINGS = {
     showBankIcons = true,            -- Bank transfer badge on bag/bank slots
     showTooltipInfo = true,          -- Status lines in item tooltips
     positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
-    sortKeepLocked = false,          -- Only pinned slots stay fixed by default; enable to also keep locked items in place
+    sortKeepLocked = true,           -- Bag sort leaves protected items and pinned slots in place
     sortSellLast = false,            -- Optionally place grey and Auto-Sell items in the last bag slots
     bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
     bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
@@ -98,11 +98,10 @@ function DB.Init()
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
 
-    -- One-time migration from v1 (v0.7.0): switch default sortKeepLocked to false so only
-    -- pinned slots remain fixed and empty bag spaces compact like Blizzard's sort.
-    if (db.version or 1) < 2 then
-        db.settings.sortKeepLocked = false
-        db.version = 2
+    -- Restore sortKeepLocked = true for users migrated to v2 by v0.7.1
+    if (db.version or 1) < 3 then
+        db.settings.sortKeepLocked = true
+        db.version = 3
     end
 
     -- Simplify bank transfer mode to MATCH / ALL_ITEMS for now
@@ -552,19 +551,6 @@ function DB.LockItem(itemID, categoryKey, itemLink, scope, minKeep)
     return true, resolvedCat, removedFromAutoSell, targetScope
 end
 
-local function CleanupOrphanedPin(itemID)
-    if not ns.charDb or not ns.charDb.pinnedSlots or not ns.charDb.pinnedSlots[itemID] then
-        return
-    end
-    local stillLocked = DB.GetLockedItem(itemID)
-    if not stillLocked then
-        ns.charDb.pinnedSlots[itemID] = nil
-        if ns.PositionLock and ns.PositionLock.RebuildIndex then
-            ns.PositionLock.RebuildIndex()
-        end
-    end
-end
-
 function DB.UnlockItem(itemID, scope)
     itemID = ns.ExtractItemID(itemID)
     if not itemID or not ns.db then
@@ -576,20 +562,17 @@ function DB.UnlockItem(itemID, scope)
             return false, nil
         end
         store.lockedItems[itemID] = nil
-        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, scope)
         return true, scope
     end
     -- No explicit scope: unlock Character first if present, otherwise Account
     if ns.charDb and ns.charDb.lockedItems and ns.charDb.lockedItems[itemID] then
         ns.charDb.lockedItems[itemID] = nil
-        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "CHARACTER")
         return true, "CHARACTER"
     end
     if ns.db.lockedItems[itemID] then
         ns.db.lockedItems[itemID] = nil
-        CleanupOrphanedPin(itemID)
         ns.FireCallback("DB_CHANGED", "item_unlocked", itemID, "ACCOUNT")
         return true, "ACCOUNT"
     end
@@ -733,7 +716,7 @@ function DB.GetEffectiveBankRule(itemID)
     }
 end
 
--- Per-Character Position Pins (unified under Protected items)
+-- Per-Character Position Pins (independent of item Lock/Protection)
 function DB.GetPinnedSlot(itemID)
     if not ns.charDb or not ns.charDb.pinnedSlots or not itemID then
         return nil
@@ -758,12 +741,6 @@ function DB.SetPinnedSlot(itemID, container, bag, slot, fromEnd, offset)
         ns.charDb = { version = 1, lockedItems = {}, autoSellItems = {}, pinnedSlots = {} }
     end
     ns.charDb.pinnedSlots = ns.charDb.pinnedSlots or {}
-
-    -- Ensure the item is in Protected (unified list — no separate pin list)
-    local existing = DB.GetLockedItem(itemID)
-    if not existing then
-        DB.LockItem(itemID)
-    end
 
     -- Clear any conflicting pin that previously held the exact same slot
     for otherID, otherPin in pairs(ns.charDb.pinnedSlots) do

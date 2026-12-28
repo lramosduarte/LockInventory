@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.2 (2026-12-27)
+- **Independent Position Pin & Item Lock (`Core/Database.lua`):**
+  - Pinning a slot (`Ctrl + Shift + Click` / `/li pin`) now **only** pins the item's position (for bag sort, Ghost Pins, drag guard, and Fix Pins) without automatically adding a sell/delete Lock.
+  - Unlocking an item (`Alt + Click` / `/li unlock`) no longer deletes its Position Pin — Pin and Lock can now be toggled and combined completely independently.
+- **Restored `sortKeepLocked = true` Default (`Core/Database.lua`):**
+  - Kept **Keep locked items in place when sorting bags** enabled by default (matching `v0.7.0`), while keeping all `v0.7.1` improvements: Reagent Bag empty-slot routing, Blizzard-aligned sort order, bag flags, reverse cleanup direction, and optional `sortSellLast`.
+
 ## v0.7.1 (2026-12-27)
 - **Fixed Reagent Bag Routing & Blizzard-Aligned Bag Sort (`Core/BagSort.lua`, `Core/ApiCompat.lua`, `Core/Database.lua`):**
   - **Fixed Empty Reagent Bag Bug:** Crafting reagents (`isCraftingReagent` + `bagType` fallback) are now moved from general bags into empty Reagent Bag slots (`Enum.BagIndex.ReagentBag` or `NUM_TOTAL_EQUIPPED_BAG_SLOTS > NUM_BAG_SLOTS` on WoW: Forever), rather than only merging when a partial stack was already inside. Specific profession bags (Herb, Enchanting, Mining, etc.) still take priority over the Reagent Bag, with overflow going to the Reagent Bag.
