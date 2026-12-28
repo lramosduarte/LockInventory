@@ -2392,7 +2392,7 @@ do
     print("[PASS] Test X: Pin-aware bag sort (only pins held, merge, items to sell last, specialty bags, safety stops, cover button)")
 end
 
--- Test Y: Reagent Bag left alone, Blizzard-aligned sort, bag flags, RTL direction & v4 migration
+-- Test Y: Reagent Bag left alone, Blizzard-aligned sort, bag flags, sort direction & v4 migration
 do
     local S = ns.db.settings
     local origEnum = Enum
@@ -2533,16 +2533,21 @@ do
     assertEq(Layout(1), "4001x1 - -", "Other bags still sort normally")
     state.backpackAutosortDisabled = false
 
-    -- 7. Blizzard Reverse Cleanup direction (GetSortBagsRightToLeft = true)
-    state.sortRightToLeft = true
-    Reset({ [0] = 3, [1] = 3 }, nil, {
-        [0] = { [1] = { itemID = 4001 }, [2] = { itemID = 6948 } },
-        [1] = {},
-    })
-    ns.BagSort.Sort()
-    assertEq(Layout(0), "- - -", "RTL leaves Bag 0 empty when Bag 1 holds all items")
-    assertEq(Layout(1), "- 4001x1 6948x1", "RTL fills from Bag 1 last slot backwards")
-    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable in RTL mode")
+    -- 7. Reading order whatever the client's sort direction: normal items, empty slots, greys, Auto-Sell items
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    S.sortSellLast = true
+    for _, reversed in ipairs({ false, true }) do
+        state.sortRightToLeft = reversed
+        Reset({ [0] = 3, [1] = 3 }, nil, {
+            [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 } },
+            [1] = { [2] = { itemID = 4001 }, [3] = { itemID = 6948 } },
+        })
+        ns.BagSort.Sort()
+        assertEq(Layout(0) .. " / " .. Layout(1), "6948x1 4001x1 - / - 1001x1 6001x1", "Items to sell come last, reversed=" .. tostring(reversed))
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable")
+    end
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+    S.sortSellLast = false
     state.sortRightToLeft = false
 
     -- 8. Randomized stress test with Reagent Bag + Herb Bag + Priority Flag + Pinned slot
@@ -2603,7 +2608,7 @@ do
     state.bagSlotFlags = {}
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
-    print("[PASS] Test Y: Reagent Bag left alone, Herb Bag routing, Blizzard sort order, bag flags, RTL, stress test & v4 migration")
+    print("[PASS] Test Y: Reagent Bag left alone, Herb Bag routing, Blizzard sort order, bag flags, sort direction, stress test & v4 migration")
 end
 
 -- Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching & event wakeup

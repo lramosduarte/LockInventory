@@ -189,16 +189,6 @@ function Api.CanItemFitInReagentBag(item, bagType)
     return false
 end
 
-function Api.GetSortBagsRightToLeft()
-    if C_Container and C_Container.GetSortBagsRightToLeft then
-        return C_Container.GetSortBagsRightToLeft() and true or false
-    end
-    if GetSortBagsRightToLeft then
-        return GetSortBagsRightToLeft() and true or false
-    end
-    return false
-end
-
 function Api.GetExpansionLevel()
     if GetExpansionLevel then
         return GetExpansionLevel() or 0

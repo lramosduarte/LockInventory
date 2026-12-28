@@ -452,25 +452,18 @@ function BagSort.BuildPlan(held)
     local sellRankCache = {}
     local groups, groupByKey = {}, {}
     local containers = ns.Api.GetPlayerBagContainers()
-    local rightToLeft = ns.Api.GetSortBagsRightToLeft()
     local currentExpac = ns.Api.GetExpansionLevel()
 
-    local cStart = rightToLeft and #containers or 1
-    local cEnd = rightToLeft and 1 or #containers
-    local cStep = rightToLeft and -1 or 1
-
-    for ci = cStart, cEnd, cStep do
-        local c = containers[ci]
+    -- Always from the first backpack slot to the last bag slot, the order the combined bag window shows.
+    -- The client's GetSortBagsRightToLeft option is not followed: it would put items to sell first.
+    for _, c in ipairs(containers) do
         -- The Reagent Bag is left alone: the client can refuse items that look like reagents, which
         -- would make the sort retry the same move until it gives up
-        if c and c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
+        if c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
             local key, kind = GetGroupKeyAndKind(c)
             local bagFlags = (kind == "GENERAL") and ns.Api.GetBagPriorityFlags(c.bagID) or nil
-            local sStart = rightToLeft and c.numSlots or 1
-            local sEnd = rightToLeft and 1 or c.numSlots
-            local sStep = rightToLeft and -1 or 1
 
-            for slot = sStart, sEnd, sStep do
+            for slot = 1, c.numSlots do
                 local slotKey = ns.Api.SlotKey(c.bagID, slot)
                 local info = ns.Api.GetContainerItemInfo(c.bagID, slot)
                 if not held[slotKey] and IsSlotHeld(c.bagID, slot, info) then
