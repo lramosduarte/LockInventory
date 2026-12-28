@@ -411,6 +411,9 @@ function Protection.GetAutoSellAmount(bag, slot, info, planCache)
     else
         local itemQuality = info.quality ~= nil and info.quality or quality
         if db.settings.sellGreyItems and itemQuality == 0 then
+            if bag ~= nil and ns.Api.IsBagJunkSellExcluded and ns.Api.IsBagJunkSellExcluded(bag) then
+                return 0, nil
+            end
             source = "GREY_JUNK"
             sellScope = nil
         else

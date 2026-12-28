@@ -2237,6 +2237,8 @@ do
 
     -- Async: waits on server locks, replans after outside changes, stops for combat and spells
     state.asyncMode, state.timers = true, {}
+    local origBatchSize = ns.BagSort._batchSize
+    ns.BagSort._batchSize = 1
     local function Three()
         return { [0] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 }, [5] = { itemID = 3002 } } }
     end
@@ -2293,6 +2295,7 @@ do
     assertEq(warned, ns.L.SORT_BUSY, "Bank move names the right reason")
     state.bankOpen, ns.BagSort.isSorting = false, false
     ns.Warn = oldWarn
+    ns.BagSort._batchSize = origBatchSize
     state.asyncMode, state.timers = false, {}
 
     -- Randomized: locked slots untouched, item totals preserved, result stable
@@ -2595,6 +2598,180 @@ do
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
     print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v3 migration")
+end
+
+-- Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching & event wakeup
+do
+    local S = ns.db.settings
+    local origEnum = Enum
+    local origTotalBags = NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    local origGetExpac = GetExpansionLevel
+    state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.sortRightToLeft, state.backpackAutosortDisabled, state.bagSlotFlags = false, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast, S.sellGreyItems = true, false, false, true
+
+    local function Reset(sizes, types, bags, flags)
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes = types or {}
+        state.bagSlotFlags = flags or {}
+        state.bags = bags
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+
+    -- 1. Exact client Enum.BagSlotFlags (ClassEquipment, ClassConsumables, ClassProfessionGoods, ClassJunk, ClassQuestItems, ClassReagents, ExpansionCurrent/Legacy, ExcludeJunkSell)
+    Enum = {
+        BagIndex = { ReagentBag = 5 },
+        BagSlotFlags = {
+            DisableAutoSort = 1,
+            ClassEquipment = 2,
+            ClassConsumables = 4,
+            ClassProfessionGoods = 8,
+            ClassJunk = 16,
+            ClassQuestItems = 32,
+            ExcludeJunkSell = 64,
+            ClassReagents = 128,
+            ExpansionCurrent = 256,
+            ExpansionLegacy = 512,
+        },
+    }
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4
+    GetExpansionLevel = function() return 10 end
+
+    -- Add expansion-tagged test items
+    state.items[7001] = { name = "Current Ore", link = "|cffffffff|Hitem:7001::::::::80:::::|h[Current Ore]|h|r", quality = 1, sellPrice = 100, classID = 7, subClassID = 7, maxStack = 20, isCraftingReagent = true, expacID = 10 }
+    state.items[7002] = { name = "Legacy Ore", link = "|cffffffff|Hitem:7002::::::::60:::::|h[Legacy Ore]|h|r", quality = 1, sellPrice = 50, classID = 7, subClassID = 7, maxStack = 20, isCraftingReagent = true, expacID = 0 }
+
+    -- Bags with Class* flags (including Backpack bag 0 with ClassConsumables, Bag 1 ClassEquipment, Bag 2 ClassReagents+ExpansionCurrent, Bag 3 ClassJunk, Bag 4 unfiltered)
+    Reset({ [0] = 2, [1] = 2, [2] = 2, [3] = 2, [4] = 4 }, nil, {
+        [0] = { [1] = { itemID = 3001 }, [2] = { itemID = 7001 } },
+        [1] = { [1] = { itemID = 4001 }, [2] = { itemID = 1001 } },
+        [2] = { [1] = { itemID = 3002 }, [2] = { itemID = 7002 } },
+        [3] = { [1] = { itemID = 4002 }, [2] = { itemID = 6948 } },
+        [4] = {},
+    }, {
+        [0] = { [Enum.BagSlotFlags.ClassConsumables] = true },
+        [1] = { [Enum.BagSlotFlags.ClassEquipment] = true },
+        [2] = { [Enum.BagSlotFlags.ClassReagents] = true, [Enum.BagSlotFlags.ExpansionCurrent] = true },
+        [3] = { [Enum.BagSlotFlags.ClassJunk] = true },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "4001x1 4002x1", "Backpack (bag 0) respects ClassConsumables")
+    assertEq(Layout(1), "3001x1 3002x1", "Bag 1 respects ClassEquipment")
+    assertEq(Layout(2), "7001x1 -", "Bag 2 respects ClassReagents + ExpansionCurrent (excludes Legacy Ore)")
+    assertEq(Layout(3), "1001x1 -", "Bag 3 respects ClassJunk")
+    assertEq(Layout(4), "6948x1 7002x1 - -", "Unfiltered Bag 4 holds Hearthstone + Legacy Ore")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Class* and ExpansionCurrent flags")
+
+    -- 2. sortSellLast keeps sell items in unfiltered bags (not overflowing into ClassEquipment bag when normal bag fits)
+    S.sortSellLast = true
+    Reset({ [0] = 4, [1] = 4 }, nil, {
+        [0] = { [1] = { itemID = 3001 }, [2] = { itemID = 1001 }, [3] = { itemID = 4001 } },
+        [1] = {},
+    }, {
+        [1] = { [Enum.BagSlotFlags.ClassEquipment] = true },
+    })
+    ns.BagSort.Sort()
+    assertEq(Layout(1), "3001x1 - - -", "ClassEquipment bag holds only equipment")
+    assertEq(Layout(0), "4001x1 - - 1001x1", "Sellable grey stays at end of normal bag, not dumped into Equipment bag")
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with sortSellLast + ClassEquipment")
+    S.sortSellLast = false
+
+    -- 3. ExcludeJunkSell protects grey junk in that bag from AutoSell, while explicit Auto-Sell list still sells
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    Reset({ [0] = 2, [1] = 2 }, nil, {
+        [0] = { [1] = { itemID = 1001 } },
+        [1] = { [1] = { itemID = 1002 }, [2] = { itemID = 6001 } },
+    }, {
+        [1] = { [Enum.BagSlotFlags.ExcludeJunkSell] = true },
+    })
+    local q = ns.AutoSell.ScanSellableItems()
+    assertEq(#q, 2, "ExcludeJunkSell skips grey in Bag 1 but sells grey in Bag 0 and explicit Auto-Sell item")
+    for _, entry in ipairs(q) do
+        assertTrue(entry.itemID ~= 1002, "Grey item 1002 in ExcludeJunkSell bag is skipped")
+    end
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+
+    -- 4. 2-involution cycle decomposition + wave batching: shifting 8 items left by 1 slot completes in 2 waves (8 moves total)
+    state.asyncMode, state.timers = true, {}
+    local origBatch = ns.BagSort._batchSize
+    ns.BagSort._batchSize = 10
+    Reset({ [0] = 9 }, nil, {
+        [0] = {
+            [2] = { itemID = 6948 },
+            [3] = { itemID = 2901 },
+            [4] = { itemID = 3001 },
+            [5] = { itemID = 3003 },
+            [6] = { itemID = 3004 },
+            [7] = { itemID = 3002 },
+            [8] = { itemID = 4001 },
+            [9] = { itemID = 4002 },
+        },
+    })
+    local planOps = ns.BagSort.BuildPlan()
+    assertEq(#planOps, 8, "9-slot shift takes exact minimum 8 moves")
+    local started, firstTickMoves = ns.BagSort.Sort()
+    assertTrue(started, "Wave sort starts")
+    assertEq(firstTickMoves, 4, "Wave 1 dispatches 4 disjoint swaps in a single tick")
+    FlushTimers(1) -- Wave 2 dispatches the remaining 4 disjoint swaps
+    assertEq(Layout(0), "6948x1 2901x1 3001x1 3003x1 3004x1 3002x1 4001x1 4002x1 -", "All 8 items sorted after just 2 waves!")
+    FlushTimers(10)
+    assertFalse(ns.BagSort.isSorting, "Sort finishes cleanly")
+    ns.BagSort._batchSize = origBatch
+
+    -- 5. Phase 2 direct placement into Reagent Bag avoids double-moving incoming reagents
+    state.asyncMode, state.timers = false, {}
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Reset({ [0] = 4, [5] = 4 }, { [5] = 0 }, {
+        [0] = { [1] = { itemID = 2001, stackCount = 5 }, [2] = { itemID = 2002, stackCount = 3 } },
+        [5] = { [1] = { itemID = 2004, stackCount = 2 } }, -- 2004 sorts between 2001 (subClass 5) and 2002 (subClass 9)
+    })
+    local directOps = ns.BagSort.BuildPlan()
+    -- Optimal: move 2004 from (5,1)->(5,2), then 2001->(5,1) and 2002->(5,3) = 3 moves (vs 4 naive moves!)
+    assertEq(#directOps, 3, "Direct Phase 2 placement moves existing 2004 once and incoming reagents directly to final slots")
+    ns.BagSort.Sort()
+    assertEq(Layout(5), "2001x5 2004x2 2002x3 -", "Reagent Bag sorted directly without double-moving")
+
+    -- 6. Event-driven wakeup via ITEM_LOCK_CHANGED
+    state.asyncMode, state.timers = true, {}
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4
+    Reset({ [0] = 4 }, nil, { [0] = { [3] = { itemID = 2001 }, [4] = { itemID = 3001 } } })
+    ns.BagSort.Sort()
+    -- Lock slot (0,1) before Replan; simulate ITEM_LOCK_CHANGED unlock waking immediately on delay 0
+    state.bags[0][1].isLocked = true
+    FlushTimers(1) -- hits Replan -> sees pending lock, watches inFlight
+    assertTrue(ns.BagSort.isSorting, "Still waiting while locked")
+    -- Still locked -> OnItemLockChanged must NOT schedule a 0-delay wake
+    local timersBefore = #state.timers
+    ns.BagSort.OnItemLockChanged(0, 1)
+    assertEq(#state.timers, timersBefore, "Lock-acquire event does not wake early")
+    -- Unlock -> OnItemLockChanged schedules an immediate 0-delay wake
+    state.bags[0][1].isLocked = false
+    ns.BagSort.OnItemLockChanged(0, 1)
+    assertEq(state.timers[#state.timers].delay, 0, "Unlock event schedules immediate 0-delay wakeup")
+    FlushTimers(20)
+    assertFalse(ns.BagSort.isSorting, "Sort finishes via event-driven wakeup")
+
+    -- Cleanup
+    state.asyncMode, state.timers = false, {}
+    state.items[7001] = nil
+    state.items[7002] = nil
+    Enum = origEnum
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = origTotalBags
+    GetExpansionLevel = origGetExpac
+    state.bagSlotFlags = {}
+    state.sortRightToLeft = false
+    state.backpackAutosortDisabled = false
+    print("[PASS] Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching, direct Phase 2 & event wakeup")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

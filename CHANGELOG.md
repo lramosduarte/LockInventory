@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.3 (2026-12-28)
+- **Restored Native Bag Category Filters (`Core/ApiCompat.lua`, `Core/BagSort.lua`, `Core/Protection.lua`):**
+  - Added support for modern `Enum.BagSlotFlags` `Class*` keys (`ClassEquipment`, `ClassConsumables`, `ClassProfessionGoods`, `ClassReagents`, `ClassJunk`, `ClassQuestItems`), `ExpansionCurrent` / `ExpansionLegacy`, and `ExcludeJunkSell`, while retaining fallbacks for `Priority*` and legacy `LE_BAG_FILTER_FLAG_*` constants.
+  - Enabled bag filter detection on Backpack (`bagID == 0`) via safe `pcall`, kept `sortSellLast` items in unfiltered bags when space allows (instead of spilling into category bags), and respected `ExcludeJunkSell` when auto-selling grey junk.
+- **High-Performance Bag Cleanup (`Core/BagSort.lua`, `Bootstrap.lua`, `UI/BagOverlays.lua`):**
+  - Replaced sequential $O(N^2)$ swaps with $O(N)$ **2-involution cycle decomposition** (any permutation cycle resolves in at most 2 parallel waves with exact minimum moves) and **disjoint wave batching** (`_batchSize = 6` moves per tick).
+  - Switched from fixed `50ms` polling to **event-driven wakeup** (`ITEM_LOCK_CHANGED` / `BAG_UPDATE_DELAYED` with fallback timer) and direct Phase 2 placement into Reagent/Profession bags so incoming items move once straight into their final slot.
+  - Eliminated wasted CPU during sorting: deferred `EquipmentSets` refresh via `MarkDirty()`, per-plan metadata/policy caching, `inFlight`-first pending slot checks, next-frame `BAGS_SORTED` refresh, and sorting guards on Bagnon/BetterBags hooks.
+  - Added Test Z covering all `Class*`/`Expansion*`/`ExcludeJunkSell` flags, 2-wave cycle sorting, batching, direct Reagent Bag placement, and event-driven wakeup.
+
 ## v0.7.2 (2026-12-27)
 - **Independent Position Pin & Item Lock (`Core/Database.lua`):**
   - Pinning a slot (`Ctrl + Shift + Click` / `/li pin`) now **only** pins the item's position (for bag sort, Ghost Pins, drag guard, and Fix Pins) without automatically adding a sell/delete Lock.

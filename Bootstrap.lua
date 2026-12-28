@@ -206,8 +206,11 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             return
         end
         if ns.BagSort and ns.BagSort.isSorting then
-            -- Set items may be moving; keep their slot-based protection current
-            ns.EquipmentSets.Refresh()
+            -- Defer EquipmentSets refresh until Replan/Finish instead of rebuilding on every move
+            ns.EquipmentSets.MarkDirty()
+            if ns.BagSort.OnBagUpdate then
+                ns.BagSort.OnBagUpdate()
+            end
             return
         end
         -- Performance optimization: avoid scanning equipment sets & bag UI while in combat or when all containers are closed
@@ -263,6 +266,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
 
     elseif event == "ITEM_LOCK_CHANGED" then
+        if ns.BagSort and ns.BagSort.isSorting and ns.BagSort.OnItemLockChanged then
+            ns.BagSort.OnItemLockChanged(arg1, arg2)
+        end
         if ns.BankMove and ns.BankMove.isMoving then
             ns.BankMove.OnItemLockChanged()
         end

@@ -199,64 +199,89 @@ function Api.GetSortBagsRightToLeft()
     return false
 end
 
-function Api.IsBagAutoSortDisabled(bagID)
-    if type(bagID) ~= "number" then
+function Api.GetExpansionLevel()
+    if GetExpansionLevel then
+        return GetExpansionLevel() or 0
+    end
+    return 0
+end
+
+local function HasAnyBagSlotFlag(bagID, enumKeys, legacyGlobal)
+    local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
+    if not getter then
         return false
     end
-    if bagID == 0 then
-        if C_Container and C_Container.GetBackpackAutosortDisabled then
-            return C_Container.GetBackpackAutosortDisabled() and true or false
-        end
-        if GetBackpackAutosortDisabled then
-            return GetBackpackAutosortDisabled() and true or false
-        end
-        return false
-    end
-    if bagID >= 1 then
-        local flag = (Enum and Enum.BagSlotFlags and Enum.BagSlotFlags.DisableAutoSort)
-            or LE_BAG_FILTER_FLAG_IGNORE_CLEANUP
-        if flag ~= nil then
-            local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
-            if getter then
+    local E = Enum and Enum.BagSlotFlags
+    local checked = {}
+    if E and enumKeys then
+        for i = 1, #enumKeys do
+            local flag = E[enumKeys[i]]
+            if flag ~= nil and not checked[flag] then
+                checked[flag] = true
                 local ok, val = pcall(getter, bagID, flag)
-                if ok and val then
+                if ok and val == true then
                     return true
                 end
             end
         end
     end
+    if legacyGlobal ~= nil and not checked[legacyGlobal] then
+        local ok, val = pcall(getter, bagID, legacyGlobal)
+        if ok and val == true then
+            return true
+        end
+    end
     return false
 end
 
-function Api.GetBagPriorityFlags(bagID)
-    if type(bagID) ~= "number" or bagID < 1 then
-        return nil
+function Api.IsBagAutoSortDisabled(bagID)
+    if type(bagID) ~= "number" or bagID < 0 then
+        return false
     end
-    local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
-    if not getter then
-        return nil
-    end
-    local E = Enum and Enum.BagSlotFlags
-    local function HasFlag(enumKey, legacyGlobal)
-        local flag = (E and E[enumKey]) or legacyGlobal
-        if flag == nil then
-            return false
+    if bagID == 0 then
+        if C_Container and C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled() then
+            return true
         end
-        local ok, val = pcall(getter, bagID, flag)
-        return ok and val == true
+        if GetBackpackAutosortDisabled and GetBackpackAutosortDisabled() then
+            return true
+        end
     end
-    local eq = HasFlag("PriorityEquipment", LE_BAG_FILTER_FLAG_EQUIPMENT)
-    local co = HasFlag("PriorityConsumables", LE_BAG_FILTER_FLAG_CONSUMABLES)
-    local tg = HasFlag("PriorityTradeGoods", LE_BAG_FILTER_FLAG_TRADE_GOODS)
-    local jk = HasFlag("PriorityJunk", LE_BAG_FILTER_FLAG_JUNK)
-    local qs = HasFlag("PriorityQuestItems", nil)
-    if eq or co or tg or jk or qs then
+    return HasAnyBagSlotFlag(bagID, { "DisableAutoSort", "ExcludeCleanup" }, LE_BAG_FILTER_FLAG_IGNORE_CLEANUP)
+end
+
+function Api.IsBagJunkSellExcluded(bagID)
+    if type(bagID) ~= "number" or bagID < 0 then
+        return false
+    end
+    return HasAnyBagSlotFlag(bagID, { "ExcludeJunkSell" }, nil)
+end
+
+function Api.GetBagPriorityFlags(bagID)
+    if type(bagID) ~= "number" or bagID < 0 then
+        return nil
+    end
+    local eq = HasAnyBagSlotFlag(bagID, { "ClassEquipment", "PriorityEquipment" }, LE_BAG_FILTER_FLAG_EQUIPMENT)
+    local co = HasAnyBagSlotFlag(bagID, { "ClassConsumables", "PriorityConsumables" }, LE_BAG_FILTER_FLAG_CONSUMABLES)
+    local tg = HasAnyBagSlotFlag(bagID, { "ClassProfessionGoods", "PriorityTradeGoods" }, LE_BAG_FILTER_FLAG_TRADE_GOODS)
+    local rg = HasAnyBagSlotFlag(bagID, { "ClassReagents", "PriorityReagents" }, nil)
+    local jk = HasAnyBagSlotFlag(bagID, { "ClassJunk", "PriorityJunk" }, LE_BAG_FILTER_FLAG_JUNK)
+    local qs = HasAnyBagSlotFlag(bagID, { "ClassQuestItems", "PriorityQuestItems" }, nil)
+    local expCur = HasAnyBagSlotFlag(bagID, { "ExpansionCurrent" }, nil)
+    local expLeg = HasAnyBagSlotFlag(bagID, { "ExpansionLegacy" }, nil)
+    local hasClass = eq or co or tg or rg or jk or qs
+    local hasExp = expCur or expLeg
+    if hasClass or hasExp then
         return {
             equipment = eq,
             consumables = co,
             tradeGoods = tg,
+            reagents = rg,
             junk = jk,
             quest = qs,
+            expansionCurrent = expCur,
+            expansionLegacy = expLeg,
+            hasClassFilter = hasClass,
+            hasExpansionFilter = hasExp,
         }
     end
     return nil

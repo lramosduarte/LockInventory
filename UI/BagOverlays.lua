@@ -707,6 +707,9 @@ local function RegisterThirdPartyBagHooks()
     -- Bagnon / Combuctor ItemSlot update hook
     if hooksecurefunc and _G.Bagnon and _G.Bagnon.Item and _G.Bagnon.Item.Update then
         hooksecurefunc(_G.Bagnon.Item, "Update", function(self)
+            if ns.BagSort and ns.BagSort.isSorting then
+                return
+            end
             Overlays.UpdateButton(self, nil, true)
         end)
     end
@@ -720,6 +723,9 @@ local function RegisterThirdPartyBagHooks()
                 local modOk, itemsMod = pcall(betterBags.GetModule, betterBags, "ItemFrame", true)
                 if modOk and itemsMod and itemsMod.itemProto and itemsMod.itemProto.SetItem then
                     hooksecurefunc(itemsMod.itemProto, "SetItem", function(self)
+                        if ns.BagSort and ns.BagSort.isSorting then
+                            return
+                        end
                         if self.button then
                             Overlays.UpdateButton(self.button, nil, true)
                         end
