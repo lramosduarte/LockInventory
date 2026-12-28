@@ -2392,7 +2392,7 @@ do
     print("[PASS] Test X: Pin-aware bag sort (only pins held, merge, items to sell last, specialty bags, safety stops, cover button)")
 end
 
--- Test Y: Reagent Bag empty routing, Blizzard-aligned sort, bag flags, RTL direction & v4 migration
+-- Test Y: Reagent Bag left alone, Blizzard-aligned sort, bag flags, RTL direction & v4 migration
 do
     local S = ns.db.settings
     local origEnum = Enum
@@ -2419,7 +2419,7 @@ do
         return table.concat(out, " ")
     end
 
-    -- 1. Reagent Bag completely EMPTY: crafting reagents move from general bags into Bag 5, non-reagents stay out
+    -- 1. Empty Reagent Bag: nothing goes in, and reagents are sorted in the general bag
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
     Enum = {
         BagIndex = { ReagentBag = 5 },
@@ -2444,8 +2444,8 @@ do
         [5] = {}, -- Completely empty Reagent Bag!
     })
     assertTrue(ns.BagSort.Sort(), "Reagent Bag sort runs")
-    assertEq(Layout(5), "2001x5 2004x3 - -", "Crafting reagents moved into EMPTY Reagent Bag and sorted by subClassID")
-    assertEq(Layout(0), "6948x1 3001x1 4001x2 1001x1 - -", "General bag compacted: Hearthstone first, Equipment, Consumable, Grey last (no empty middle gap)")
+    assertEq(Layout(5), "- - - -", "Reagent Bag stays empty")
+    assertEq(Layout(0), "6948x1 3001x1 4001x2 2001x5 2004x3 1001x1", "General bag: Hearthstone first, Equipment, Consumable, Reagents, Grey last")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after Reagent Bag sort")
 
     -- 2. Reagent Bag detected even when Enum.BagIndex.ReagentBag is nil (WoW: Forever fallback via NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5 > 4)
@@ -2455,21 +2455,25 @@ do
         [5] = {},
     })
     ns.BagSort.Sort()
-    assertEq(Layout(5), "2001x1 2004x1", "Reagent Bag detected via NUM_TOTAL_EQUIPPED_BAG_SLOTS fallback")
-    assertEq(Layout(0), "3001x1 - - -", "Non-reagent stays in general bag")
+    assertEq(Layout(5), "- -", "Reagent Bag detected via NUM_TOTAL_EQUIPPED_BAG_SLOTS fallback")
+    assertEq(Layout(0), "3001x1 2001x1 2004x1 -", "Reagents stay in the general bag")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Reagent Bag fallback")
 
-    -- 3. Herb Bag (bagType=32) + Reagent Bag (Bag 5): Herbs fill Herb Bag first (even pulling from Reagent Bag!), overflow goes to Reagent Bag
+    -- 3. Herb Bag (bagType=32) + Reagent Bag (Bag 5): herbs from general bags fill the Herb Bag, the Reagent Bag keeps its layout
     Enum.BagIndex.ReagentBag = 5
     Reset({ [0] = 4, [1] = 1, [5] = 3 }, { [1] = 32, [5] = 0 }, {
         [0] = { [1] = { itemID = 2003 }, [2] = { itemID = 2001 }, [3] = { itemID = 4001 } },
         [1] = {}, -- Empty Herb Bag (1 slot)
-        [5] = { [1] = { itemID = 2002 } }, -- Black Lotus (quality 3 herb) currently in Reagent Bag
+        [5] = { [2] = { itemID = 2002, stackCount = 2 }, [3] = { itemID = 2001, isLocked = true } },
     })
+    local realWarn, sortWarning = ns.Warn, nil
+    ns.Warn = function(msg) sortWarning = msg end
     ns.BagSort.Sort()
-    assertEq(Layout(1), "2002x1", "Highest-priority herb (Black Lotus) fills Herb Bag first")
-    assertEq(Layout(5), "2001x1 2003x1 -", "Cloth + overflow herb fill Reagent Bag")
-    assertEq(Layout(0), "4001x1 - - -", "Potion remains in general bag")
+    ns.Warn = realWarn
+    assertEq(sortWarning, nil, "A locked slot in the Reagent Bag does not hold up the sort")
+    assertEq(Layout(1), "2003x1", "Herb from the general bag fills the Herb Bag")
+    assertEq(Layout(5), "- 2002x2 2001x1", "Nothing enters, leaves, merges or moves in the Reagent Bag")
+    assertEq(Layout(0), "4001x1 2001x1 - -", "Potion and cloth stay in the general bag")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Herb Bag + Reagent Bag")
 
     -- 4. Locked items compact, while Pinned slots stay fixed
@@ -2568,12 +2572,13 @@ do
                 end
             end
         end
+        local reagentLayout = Layout(5)
         ns.BagSort.Sort()
+        assertEq(Layout(5), reagentLayout, "Reagent Bag untouched")
         for _, bag in ipairs({ 0, 1, 2, 5 }) do
             for _, it in pairs(state.bags[bag]) do
                 before[it.itemID] = before[it.itemID] - (it.stackCount or 1)
                 if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
-                if bag == 5 then assertTrue(state.items[it.itemID].isCraftingReagent, "Only crafting reagents in Reagent Bag") end
             end
         end
         for id, left in pairs(before) do assertEq(left, 0, "No units lost in stress test: " .. id) end
@@ -2598,7 +2603,7 @@ do
     state.bagSlotFlags = {}
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
-    print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v4 migration")
+    print("[PASS] Test Y: Reagent Bag left alone, Herb Bag routing, Blizzard sort order, bag flags, RTL, stress test & v4 migration")
 end
 
 -- Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching & event wakeup
@@ -2729,18 +2734,17 @@ do
     assertFalse(ns.BagSort.isSorting, "Sort finishes cleanly")
     ns.BagSort._batchSize = origBatch
 
-    -- 5. Phase 2 direct placement into Reagent Bag avoids double-moving incoming reagents
+    -- 5. Phase 2 direct placement into a profession bag avoids double-moving incoming items
     state.asyncMode, state.timers = false, {}
-    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
-    Reset({ [0] = 4, [5] = 4 }, { [5] = 0 }, {
-        [0] = { [1] = { itemID = 2001, stackCount = 5 }, [2] = { itemID = 2002, stackCount = 3 } },
-        [5] = { [1] = { itemID = 2004, stackCount = 2 } }, -- 2004 sorts between 2001 (subClass 5) and 2002 (subClass 9)
+    Reset({ [0] = 4, [1] = 4 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2002, stackCount = 5 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 2 } }, -- 2002 (higher quality) sorts before 2003
     })
     local directOps = ns.BagSort.BuildPlan()
-    -- Optimal: move 2004 from (5,1)->(5,2), then 2001->(5,1) and 2002->(5,3) = 3 moves (vs 4 naive moves!)
-    assertEq(#directOps, 3, "Direct Phase 2 placement moves existing 2004 once and incoming reagents directly to final slots")
+    -- Optimal: move 2003 from (1,1)->(1,2), then 2002->(1,1) = 2 moves (vs 3 naive moves!)
+    assertEq(#directOps, 2, "Direct Phase 2 placement moves existing 2003 once and the incoming herb directly to its final slot")
     ns.BagSort.Sort()
-    assertEq(Layout(5), "2001x5 2004x2 2002x3 -", "Reagent Bag sorted directly without double-moving")
+    assertEq(Layout(1), "2002x5 2003x2 - -", "Herb Bag sorted directly without double-moving")
 
     -- 6. Event-driven wakeup via ITEM_LOCK_CHANGED
     state.asyncMode, state.timers = true, {}

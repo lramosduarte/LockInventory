@@ -160,9 +160,6 @@ end
 -- Bags that accept the same items form one group; items are only swapped within a group,
 -- so an item can never be sent to a bag that rejects it.
 local function GetGroupKeyAndKind(container)
-    if ns.Api.IsReagentBag(container.bagID) then
-        return "REAGENT", "REAGENT"
-    end
     local bagType = container.bagType or 0
     if bagType ~= 0 then
         return bagType, "SPECIALTY"
@@ -464,7 +461,9 @@ function BagSort.BuildPlan(held)
 
     for ci = cStart, cEnd, cStep do
         local c = containers[ci]
-        if c and c.numSlots > 0 and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
+        -- The Reagent Bag is left alone: the client can refuse items that look like reagents, which
+        -- would make the sort retry the same move until it gives up
+        if c and c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
             local key, kind = GetGroupKeyAndKind(c)
             local bagFlags = (kind == "GENERAL") and ns.Api.GetBagPriorityFlags(c.bagID) or nil
             local sStart = rightToLeft and c.numSlots or 1
@@ -483,7 +482,6 @@ function BagSort.BuildPlan(held)
                         group = {
                             key = key,
                             kind = kind,
-                            bagType = c.bagType or 0,
                             hasBagFlags = false,
                             cells = {},
                         }
@@ -514,8 +512,8 @@ function BagSort.BuildPlan(held)
         })
     end
 
-    -- 1. Merge partial stacks, filling specific specialty bags first, then Reagent Bag, then general bags.
-    -- Items to sell fill general bags first, so they leave specialty/reagent bags.
+    -- 1. Merge partial stacks, filling specialty bags first, then general bags.
+    -- Items to sell fill general bags first, so they leave specialty bags.
     local partials, partialOrder = {}, {}
     local function CollectPartials(targetKind, wantSell)
         for _, group in ipairs(groups) do
@@ -534,10 +532,8 @@ function BagSort.BuildPlan(held)
         end
     end
     CollectPartials("SPECIALTY", false)
-    CollectPartials("REAGENT", false)
     CollectPartials("GENERAL", false)
     CollectPartials("GENERAL", true)
-    CollectPartials("REAGENT", true)
     CollectPartials("SPECIALTY", true)
     for _, mergeKey in ipairs(partialOrder) do
         local cells = partials[mergeKey]
@@ -558,9 +554,9 @@ function BagSort.BuildPlan(held)
         end
     end
 
-    -- 2. Move matching items into free specialty slots (profession bags first, then Reagent Bag).
+    -- 2. Move matching items into free slots of profession bags (Herb, Enchanting, Mining, etc.).
     -- Positions existing items in dstGroup first so incoming items land directly in their final slots.
-    local function FillSpecialGroup(dstGroup, sourceGroups, canFitFn)
+    local function FillSpecialGroup(dstGroup, srcGroup)
         local emptyCount = 0
         local existing = {}
         for _, dst in ipairs(dstGroup.cells) do
@@ -574,13 +570,9 @@ function BagSort.BuildPlan(held)
             return
         end
         local candidates = {}
-        for _, srcGroup in ipairs(sourceGroups) do
-            if srcGroup then
-                for _, src in ipairs(srcGroup.cells) do
-                    if src.stack and src.stack.sellRank == 0 and canFitFn(src.stack, dstGroup) then
-                        table.insert(candidates, src)
-                    end
-                end
+        for _, src in ipairs(srcGroup.cells) do
+            if src.stack and src.stack.sellRank == 0 and ns.Api.CanItemFitInBag(src.stack.itemID, dstGroup.key) then
+                table.insert(candidates, src)
             end
         end
         if #candidates == 0 then
@@ -657,28 +649,12 @@ function BagSort.BuildPlan(held)
     end
 
     local general = groupByKey[0]
-    local reagentGroup = groupByKey["REAGENT"]
-
-    -- 2a. Specific profession bags (Herb, Enchanting, Mining, etc.) take priority over Reagent Bag
-    for _, group in ipairs(groups) do
-        if group.kind == "SPECIALTY" then
-            FillSpecialGroup(group, { general, reagentGroup }, function(stack, dstGroup)
-                return ns.Api.CanItemFitInBag(stack.itemID, dstGroup.key)
-            end)
+    if general then
+        for _, group in ipairs(groups) do
+            if group.kind == "SPECIALTY" then
+                FillSpecialGroup(group, general)
+            end
         end
-    end
-
-    -- 2b. Reagent Bag accepts crafting reagents (and any matching bagType bitmask) from general bags
-    if reagentGroup and general then
-        FillSpecialGroup(reagentGroup, { general }, function(stack, dstGroup)
-            if stack.isCraftingReagent then
-                return true
-            end
-            if dstGroup.bagType and dstGroup.bagType ~= 0 then
-                return ns.Api.CanItemFitInBag(stack.itemID, dstGroup.bagType)
-            end
-            return false
-        end)
     end
 
     -- 3. Sort each group in at most 2 parallel swap waves
@@ -716,7 +692,7 @@ local function BuildBagSizesCache()
     local maxBag = ns.Api.GetMaxBagIndex()
     for bag = 0, maxBag do
         local numSlots = ns.Api.GetContainerNumSlots(bag)
-        if numSlots > 0 then
+        if numSlots > 0 and not ns.Api.IsReagentBag(bag) then
             table.insert(list, { bagID = bag, numSlots = numSlots })
         end
     end
