@@ -46,7 +46,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     BLOCKED_SELL = "Venda bloqueada de %s (%s).",
     BLOCKED_DELETE = "Exclusão bloqueada de %s (%s).",
     BLOCKED_DISENCHANT = "%s bloqueado em %s (%s).",
-    BLOCKED_MOVE_PINNED = "Movimentação bloqueada do item fixado %s (clique em Desbloqueado ou remova o pin para mover).",
+    BLOCKED_MOVE_PINNED = "Movimentação bloqueada do item fixado %s (remova o pin para mover).",
     AUTO_BUYBACK_TRIGGERED = "Recompra de emergência restaurou o item protegido %s (%s)!",
 
     -- Reasons
@@ -61,13 +61,15 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
 
     -- Tooltip
     TOOLTIP_PROTECTED = "Protegido",
+    TOOLTIP_PROTECTED_REASON = "Protegido contra venda (%s)",
     TOOLTIP_PROTECTED_PARTIAL_SELL = "Protegido (Mín: %d) — Auto-Sell venderá %d de excesso",
     TOOLTIP_EXCESS_UNLOCKED = "Excesso liberado para venda (mantendo %d de %d)",
     TOOLTIP_AUTOSELL = "Auto-Sell: Marcado para venda no NPC",
     TOOLTIP_AUTOSELL_SCOPE = "Auto-Sell (%s): Marcado para venda no NPC",
     TOOLTIP_AUTOSELL_EXCESS_SCOPE = "Auto-Sell (%s): Excesso (mantendo %d)",
     TOOLTIP_AUTOSELL_KEEP_SCOPE = "Auto-Sell (%s): Manter mín. %d (vender excesso)",
-    TOOLTIP_PINNED = "Posição Fixada: %s",
+    TOOLTIP_PINNED = "Fixado, não será movido (%s)",
+    TOOLTIP_PIN_POSITION = "Posição fixada: %s",
     TOOLTIP_BANK_TARGET = "Banco: %s",
 
     -- Auto-Sell
@@ -148,11 +150,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SORT_BUSY = "Não é possível agora: conclua antes a ação nas bolsas, o item no cursor ou o feitiço.",
     SORT_STOPPED = "A organização parou antes de terminar. Tente novamente em instantes.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
-    SORT_TOOLTIP_KEEP = "Organiza as bolsas. Itens bloqueados, de missão e fixados ficam nos seus slots.",
-    SORT_TOOLTIP_ALL = "Organiza as bolsas, incluindo itens bloqueados. Slots fixados ficam no lugar.",
-    SORT_TOOLTIP_UNLOCKED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados, de missão e fixados também serão movidos.",
-    SORT_TOOLTIP_UNLOCKED_QUEST = "Organiza as bolsas. Desbloqueio temporário ativo: itens de missão também serão movidos. Itens bloqueados e fixados ficam nos seus slots.",
-    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Organiza as bolsas. Desbloqueio temporário ativo: itens bloqueados e fixados também serão movidos. Itens de missão ficam nos seus slots.",
+    SORT_TOOLTIP_DESC = "Organiza as bolsas. Itens fixados ficam nos seus slots. Itens bloqueados podem ser movidos, mas seguem protegidos contra venda.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",
@@ -215,11 +213,15 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
 
     -- UI Tabs & Controls
     TAB_PROTECTED = "Protegidos",
+    TAB_PINNED = "Fixados",
     TAB_AUTOSELL = "Auto-Sell",
     TAB_SHARE = "Compartilhar",
     TAB_SETTINGS = "Configurações",
 
     UI_DROP_PROTECTED = "Arraste um item aqui ou digite ItemID/Link para Proteger",
+    UI_DROP_PINNED = "Arraste um item aqui ou digite ItemID/Link para Fixar onde está agora",
+    UI_PINNED_ITEMS_HEADER = "Itens Fixados (%d)",
+    UI_PINNED_TIP = "Dica: %s para Fixar/Desfixar. O pin mantém o item no slot; o bloqueio impede a venda. Um item pode ter os dois.",
     UI_DROP_AUTOSELL = "Arraste um item aqui ou digite ItemID/Link para Auto-Sell",
     UI_ADD = "Adicionar",
     UI_REMOVE = "Remover",
@@ -248,7 +250,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     UI_CATEGORY_ENABLED = "Ativa",
     UI_CAT_BANK_BTN = "Banco: %s",
     UI_PIN_NONE = "Pin",
-    UI_PIN_TOOLTIP_TITLE = "Lock de Posição (Por Personagem)",
+    UI_PIN_TOOLTIP_TITLE = "Pin de Posição (Por Personagem)",
     UI_PIN_TOOLTIP_SET = "Clique Esquerdo: Fixar no slot atual da bolsa/banco.\nShift+Clique: Fixar relativo ao final das bolsas.",
     UI_PIN_TOOLTIP_CLEAR = "Clique Esquerdo: Remover pin de posição.",
     UI_BANK_TOOLTIP_TITLE = "Destino de Transferência no Banco",
@@ -308,8 +310,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SET_AUTO_BUYBACK = "Recompra de emergência (Auto-Buyback) se item protegido for vendido",
     SET_BLOCK_DELETE = "Bloquear exclusão/destruição de itens protegidos",
     SET_BLOCK_DISENCHANT = "Bloquear Desencantar / Moagem / Prospecção em itens protegidos",
-    SET_PIN_BLOCK_DRAG = "Bloquear arraste acidental de slots fixados (Pin) enquanto Bloqueado",
-    SET_SORT_KEEP_LOCKED = "Manter itens bloqueados no lugar ao organizar as bolsas",
+    SET_PIN_BLOCK_DRAG = "Bloquear arraste acidental de slots fixados (Pin)",
     SET_SORT_SELL_LAST = "Enviar itens cinzas e Auto-Sell para os últimos slots ao organizar",
     SET_BANK_MATCH_EXISTING = "Banco: também mover itens que já existem na bolsa de destino",
     SET_BANK_PULL_ALL_BAG = "Puxar do Banco: puxar todos os itens ao selecionar 1 bolsa específica",

@@ -92,7 +92,6 @@ C.DEFAULT_ESSENTIAL_ITEM_IDS = {
 C.LOCK_KEYBINDS = {
     { key = "ALT_LEFT",      localeKey = "KEY_ALT_LEFT",      button = "LeftButton",  alt = true, ctrl = false, shift = false },
     { key = "ALT_RIGHT",     localeKey = "KEY_ALT_RIGHT",     button = "RightButton", alt = true, ctrl = false, shift = false },
-    { key = "CTRL_ALT_LEFT", localeKey = "KEY_CTRL_ALT_LEFT", button = "LeftButton",  alt = true, ctrl = true,  shift = false },
 }
 
 C.AUTOSELL_KEYBINDS = {
@@ -102,6 +101,7 @@ C.AUTOSELL_KEYBINDS = {
 }
 
 C.PIN_KEYBINDS = {
+    { key = "CTRL_ALT_LEFT",    localeKey = "KEY_CTRL_ALT_LEFT",    button = "LeftButton",  alt = true,  ctrl = true,  shift = false },
     { key = "CTRL_SHIFT_LEFT",  localeKey = "KEY_CTRL_SHIFT_LEFT",  button = "LeftButton",  alt = false, ctrl = true,  shift = true  },
     { key = "CTRL_ALT_RIGHT",   localeKey = "KEY_CTRL_ALT_RIGHT",   button = "RightButton", alt = true,  ctrl = true,  shift = false },
     { key = "DISABLED",         localeKey = "KEY_DISABLED",         button = nil,           alt = false, ctrl = false, shift = false },
@@ -146,6 +146,6 @@ C.ICONS = {
     SET         = "Interface\\Icons\\INV_Chest_Chain_04",
     AUTOSELL    = "Interface\\MoneyFrame\\UI-GoldIcon",
     BLOCKED     = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
-    PIN         = "Interface\\Minimap\\Tracking\\None",
+    PIN         = "Interface\\AddOns\\LockInventory\\Media\\Pin",
     BANK        = "Interface\\Minimap\\Tracking\\Banker",
 }

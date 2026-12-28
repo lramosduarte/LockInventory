@@ -503,7 +503,8 @@ function PositionLock.FixPins(scope)
     return true, movedCount
 end
 
--- Soft drag guard: blocks accidental manual dragging of pinned slots while Locked
+-- Soft drag guard: blocks accidental manual dragging of pinned slots. Unpin the item to move it;
+-- the temporary unlock only covers selling and destroying.
 function PositionLock.OnPickupContainerItem(bag, slot)
     if PositionLock.isFixing or (ns.BankMove and ns.BankMove.isMoving) or (ns.BagSort and ns.BagSort.isSorting) then
         return false
@@ -512,9 +513,6 @@ function PositionLock.OnPickupContainerItem(bag, slot)
         return false
     end
     if ns.Api.IsInCombat() then
-        return false
-    end
-    if ns.Guards and ns.Guards.IsReasonBypassed and ns.Guards.IsReasonBypassed("MANUAL_LOCK") then
         return false
     end
 

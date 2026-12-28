@@ -792,7 +792,7 @@ local function RefreshProtectedTab(panel)
             UI.Refresh()
         end)
 
-        -- Position Pin button (unified under Protected!)
+        -- Position Pin button (pins are independent of the lock; the Pinned tab lists them all)
         local pinText = item.pin and ("|cff4dd0e1" .. ns.PositionLock.FormatPinShort(item.pin) .. "|r") or ns.L.UI_PIN_NONE
         row.pinBtn:SetText(pinText)
         row.pinBtn:Show()
@@ -940,7 +940,94 @@ local function RefreshProtectedTab(panel)
 end
 
 -- =========================================================================
--- TAB 2: AUTO-SELL LIST
+-- TAB 2: PINNED ITEMS (POSITION ONLY; INDEPENDENT OF LOCKS)
+-- =========================================================================
+local function BuildPinnedTab(panel)
+    panel.dropBar = CreateDropInputBar(panel, -12, "UI_DROP_PINNED", function(itemID, itemLink)
+        local meta = ns.Api.GetItemNameAndLink(itemID, itemLink)
+        local fromEnd = IsShiftKeyDown and IsShiftKeyDown() or false
+        local ok, res = ns.PositionLock.PinItemFromCurrentLocation(itemID, fromEnd)
+        if not ok then
+            ns.Warn(ns.L.PIN_NOT_IN_BAGS, meta.link)
+            return
+        end
+        ns.Print(ns.L.PIN_SET_CHAT, meta.link, ns.PositionLock.FormatPinLong(res))
+        ns.PlayLockSound(true)
+        UI.Refresh()
+    end)
+
+    local _, _, content = CreateScrollArea(panel, -54, 40)
+    panel.scrollContent = content
+
+    local tipText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    tipText:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 14, 14)
+    tipText:SetPoint("RIGHT", panel, "RIGHT", -14, 0)
+    tipText:SetJustifyH("LEFT")
+    panel.tipText = tipText
+end
+
+local function RefreshPinnedTab(panel)
+    if not ns.db then
+        return
+    end
+    panel.tipText:SetText(string.format(ns.L.UI_PINNED_TIP, GetKeybindLabel(ns.Constants.PIN_KEYBINDS, ns.db.settings.pinKeybind)))
+
+    local content = panel.scrollContent
+    ClearRowChildren(content)
+
+    local items = ns.Database.GetPinnedItems()
+    local y = -4
+
+    local function NextRow(index, height)
+        local row = AcquireRow(content, index, height)
+        row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+        row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
+        row.scopeBtn:Hide()
+        row.minKeepLbl:Hide()
+        row.minKeepEdit:Hide()
+        row.pinBtn:Hide()
+        row.bankBtn:Hide()
+        row.catBtn:Hide()
+        y = y - 26
+        return row
+    end
+
+    local hdr = NextRow(1, 22)
+    hdr:SetBackdropColor(0.08, 0.20, 0.24, 0.9)
+    hdr.icon:SetTexture(ns.Constants.ICONS.PIN)
+    hdr.icon:SetVertexColor(0.35, 0.90, 1.0, 1.0)
+    hdr.text:SetText("|cff4dd0e1" .. string.format(ns.L.UI_PINNED_ITEMS_HEADER, #items) .. "|r")
+    hdr.textBtn:ClearAllPoints()
+    hdr.textBtn:SetPoint("LEFT", hdr.icon, "RIGHT", 6, 0)
+    hdr.textBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
+    hdr.delBtn:Hide()
+    hdr.rightText:Hide()
+
+    for i, item in ipairs(items) do
+        local row = NextRow(i + 1, 24)
+        row:SetBackdropColor(0.06, 0.11, 0.13, 0.8)
+        row.icon:SetTexture(item.icon)
+        row.text:SetText(item.link or item.name)
+        BindItemHover(row.textBtn, item.link, item.itemID)
+
+        row.rightText:SetText("|cff4dd0e1" .. ns.PositionLock.FormatPinLong(item.pin) .. "|r")
+        row.rightText:Show()
+
+        row.delBtn:SetText(ns.L.UI_REMOVE)
+        row.delBtn:Show()
+        row.delBtn:SetScript("OnClick", function()
+            ns.PositionLock.UnpinItem(item.itemID)
+            ns.Print(ns.L.PIN_CLEARED_CHAT, item.link or item.name)
+            ns.PlayLockSound(false)
+            UI.Refresh()
+        end)
+    end
+
+    content:SetHeight(math.max(1, -y + 10))
+end
+
+-- =========================================================================
+-- TAB 3: AUTO-SELL LIST
 -- =========================================================================
 local function BuildAutoSellTab(panel)
     -- Row 1: Scope Filter + Add Scope toggle
@@ -1078,7 +1165,7 @@ local function RefreshAutoSellTab(panel)
 end
 
 -- =========================================================================
--- TAB 3: SHARE / EXPORT / IMPORT (STRING + IN-GAME FRIENDS)
+-- TAB 4: SHARE / EXPORT / IMPORT (STRING + IN-GAME FRIENDS)
 -- =========================================================================
 local function GenerateCurrentExport()
     if UI.shareSource == "ALL_PROTECTED" then
@@ -1412,7 +1499,7 @@ local function RefreshShareTab(panel)
 end
 
 -- =========================================================================
--- TAB 4: SETTINGS
+-- TAB 5: SETTINGS
 -- =========================================================================
 local SETTINGS_CHECKBOXES = {
     { key = "autoSellOnOpen",       localeKey = "SET_AUTOSELL_ON_OPEN" },
@@ -1426,7 +1513,6 @@ local SETTINGS_CHECKBOXES = {
     { key = "blockDelete",          localeKey = "SET_BLOCK_DELETE" },
     { key = "blockDisenchant",      localeKey = "SET_BLOCK_DISENCHANT" },
     { key = "positionLockBlockDrag", localeKey = "SET_PIN_BLOCK_DRAG" },
-    { key = "sortKeepLocked",       localeKey = "SET_SORT_KEEP_LOCKED" },
     { key = "sortSellLast",         localeKey = "SET_SORT_SELL_LAST" },
     { key = "bankMatchExisting",    localeKey = "SET_BANK_MATCH_EXISTING" },
     { key = "bankMoveFromAllInBag", localeKey = "SET_BANK_PULL_ALL_BAG" },
@@ -1656,11 +1742,13 @@ function UI.Refresh()
     if UI.activeTab == 1 then
         RefreshProtectedTab(UI.frame.panels[1])
     elseif UI.activeTab == 2 then
-        RefreshAutoSellTab(UI.frame.panels[2])
+        RefreshPinnedTab(UI.frame.panels[2])
     elseif UI.activeTab == 3 then
-        RefreshShareTab(UI.frame.panels[3])
+        RefreshAutoSellTab(UI.frame.panels[3])
     elseif UI.activeTab == 4 then
-        RefreshSettingsTab(UI.frame.panels[4])
+        RefreshShareTab(UI.frame.panels[4])
+    elseif UI.activeTab == 5 then
+        RefreshSettingsTab(UI.frame.panels[5])
     end
 end
 
@@ -1712,7 +1800,7 @@ function UI.RegisterBlizzardSettings()
         if HideUIPanel and SettingsPanel and SettingsPanel:IsShown() then
             HideUIPanel(SettingsPanel)
         end
-        UI.OpenTab(2)
+        UI.OpenTab(3)
     end)
 
     local openShareBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -1724,7 +1812,7 @@ function UI.RegisterBlizzardSettings()
         if HideUIPanel and SettingsPanel and SettingsPanel:IsShown() then
             HideUIPanel(SettingsPanel)
         end
-        UI.OpenTab(3)
+        UI.OpenTab(4)
     end)
 
     local _, _, scrollContent = CreateScrollArea(panel, -98, 12)
@@ -1778,14 +1866,14 @@ function UI.Create()
     end
 
     -- Top tab buttons
-    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_AUTOSELL, ns.L.TAB_SHARE, ns.L.TAB_SETTINGS }
+    local tabLabels = { ns.L.TAB_PROTECTED, ns.L.TAB_PINNED, ns.L.TAB_AUTOSELL, ns.L.TAB_SHARE, ns.L.TAB_SETTINGS }
     f.tabButtons = {}
     f.panels = {}
 
     for i, label in ipairs(tabLabels) do
         local btn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        btn:SetSize(160, 24)
-        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 168, -30)
+        btn:SetSize(128, 24)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + (i - 1) * 136, -30)
         btn:SetText(label)
         btn:SetScript("OnClick", function()
             UI.SelectTab(i)
@@ -1800,9 +1888,10 @@ function UI.Create()
     end
 
     BuildProtectedTab(f.panels[1])
-    BuildAutoSellTab(f.panels[2])
-    BuildShareTab(f.panels[3])
-    BuildSettingsTab(f.panels[4])
+    BuildPinnedTab(f.panels[2])
+    BuildAutoSellTab(f.panels[3])
+    BuildShareTab(f.panels[4])
+    BuildSettingsTab(f.panels[5])
 
     f:SetScript("OnShow", function()
         if ns.EquipmentSets then
@@ -1825,7 +1914,7 @@ function UI.RefreshLocale()
         RefreshSettingsTab(UI.blizzPanel)
     end
     if UI.frame then
-        local tabKeys = { "TAB_PROTECTED", "TAB_AUTOSELL", "TAB_SHARE", "TAB_SETTINGS" }
+        local tabKeys = { "TAB_PROTECTED", "TAB_PINNED", "TAB_AUTOSELL", "TAB_SHARE", "TAB_SETTINGS" }
         for i, btn in ipairs(UI.frame.tabButtons or {}) do
             btn:SetText(ns.L[tabKeys[i]])
         end
@@ -1846,34 +1935,39 @@ function UI.RefreshLocale()
             end
         end
         local p2 = UI.frame.panels and UI.frame.panels[2]
-        if p2 then
-            if p2.scopeFilterLbl then p2.scopeFilterLbl:SetText(ns.L.UI_FILTER_SCOPE) end
-            if p2.addScopeLbl then p2.addScopeLbl:SetText(ns.L.UI_ADD_SCOPE) end
-            if p2.dropBar then
-                if p2.dropBar.placeholder then p2.dropBar.placeholder:SetText(ns.L[p2.dropBar.placeholderLocaleKey]) end
-                if p2.dropBar.addBtn then p2.dropBar.addBtn:SetText(ns.L.UI_ADD) end
-            end
+        if p2 and p2.dropBar then
+            if p2.dropBar.placeholder then p2.dropBar.placeholder:SetText(ns.L[p2.dropBar.placeholderLocaleKey]) end
+            if p2.dropBar.addBtn then p2.dropBar.addBtn:SetText(ns.L.UI_ADD) end
         end
         local p3 = UI.frame.panels and UI.frame.panels[3]
         if p3 then
-            if p3.offerImportBtn then p3.offerImportBtn:SetText(ns.L.SHARE_OFFER_IMPORT) end
-            if p3.offerDismissBtn then p3.offerDismissBtn:SetText(ns.L.SHARE_OFFER_DISMISS) end
-            if p3.srcLbl then p3.srcLbl:SetText(ns.L.SHARE_SOURCE_LABEL) end
-            if p3.shareScopeLbl then p3.shareScopeLbl:SetText(ns.L.UI_FILTER_SCOPE) end
-            if p3.exportBtn then p3.exportBtn:SetText(ns.L.SHARE_EXPORT_BTN) end
-            if p3.chLbl then p3.chLbl:SetText(ns.L.SHARE_CHANNEL_LABEL) end
-            if p3.targetPh then p3.targetPh:SetText(ns.L.SHARE_TARGET_PLACEHOLDER) end
-            if p3.useTargetBtn then p3.useTargetBtn:SetText(ns.L.SHARE_USE_TARGET_BTN) end
-            if p3.sendBtn then p3.sendBtn:SetText(ns.L.SHARE_SEND_BTN) end
-            if p3.boxPh then p3.boxPh:SetText(ns.L.SHARE_TEXT_PLACEHOLDER) end
-            if p3.impScopeLbl then p3.impScopeLbl:SetText(ns.L.SHARE_IMPORT_SCOPE_LABEL) end
-            if p3.impModeLbl then p3.impModeLbl:SetText(ns.L.SHARE_IMPORT_MODE_LABEL) end
-            if p3.importBtn then p3.importBtn:SetText(ns.L.SHARE_IMPORT_BTN) end
-            if p3.clearBtn then p3.clearBtn:SetText(ns.L.SHARE_CLEAR_BTN) end
+            if p3.scopeFilterLbl then p3.scopeFilterLbl:SetText(ns.L.UI_FILTER_SCOPE) end
+            if p3.addScopeLbl then p3.addScopeLbl:SetText(ns.L.UI_ADD_SCOPE) end
+            if p3.dropBar then
+                if p3.dropBar.placeholder then p3.dropBar.placeholder:SetText(ns.L[p3.dropBar.placeholderLocaleKey]) end
+                if p3.dropBar.addBtn then p3.dropBar.addBtn:SetText(ns.L.UI_ADD) end
+            end
         end
         local p4 = UI.frame.panels and UI.frame.panels[4]
         if p4 then
-            RefreshSettingsTab(p4)
+            if p4.offerImportBtn then p4.offerImportBtn:SetText(ns.L.SHARE_OFFER_IMPORT) end
+            if p4.offerDismissBtn then p4.offerDismissBtn:SetText(ns.L.SHARE_OFFER_DISMISS) end
+            if p4.srcLbl then p4.srcLbl:SetText(ns.L.SHARE_SOURCE_LABEL) end
+            if p4.shareScopeLbl then p4.shareScopeLbl:SetText(ns.L.UI_FILTER_SCOPE) end
+            if p4.exportBtn then p4.exportBtn:SetText(ns.L.SHARE_EXPORT_BTN) end
+            if p4.chLbl then p4.chLbl:SetText(ns.L.SHARE_CHANNEL_LABEL) end
+            if p4.targetPh then p4.targetPh:SetText(ns.L.SHARE_TARGET_PLACEHOLDER) end
+            if p4.useTargetBtn then p4.useTargetBtn:SetText(ns.L.SHARE_USE_TARGET_BTN) end
+            if p4.sendBtn then p4.sendBtn:SetText(ns.L.SHARE_SEND_BTN) end
+            if p4.boxPh then p4.boxPh:SetText(ns.L.SHARE_TEXT_PLACEHOLDER) end
+            if p4.impScopeLbl then p4.impScopeLbl:SetText(ns.L.SHARE_IMPORT_SCOPE_LABEL) end
+            if p4.impModeLbl then p4.impModeLbl:SetText(ns.L.SHARE_IMPORT_MODE_LABEL) end
+            if p4.importBtn then p4.importBtn:SetText(ns.L.SHARE_IMPORT_BTN) end
+            if p4.clearBtn then p4.clearBtn:SetText(ns.L.SHARE_CLEAR_BTN) end
+        end
+        local p5 = UI.frame.panels and UI.frame.panels[5]
+        if p5 then
+            RefreshSettingsTab(p5)
         end
     end
     UI.Refresh()

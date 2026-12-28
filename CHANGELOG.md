@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- **Pin and Lock are now fully separate:** a pin keeps an item in its slot, a lock keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
+  - **Bag sort:** only pinned slots stay in place. Locked items, quest items and equipment sets are sorted like the rest and stay protected from sale. The **Keep locked items in place when sorting bags** setting is gone: pin the items you want to keep in place.
+  - **Temporary unlock:** no longer releases pins for sorting, dragging or bank deposits. Unpin an item to move it.
+  - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting.
+  - **Tooltip:** separate lines for sale protection and for the pin.
+  - **New Pinned tab** in `/li`, listing every pinned item, locked or not.
+- **Pin shortcut is now `Ctrl + Alt + Left Click`.** Setups using `Ctrl + Shift + Left Click`, the old default, are switched once; it can be chosen again in Settings. `Ctrl + Alt + Left Click` is no longer offered as a Lock shortcut, and setups using it go back to `Alt + Left Click`.
+
 ## v0.7.3 (2026-12-28)
 - **Restored Native Bag Category Filters (`Core/ApiCompat.lua`, `Core/BagSort.lua`, `Core/Protection.lua`):**
   - Added support for modern `Enum.BagSlotFlags` `Class*` keys (`ClassEquipment`, `ClassConsumables`, `ClassProfessionGoods`, `ClassReagents`, `ClassJunk`, `ClassQuestItems`), `ExpansionCurrent` / `ExpansionLegacy`, and `ExcludeJunkSell`, while retaining fallbacks for `Priority*` and legacy `LE_BAG_FILTER_FLAG_*` constants.

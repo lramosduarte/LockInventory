@@ -79,9 +79,11 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
             tooltip:AddLine(" ")
         end
         if pin then
+            -- Only the copy in the pinned slot is held; other copies just show where the pin is
+            local isHere = bag ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) == itemID
             tooltip:AddDoubleLine(
                 addedHeader and " " or "|cff4fc3f7[Lock Inventory]|r",
-                string.format(ns.L.TOOLTIP_PINNED, ns.PositionLock.FormatPinLong(pin)),
+                string.format(isHere and ns.L.TOOLTIP_PINNED or ns.L.TOOLTIP_PIN_POSITION, ns.PositionLock.FormatPinLong(pin)),
                 1, 1, 1, 0.35, 0.90, 1.0
             )
             addedHeader = true
@@ -104,7 +106,7 @@ local function AppendTooltipInfo(tooltip, itemID, itemLink)
         if reasonCode == "EQUIPMENT_SET" then
             r, g, b = 0.35, 0.82, 1.0
         end
-        local lineText = reasonText or ns.L.TOOLTIP_PROTECTED
+        local lineText = string.format(ns.L.TOOLTIP_PROTECTED_REASON, reasonText or ns.L.TOOLTIP_PROTECTED)
         if bag ~= nil and slot ~= nil and policy and policy.mode == "MIN_KEEP" and policy.minKeep > 0 then
             local sellCount = ns.Protection.GetAutoSellAmount(bag, slot)
             if sellCount and sellCount > 0 then

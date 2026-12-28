@@ -41,7 +41,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     BLOCKED_SELL = "Blocked sale of %s (%s).",
     BLOCKED_DELETE = "Blocked deletion of %s (%s).",
     BLOCKED_DISENCHANT = "Blocked %s on %s (%s).",
-    BLOCKED_MOVE_PINNED = "Blocked moving pinned item %s (click Unlocked or unpin to move).",
+    BLOCKED_MOVE_PINNED = "Blocked moving pinned item %s (unpin it to move).",
     AUTO_BUYBACK_TRIGGERED = "Emergency buyback restored protected item %s (%s)!",
 
     -- Reasons
@@ -56,13 +56,15 @@ ns.RegisterLocale("enUS", "English (US)", {
 
     -- Tooltip
     TOOLTIP_PROTECTED = "Protected",
+    TOOLTIP_PROTECTED_REASON = "Protected from sale (%s)",
     TOOLTIP_PROTECTED_PARTIAL_SELL = "Protected (Keep %d) — Auto-Sell will sell %d excess",
     TOOLTIP_EXCESS_UNLOCKED = "Excess unlocked for sale (keeping %d of %d)",
     TOOLTIP_AUTOSELL = "Auto-Sell: Marked to sell at vendor",
     TOOLTIP_AUTOSELL_SCOPE = "Auto-Sell (%s): Marked to sell at vendor",
     TOOLTIP_AUTOSELL_EXCESS_SCOPE = "Auto-Sell (%s): Excess (keeping %d)",
     TOOLTIP_AUTOSELL_KEEP_SCOPE = "Auto-Sell (%s): Keep min %d (sell excess)",
-    TOOLTIP_PINNED = "Pinned: %s",
+    TOOLTIP_PINNED = "Pinned, won't be moved (%s)",
+    TOOLTIP_PIN_POSITION = "Pinned position: %s",
     TOOLTIP_BANK_TARGET = "Bank: %s",
 
     -- Auto-Sell
@@ -127,7 +129,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_FIX_BTN = "Fix Pins",
     PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restored %d pinned item position(s).",
-    PIN_FIX_NONE = "All pinned items are already in their locked positions.",
+    PIN_FIX_NONE = "All pinned items are already in their pinned slots.",
     PIN_FIX_COMBAT = "Cannot restore pinned positions during combat.",
     PIN_FIX_TOOLTIP_TITLE = "Lock Inventory — Fix Pinned Positions",
     PIN_FIX_TOOLTIP_ALL_OK = "All pinned items are in their exact slots.",
@@ -143,11 +145,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
-    SORT_TOOLTIP_KEEP = "Sorts your bags. Locked, quest and pinned items stay in their slots.",
-    SORT_TOOLTIP_ALL = "Sorts your bags, including locked items. Pinned slots stay in place.",
-    SORT_TOOLTIP_UNLOCKED = "Sorts your bags. Temporary unlock is active: locked, quest and pinned items will move too.",
-    SORT_TOOLTIP_UNLOCKED_QUEST = "Sorts your bags. Temporary unlock is active: quest items will move too. Locked and pinned items stay in their slots.",
-    SORT_TOOLTIP_UNLOCKED_PROTECTED = "Sorts your bags. Temporary unlock is active: locked and pinned items will move too. Quest items stay in their slots.",
+    SORT_TOOLTIP_DESC = "Sorts your bags. Pinned items stay in their slots. Locked items can move, but stay protected from sale.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
@@ -210,11 +208,15 @@ ns.RegisterLocale("enUS", "English (US)", {
 
     -- UI Tabs & Controls
     TAB_PROTECTED = "Protected",
+    TAB_PINNED = "Pinned",
     TAB_AUTOSELL = "Auto-Sell",
     TAB_SHARE = "Share",
     TAB_SETTINGS = "Settings",
 
     UI_DROP_PROTECTED = "Drag item here or enter ItemID/Link to Lock",
+    UI_DROP_PINNED = "Drag item here or enter ItemID/Link to Pin where it is now",
+    UI_PINNED_ITEMS_HEADER = "Pinned Items (%d)",
+    UI_PINNED_TIP = "Tip: %s to Pin/Unpin. A pin keeps an item in its slot; a lock keeps it from being sold. An item can have both.",
     UI_DROP_AUTOSELL = "Drag item here or enter ItemID/Link for Auto-Sell",
     UI_ADD = "Add",
     UI_REMOVE = "Remove",
@@ -243,7 +245,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     UI_CATEGORY_ENABLED = "Active",
     UI_CAT_BANK_BTN = "Bank: %s",
     UI_PIN_NONE = "Pin",
-    UI_PIN_TOOLTIP_TITLE = "Position Lock (Per-Character)",
+    UI_PIN_TOOLTIP_TITLE = "Position Pin (Per-Character)",
     UI_PIN_TOOLTIP_SET = "Left-Click: Pin to item's current bag/bank slot.\nShift+Click: Pin relative to the end of your bags.",
     UI_PIN_TOOLTIP_CLEAR = "Left-Click: Clear position pin.",
     UI_BANK_TOOLTIP_TITLE = "Bank Transfer Destination",
@@ -303,8 +305,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SET_AUTO_BUYBACK = "Emergency Auto-Buyback if a protected item is sold",
     SET_BLOCK_DELETE = "Block deleting/destroying protected items",
     SET_BLOCK_DISENCHANT = "Block Disenchant / Milling / Prospecting on protected items",
-    SET_PIN_BLOCK_DRAG = "Block accidental dragging of pinned slots while Locked",
-    SET_SORT_KEEP_LOCKED = "Keep locked items in place when sorting bags",
+    SET_PIN_BLOCK_DRAG = "Block accidental dragging of pinned slots",
     SET_SORT_SELL_LAST = "Sort grey & Auto-Sell items into the last bag slots",
     SET_BANK_MATCH_EXISTING = "Bank Move: also move items already present in destination bag",
     SET_BANK_PULL_ALL_BAG = "Bank Move From: pull all items when a specific bank bag is selected",

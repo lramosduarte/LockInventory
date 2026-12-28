@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Covers Blizzard's bag clean-up button so a click runs our lock-aware sorter instead.
+-- Covers Blizzard's bag clean-up button so a click runs our pin-aware sorter instead.
 -- The cover is a child of Blizzard's button: it follows it between the combined and the
 -- separate bag windows, and neither SortBags() nor Blizzard's click handler is replaced.
 local BagSortBtn = {}
@@ -9,22 +9,6 @@ ns.BagSortButton = BagSortBtn
 BagSortBtn.cover = nil
 BagSortBtn.fallbacks = {}
 
--- Describes what a click will move right now, including any temporary unlock
-local function GetTooltipText()
-    local mode = ns.Guards and ns.Guards.GetBypassMode() or "NONE"
-    local keepLocked = ns.db and ns.db.settings.sortKeepLocked
-    if mode == "ALL" or (mode == "PROTECTED" and not keepLocked) then
-        return ns.L.SORT_TOOLTIP_UNLOCKED
-    elseif not keepLocked then
-        return ns.L.SORT_TOOLTIP_ALL
-    elseif mode == "QUEST" then
-        return ns.L.SORT_TOOLTIP_UNLOCKED_QUEST
-    elseif mode == "PROTECTED" then
-        return ns.L.SORT_TOOLTIP_UNLOCKED_PROTECTED
-    end
-    return ns.L.SORT_TOOLTIP_KEEP
-end
-
 local function ShowTooltip(self)
     if not GameTooltip then
         return
@@ -32,7 +16,7 @@ local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(ns.L.SORT_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
-    GameTooltip:AddLine(GetTooltipText(), 1, 1, 1, true)
+    GameTooltip:AddLine(ns.L.SORT_TOOLTIP_DESC, 1, 1, 1, true)
     GameTooltip:Show()
 end
 
@@ -65,12 +49,12 @@ local function CreateCover(native)
     btn:SetFrameLevel((native:GetFrameLevel() or 1) + 5)
     SetupButton(btn)
 
-    -- Blizzard's icon shows through; the padlock marks it as ours
+    -- Blizzard's icon shows through; the pin marks it as ours
     local badge = btn:CreateTexture(nil, "OVERLAY")
     badge:SetSize(12, 12)
     badge:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 2, -2)
-    badge:SetTexture(ns.Constants.ICONS.LOCK_CLOSED)
-    badge:SetVertexColor(1.0, 0.85, 0.25, 1.0)
+    badge:SetTexture(ns.Constants.ICONS.PIN)
+    badge:SetVertexColor(0.35, 0.90, 1.0, 1.0)
     return btn
 end
 

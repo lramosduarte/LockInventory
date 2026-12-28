@@ -1,7 +1,8 @@
 local _, ns = ...
 
--- Bag sorter that never touches locked or pinned slots.
--- Blizzard's C_Container.SortBags() takes no slot filter, so locked items can only be
+-- Bag sorter that never touches pinned slots. Locks only protect items from being sold or
+-- destroyed, so locked items are sorted like any other.
+-- Blizzard's C_Container.SortBags() takes no slot filter, so pinned slots can only be
 -- kept in place by planning and performing the moves ourselves.
 local BagSort = {}
 ns.BagSort = BagSort
@@ -25,33 +26,20 @@ for _, id in ipairs(ns.Constants.DEFAULT_ESSENTIAL_ITEM_IDS) do
     ESSENTIAL_ITEMS[id] = true
 end
 
-local function IsBypassed(reasonCode)
-    return ns.Guards ~= nil and ns.Guards.IsReasonBypassed(reasonCode)
-end
-
--- Pinned slots stay reserved even when empty (Ghost Pins)
+-- Pinned slots stay reserved even when empty (Ghost Pins). The temporary unlock does not release them.
 local function IsPinHeld(bag, slot)
-    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil and not IsBypassed("MANUAL_LOCK")
+    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil
 end
 
 -- True when the sorter must leave (bag, slot) exactly as it is
-local function IsSlotHeld(bag, slot, info, planCache)
+local function IsSlotHeld(bag, slot, info)
     if IsPinHeld(bag, slot) then
         return true
     end
     if not info or not info.itemID then
         return false
     end
-    if info.isLocked then -- server-locked (in a trade, mail, etc.)
-        return true
-    end
-    if ns.db.settings.sortKeepLocked then
-        local isProt, reasonCode = ns.Protection.Evaluate(bag, slot, info.itemID, info.hyperlink, planCache)
-        if isProt and not IsBypassed(reasonCode) then
-            return true
-        end
-    end
-    return false
+    return info.isLocked == true -- server-locked (in a trade, mail, etc.)
 end
 
 -- 0: normal item, 1: grey item, 2: Auto-Sell list item. Ranks above 0 go to the last slots
@@ -462,7 +450,6 @@ end
 function BagSort.BuildPlan(held)
     held = held or {}
     local ops = {}
-    local planCache = {}
     local itemDetailsCache = {}
     local sellRankCache = {}
     local groups, groupByKey = {}, {}
@@ -486,7 +473,7 @@ function BagSort.BuildPlan(held)
             for slot = sStart, sEnd, sStep do
                 local slotKey = ns.Api.SlotKey(c.bagID, slot)
                 local info = ns.Api.GetContainerItemInfo(c.bagID, slot)
-                if not held[slotKey] and IsSlotHeld(c.bagID, slot, info, planCache) then
+                if not held[slotKey] and IsSlotHeld(c.bagID, slot, info) then
                     held[slotKey] = true
                 end
                 if not held[slotKey] then

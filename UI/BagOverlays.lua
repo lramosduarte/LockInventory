@@ -243,8 +243,8 @@ local function EnsureOverlayFrames(btn, isThirdParty)
 
     -- BOTTOMLEFT: Position Lock Pin badge
     local pinIcon = badge:CreateTexture(nil, "OVERLAY")
-    pinIcon:SetSize(11, 11)
-    pinIcon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT", 2, 2)
+    pinIcon:SetSize(14, 14)
+    pinIcon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT", 1, 1)
     pinIcon:SetTexture(ns.Constants.ICONS.PIN)
     pinIcon:SetVertexColor(0.35, 0.90, 1.0, 0.95)
     pinIcon:Hide()
@@ -294,6 +294,15 @@ local function EnsureOverlayFrames(btn, isThirdParty)
     lockTex:SetPoint("TOPLEFT", blocker, "TOPLEFT", 1, -1)
     lockTex:SetTexture(ns.Constants.ICONS.LOCK)
     blocker.lockTex = lockTex
+
+    -- The badge is hidden while the blocker is up, so a pinned item shows its pin here too
+    local pinTex = blocker:CreateTexture(nil, "OVERLAY")
+    pinTex:SetSize(14, 14)
+    pinTex:SetPoint("BOTTOMLEFT", blocker, "BOTTOMLEFT", 1, 1)
+    pinTex:SetTexture(ns.Constants.ICONS.PIN)
+    pinTex:SetVertexColor(0.35, 0.90, 1.0, 0.95)
+    pinTex:Hide()
+    blocker.pinTex = pinTex
 
     blocker:SetScript("OnEnter", function(self)
         local bag, slot = GetBagAndSlotFromButton(self:GetParent())
@@ -498,6 +507,7 @@ function Overlays.UpdateButton(btn, planCache, isThirdParty, refreshGen)
                     blocker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
                 end
             end
+            blocker.pinTex:SetShown(pinState == 1)
             badge:Hide()
             blocker:Show()
         else

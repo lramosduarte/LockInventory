@@ -521,12 +521,12 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     elseif cmd == "share" or cmd == "export" or cmd == "import" then
         if rest == "" or cmd == "import" then
-            ns.ConfigFrame.OpenTab(3)
+            ns.ConfigFrame.OpenTab(4)
             return
         end
         local groupArg, destArg = rest:match("^(%S+)%s*(.*)$")
         if not groupArg or destArg == "" then
-            ns.ConfigFrame.OpenTab(3)
+            ns.ConfigFrame.OpenTab(4)
             return
         end
         local encoded
