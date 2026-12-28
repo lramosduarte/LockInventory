@@ -465,8 +465,9 @@ local function CreateDropInputBar(parent, yOffset, placeholderLocaleKey, onAddIt
     local function SubmitCursorOrText()
         local cursorType, itemID, itemLink = ns.Api.GetCursorInfo()
         if cursorType == "item" and itemID then
+            local bag, slot = ns.Guards.GetCursorItemSlot()
             ns.Api.ClearCursor()
-            onAddItem(itemID, itemLink)
+            onAddItem(itemID, itemLink, bag, slot)
             edit:SetText("")
             edit:ClearFocus()
             UpdatePlaceholder()
@@ -943,10 +944,15 @@ end
 -- TAB 2: PINNED ITEMS (POSITION ONLY; INDEPENDENT OF LOCKS)
 -- =========================================================================
 local function BuildPinnedTab(panel)
-    panel.dropBar = CreateDropInputBar(panel, -12, "UI_DROP_PINNED", function(itemID, itemLink)
+    panel.dropBar = CreateDropInputBar(panel, -12, "UI_DROP_PINNED", function(itemID, itemLink, bag, slot)
         local meta = ns.Api.GetItemNameAndLink(itemID, itemLink)
         local fromEnd = IsShiftKeyDown and IsShiftKeyDown() or false
-        local ok, res = ns.PositionLock.PinItemFromCurrentLocation(itemID, fromEnd)
+        local ok, res
+        if bag ~= nil and slot ~= nil then
+            ok, res = ns.PositionLock.PinSlot(bag, slot, fromEnd)
+        else
+            ok, res = ns.PositionLock.PinItemFromCurrentLocation(itemID, fromEnd)
+        end
         if not ok then
             ns.Warn(ns.L.PIN_NOT_IN_BAGS, meta.link)
             return

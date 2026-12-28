@@ -6,7 +6,7 @@
   - **Temporary unlock:** no longer releases pins for sorting, dragging or bank deposits. Unpin an item (or turn off the drag setting) to move it, or to drag it out to destroy it or onto a vendor. Right-click selling and disenchanting work on items that are only pinned.
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting.
   - **Tooltip:** separate lines for sale protection and for the pin.
-  - **New Pinned tab** in `/li`, listing every pinned item, locked or not.
+  - **New Pinned tab** in `/li`, listing every pinned item, locked or not. Dropping an item there pins the stack you dragged.
 
 ## v0.7.3 (2026-12-28)
 - **Restored Native Bag Category Filters (`Core/ApiCompat.lua`, `Core/BagSort.lua`, `Core/Protection.lua`):**

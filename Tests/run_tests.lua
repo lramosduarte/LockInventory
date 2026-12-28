@@ -2919,6 +2919,42 @@ do
     ns.BankMove.OnBankClosed()
     state.bankOpen = false
 
+    -- Dropping on the Pinned tab pins the dragged stack; typed IDs and unknown sources pin the first copy
+    state.bags = { [0] = { { itemID = PIN }, { itemID = 4002 }, { itemID = 4002 } } }
+    local addBtn = ns.ConfigFrame.frame.panels[2].dropBar.addBtn
+    local edit
+    for i = 1, 20 do
+        local name, value = debug.getupvalue(addBtn._scripts.OnClick, i)
+        if name == "edit" then edit = value end
+    end
+    local function PickUp(slot)
+        C_Container.PickupContainerItem(0, slot)
+        ns.Guards.OnPickupContainerItem(0, slot)
+        state.bags[0][slot].isLocked = true
+    end
+    local function Submit()
+        addBtn._scripts.OnClick(addBtn)
+        for _, item in pairs(state.bags[0]) do item.isLocked = nil end
+        local pin = ns.Database.GetPinnedSlot(4002)
+        ns.Database.ClearPinnedSlot(4002)
+        return pin
+    end
+    PickUp(3)
+    assertEq(Submit().slot, 3, "The dragged stack is pinned, not the first copy")
+    assertEq(state.cursor, nil, "The drop returns the item to its slot")
+    state.shiftDown = true
+    PickUp(3)
+    local endPin = Submit()
+    state.shiftDown = false
+    assertTrue(endPin.fromEnd and endPin.slot == 3 and endPin.offset == 2, "Shift pins the dragged stack from the end")
+    edit:SetText("4002")
+    assertEq(Submit().slot, 2, "A typed ID ignores the last dragged slot")
+    state.cursor = { "item", 4002, state.items[4002].link }
+    assertEq(Submit().slot, 2, "An item held from elsewhere ignores the last dragged slot")
+    PickUp(3)
+    state.bags[0][3] = { itemID = 2001, isLocked = true }
+    assertEq(Submit().slot, 2, "A slot that no longer holds the item is ignored")
+
     ns.Database.ClearPinnedSlot(PIN)
     while ns.Database.UnlockItem(LOCK) do end
     while ns.Database.UnlockItem(3002) do end
