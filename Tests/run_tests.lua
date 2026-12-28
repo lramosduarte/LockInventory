@@ -2573,22 +2573,17 @@ do
         assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort with Reagent Bag + Herb Bag + Priority bag")
     end
 
-    -- 9. One-time DB migration to v4: drops sortKeepLocked, moves the pin shortcut to Ctrl+Alt+Left
+    -- 9. One-time DB migration to v4: drops sortKeepLocked and leaves the shortcuts alone
     LockInventoryDB.version = 3
     S.sortKeepLocked, S.pinKeybind, S.lockKeybind = true, "CTRL_SHIFT_LEFT", "CTRL_ALT_LEFT"
     ns.Database.Init()
     assertEq(LockInventoryDB.version, 4, "DB migrated to version 4")
     assertEq(S.sortKeepLocked, nil, "Removed setting is cleared")
-    assertEq(S.pinKeybind, "CTRL_ALT_LEFT", "Old default pin shortcut becomes Ctrl+Alt+Left")
-    assertEq(S.lockKeybind, "ALT_LEFT", "Lock shortcut no longer collides with the pin shortcut")
-    S.pinKeybind = "CTRL_SHIFT_LEFT"
+    assertEq(S.pinKeybind, "CTRL_SHIFT_LEFT", "Migration keeps the pin shortcut")
+    assertEq(S.lockKeybind, "CTRL_ALT_LEFT", "Migration keeps the lock shortcut")
+    S.pinKeybind, S.lockKeybind = nil, "ALT_LEFT"
     ns.Database.Init()
-    assertEq(S.pinKeybind, "CTRL_SHIFT_LEFT", "A later choice is kept")
-    S.pinKeybind = "DISABLED"
-    LockInventoryDB.version = 3
-    ns.Database.Init()
-    assertEq(S.pinKeybind, "DISABLED", "Migration keeps a disabled pin shortcut")
-    S.pinKeybind = "CTRL_ALT_LEFT"
+    assertEq(S.pinKeybind, "CTRL_SHIFT_LEFT", "Default pin shortcut is Ctrl+Shift+Left")
 
     -- Cleanup globals
     Enum = origEnum
@@ -2789,16 +2784,16 @@ do
     -- Slot 1: pin only, 2: lock only, 3: both, 4: neither
     state.bags = { [0] = { { itemID = PIN }, { itemID = LOCK }, { itemID = 3002 }, { itemID = 2001 } } }
 
-    -- Ctrl+Alt+Left pins and Alt+Left locks, each without touching the other
-    local function Click(slot, alt, ctrl)
-        state.altDown, state.ctrlDown, state.time = alt, ctrl, state.time + 1
+    -- Ctrl+Shift+Left pins and Alt+Left locks, each without touching the other
+    local function Click(slot, isPin)
+        state.altDown, state.ctrlDown, state.shiftDown, state.time = not isPin, isPin, isPin, state.time + 1
         assertTrue(ns.BagOverlays.TryHandleModifiedClick(0, slot, "LeftButton"), "Click handled")
-        state.altDown, state.ctrlDown = false, false
+        state.altDown, state.ctrlDown, state.shiftDown = false, false, false
     end
-    Click(1, true, true)
-    Click(2, true, false)
-    Click(3, true, true)
-    Click(3, true, false)
+    Click(1, true)
+    Click(2, false)
+    Click(3, true)
+    Click(3, false)
     local expected = { { true, false }, { false, true }, { true, true }, { false, false } }
     for slot, want in ipairs(expected) do
         local id = state.bags[0][slot].itemID

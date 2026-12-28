@@ -28,7 +28,7 @@ local DEFAULT_SETTINGS = {
     bankSelectedTarget = "ALL",      -- Active bank filter in BankFrame ("ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7")
     lockKeybind = "ALT_LEFT",           -- Alt + Left Click
     autoSellKeybind = "SHIFT_ALT_LEFT", -- Shift + Alt + Left Click
-    pinKeybind = "CTRL_ALT_LEFT",       -- Ctrl + Alt + Left Click
+    pinKeybind = "CTRL_SHIFT_LEFT",     -- Ctrl + Shift + Left Click
     targetCategory = "AUTO",            -- "AUTO" or specific category key for mouse-lock
     defaultScope = "ACCOUNT",           -- "ACCOUNT" or "CHARACTER" for new lock / auto-sell items
     language = "AUTO",                  -- "AUTO" (client locale) or registered locale code ("enUS", "ptBR", etc.)
@@ -97,15 +97,9 @@ function DB.Init()
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
 
-    -- v4: only pins hold a slot while sorting, and Ctrl + Alt + Left Click now pins instead of locking
+    -- v4: only pins hold a slot while sorting, so sortKeepLocked is gone
     if (db.version or 1) < 4 then
         db.settings.sortKeepLocked = nil
-        if db.settings.pinKeybind == "CTRL_SHIFT_LEFT" then
-            db.settings.pinKeybind = "CTRL_ALT_LEFT"
-        end
-        if db.settings.lockKeybind == "CTRL_ALT_LEFT" then
-            db.settings.lockKeybind = "ALT_LEFT"
-        end
         db.version = 4
     end
 

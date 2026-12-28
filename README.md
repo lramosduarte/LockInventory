@@ -40,7 +40,7 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - **Share directly in-game** via Whisper, Party, Raid, or Guild (`C_ChatInfo.SendAddonMessage` with automatic multi-chunk transport) — recipients receive a safe review banner in `/li → Share` to import into Account or Character scope (Merge or Replace mode).
 - **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
   - **Pin and Lock are independent:** a **pin** (pushpin, bottom-left) keeps an item in its slot; a **lock** (padlock, top-left) keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
-  - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Alt + Left Click` by default, in `/li → Pinned`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
+  - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Shift + Left Click` by default, in `/li → Pinned`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
   - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves until you unpin the item; **Fix Pins** restores misplaced pinned items back to their slots in one click.
 - **Pin-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
   - Covers Blizzard's bag clean-up button with one that sorts around pinned slots. Locked items are sorted like any other and stay protected from sale. The temporary unlock does not release pins.
@@ -94,7 +94,7 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | **Lock / Unlock item** | `Alt + Left Click` |
 | **Add / Remove from Auto-Sell list** | `Shift + Alt + Left Click` |
-| **Pin / Unpin slot (Position Lock)** | `Ctrl + Alt + Left Click` |
+| **Pin / Unpin slot (Position Lock)** | `Ctrl + Shift + Left Click` |
 | **Toggle temporary protection Lock / Unlock (All)** | `Left Click` on `Locked` / `Unlocked` padlock button in Bag window |
 | **Choose unlock mode (All / Quests / Protected) or Fix Pins** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
 | **Sort bags (pinned items stay in place)** | `Left Click` on the bag clean-up (broom) button |

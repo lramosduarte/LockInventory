@@ -7,7 +7,6 @@
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting.
   - **Tooltip:** separate lines for sale protection and for the pin.
   - **New Pinned tab** in `/li`, listing every pinned item, locked or not.
-- **Pin shortcut is now `Ctrl + Alt + Left Click`.** Setups using `Ctrl + Shift + Left Click`, the old default, are switched once; it can be chosen again in Settings. `Ctrl + Alt + Left Click` is no longer offered as a Lock shortcut, and setups using it go back to `Alt + Left Click`.
 
 ## v0.7.3 (2026-12-28)
 - **Restored Native Bag Category Filters (`Core/ApiCompat.lua`, `Core/BagSort.lua`, `Core/Protection.lua`):**
