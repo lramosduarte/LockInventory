@@ -10,6 +10,7 @@
   - **New Pinned tab** in `/li`, listing every pinned item, locked or not. Dropping an item there pins the stack you dragged.
 - **Bag sort ignores the Reagent Bag:** nothing is moved into, out of or inside it. The sort used to send reagents there, and when the game refused an item it retried until it stopped halfway.
 - **Fixed items to sell coming first after a sort:** with the game's right-to-left sort option on, the whole order was reversed. The sort now always goes from the first backpack slot to the last bag slot, so items to sell come last.
+- **Pins follow equipment swaps:** when you equip a pinned item and the item it replaces lands in the pinned slot, that item takes over the pin, and swapping back returns it. An item with a pin of its own keeps it and goes back to its own slot.
 - **Fixed pinned equipment losing its place:** unequipping a pinned item left it in the first free slot, without its pin icon. It now goes back to its pinned slot, swapping places with any item there. In combat, it goes back when the fight ends.
 
 ## v0.7.3 (2026-12-28)

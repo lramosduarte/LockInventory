@@ -13,6 +13,11 @@ PositionLock._returning = {}      -- [itemID] = true for unequipped items still 
 PositionLock._returnDelay = 0.2
 PositionLock._maxReturnTries = 25 -- ~5s for the bags to settle; Fix Pins still covers what is left
 PositionLock._returnScheduled = false
+PositionLock._wornBySlot = {}     -- [invSlot] = itemID at the last check
+PositionLock._putOn = {}          -- [itemID] = true for pinned items just equipped
+PositionLock._cameOff = {}        -- [itemID] = true for items just replaced or removed
+PositionLock._handOverTries = 0
+PositionLock._handOverScheduled = false
 
 local function SlotKey(bag, slot)
     return (bag + 10) * 1000 + slot
@@ -570,31 +575,86 @@ local function ScheduleReturn(tries)
     end)
 end
 
+-- The slot belongs to whatever the player swaps there: when a pinned item is equipped and the item it
+-- replaces lands in the pinned slot, the pin passes to that item. No item moves, so it is safe in combat.
+local function HandOverPins()
+    PositionLock.RebuildIndex()
+    for itemID in pairs(PositionLock._putOn) do
+        local pin = PositionLock._resolvedByItem[itemID]
+        if not pin or pin.container == "BANK" or not PositionLock._worn[itemID] then
+            PositionLock._putOn[itemID] = nil
+        elseif pin.valid then
+            local occupant = ns.Api.GetContainerItemID(pin.bag, pin.slot)
+            -- An item with a pin of its own keeps it, and goes back to its own slot
+            if occupant and PositionLock._cameOff[occupant] and not ns.Database.GetPinnedSlot(occupant) then
+                PositionLock._putOn[itemID] = nil
+                PositionLock._cameOff[occupant] = nil
+                -- Also clears the equipped item's pin, since a slot has only one
+                ns.Database.SetPinnedSlot(occupant, pin.container, pin.bag, pin.slot, pin.fromEnd, pin.offset)
+            end
+        end
+    end
+end
+
+local function ScheduleHandOver()
+    if PositionLock._handOverScheduled then
+        return
+    end
+    if PositionLock._handOverTries >= PositionLock._maxReturnTries
+        or (next(PositionLock._putOn) == nil and next(PositionLock._cameOff) == nil) then
+        PositionLock._putOn, PositionLock._cameOff = {}, {}
+        return
+    end
+    PositionLock._handOverScheduled = true
+    ns.Api.After(PositionLock._returnDelay, function()
+        PositionLock._handOverScheduled = false
+        PositionLock._handOverTries = PositionLock._handOverTries + 1
+        HandOverPins()
+        ScheduleHandOver()
+    end)
+end
+
 local function ScanWorn()
-    local worn = {}
+    local worn, bySlot = {}, {}
     for invSlot = 1, 19 do
         local itemID = ns.Api.GetInventoryItemID(invSlot)
         if itemID then
             worn[itemID] = true
+            bySlot[invSlot] = itemID
         end
     end
-    return worn
+    return worn, bySlot
 end
 
 function PositionLock.InitWorn()
-    PositionLock._worn = ScanWorn()
+    PositionLock._worn, PositionLock._wornBySlot = ScanWorn()
 end
 
 -- The game puts an unequipped item in the first free slot, or in the slot of the item that
 -- replaces it, so a pinned one is sent back to its pinned slot
 function PositionLock.OnEquipmentChanged()
-    local before = PositionLock._worn
-    PositionLock._worn = ScanWorn()
+    local before, beforeBySlot = PositionLock._worn, PositionLock._wornBySlot
+    PositionLock._worn, PositionLock._wornBySlot = ScanWorn()
     for itemID in pairs(before) do
         if not PositionLock._worn[itemID] and ns.Database.GetPinnedSlot(itemID) then
             PositionLock._returning[itemID] = true
         end
     end
+
+    for invSlot = 1, 19 do
+        local old, new = beforeBySlot[invSlot], PositionLock._wornBySlot[invSlot]
+        if old ~= new then
+            if new and ns.Database.GetPinnedSlot(new) then
+                PositionLock._putOn[new] = true
+            end
+            if old then
+                PositionLock._cameOff[old] = true
+            end
+        end
+    end
+    PositionLock._handOverTries = 0
+    HandOverPins()
+    ScheduleHandOver()
     ScheduleReturn(1)
 end
 
