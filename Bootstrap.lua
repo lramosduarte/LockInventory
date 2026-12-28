@@ -5,6 +5,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 eventFrame:RegisterEvent("ITEM_LOCK_CHANGED")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
@@ -191,9 +192,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
         if ns.PositionLock then
             ns.PositionLock.RebuildIndex()
+            ns.PositionLock.InitWorn()
         end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
+
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        if ns.PositionLock then
+            ns.PositionLock.OnEquipmentChanged()
+        end
 
     elseif event == "EQUIPMENT_SETS_CHANGED" then
         ns.EquipmentSets.Refresh()
@@ -317,6 +324,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if ns.EquipmentSets and ns.EquipmentSets.RefreshIfDirty then
             ns.EquipmentSets.RefreshIfDirty()
+        end
+        if ns.PositionLock then
+            ns.PositionLock.OnCombatEnded()
         end
         ns.BagOverlays.ScheduleRefresh()
 

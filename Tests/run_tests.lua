@@ -3088,4 +3088,132 @@ do
     print("[PASS] Test AA: Pin and Lock are independent (shortcuts, icons, vendor/Disenchant overlay, tooltip, Pinned tab, bank)")
 end
 
+-- Test AB: a pinned item goes back to its pinned slot when it is unequipped
+do
+    local SWORD, SHIELD, RING = 3001, 3002, 3003
+    local worn = {}
+    local oldInventory = GetInventoryItemID
+    GetInventoryItemID = function(_, invSlot) return worn[invSlot] end
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.bagSizes, state.bagTypes, state.equipmentSets = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }, {}, {}
+    state.asyncMode, state.timers = true, {}
+    ns.Guards.SetBypassMode("NONE")
+
+    local function Layout()
+        local out = {}
+        for s = 1, 6 do out[s] = state.bags[0][s] and state.bags[0][s].itemID or "-" end
+        return table.concat(out, " ")
+    end
+    -- Sword pinned at slot 4, then equipped into an empty weapon slot
+    local function Equipped()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+        worn = {}
+        state.bags = { [0] = { [2] = { itemID = 2001 }, [4] = { itemID = SWORD } } }
+        FireEvent("PLAYER_ENTERING_WORLD")
+        assertTrue(ns.PositionLock.PinSlot(0, 4), "Sword pinned")
+        state.bags[0][4], worn[16] = nil, SWORD
+        FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+        FlushTimers()
+        assertEq(Layout(), "- 2001 - - - -", "Equipping moves nothing else")
+    end
+    -- The client drops an unequipped item in the first free slot
+    local function Unequip()
+        worn[16], state.bags[0][1] = nil, { itemID = SWORD }
+        FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    end
+    local HOME, AWAY = "- 2001 - 3001 - -", "3001 2001 - - - -"
+
+    Equipped()
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), HOME, "Unequipped sword is back in its pinned slot")
+    local btn = NewWidget()
+    btn.GetBagID = function() return 0 end
+    btn.GetSlotIndex = function() return 4 end
+    ns.BagOverlays.UpdateButton(btn, {}, false)
+    assertTrue(btn._lockInvBadge:IsShown() and btn._lockInvBadge.pinIcon:IsShown(), "Pin icon shown again")
+    assertFalse(btn._lockInvBadge.ghost:IsShown(), "No longer a Ghost Pin")
+
+    -- The event can come before the bags are updated
+    Equipped()
+    worn[16] = nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    FlushTimers(2)
+    state.bags[0][1] = { itemID = SWORD }
+    FlushTimers()
+    assertEq(Layout(), HOME, "Waits for the item to reach the bags")
+
+    -- Swapping weapons: the replaced weapon was put in the pinned slot, and moves to where the sword landed
+    Equipped()
+    state.bags[0][4] = { itemID = SHIELD }
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), "3002 2001 - 3001 - -", "Swaps with the item in the pinned slot")
+
+    -- Two pinned items that replace each other both end in their own slots
+    Equipped()
+    ns.Database.SetPinnedSlot(RING, "BAG", 0, 6, false)
+    state.bags[0][6], worn[16] = { itemID = SWORD }, RING
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    FlushTimers()
+    assertEq(Layout(), HOME, "Sword leaves the ring's slot for its own")
+    worn[16], state.bags[0][1] = nil, { itemID = RING }
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    FlushTimers()
+    assertEq(Layout(), "- 2001 - 3001 - 3003", "Ring returns too")
+
+    -- Combat: nothing moves until it ends
+    Equipped()
+    state.inCombat = true
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), AWAY, "No move in combat")
+    state.inCombat = false
+    FireEvent("PLAYER_REGEN_ENABLED")
+    FlushTimers()
+    assertEq(Layout(), HOME, "Returns after combat")
+
+    -- Waits for a locked slot, an item on the cursor, a spell looking for a target, or a sort
+    local blockers = {
+        locked = function(on) state.bags[0][1].isLocked = on end,
+        cursor = function(on) state.cursor = on and { "item", 2001 } or nil end,
+        spell = function(on) state.spellTargeting = on end,
+        sort = function(on) ns.BagSort.isSorting = on end,
+    }
+    for name, set in pairs(blockers) do
+        Equipped()
+        Unequip()
+        set(true)
+        FlushTimers(3)
+        assertEq(Layout(), AWAY, "Waits: " .. name)
+        set(false)
+        FlushTimers()
+        assertEq(Layout(), HOME, "Then returns: " .. name)
+    end
+
+    -- An item that never reaches the bags is given up on, and is not moved much later
+    Equipped()
+    worn[16] = nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    assertTrue(FlushTimers(200) < 200, "Stops trying")
+    state.bags[0][1] = { itemID = SWORD }
+    FireEvent("PLAYER_REGEN_ENABLED")
+    FlushTimers()
+    assertEq(Layout(), AWAY, "No late move")
+
+    -- Without a pin the item stays where the game puts it
+    Equipped()
+    ns.Database.ClearPinnedSlot(SWORD)
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), AWAY, "Unpinned item is left alone")
+
+    GetInventoryItemID = oldInventory
+    ns.PositionLock.InitWorn()
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    state.asyncMode, state.timers, state.bagSizes = false, {}, {}
+    print("[PASS] Test AB: Pinned equipment returns to its slot when unequipped (swap, combat, locks, cursor, spell, sort)")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

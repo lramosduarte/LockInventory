@@ -541,6 +541,11 @@ function Api.GetContainerItemID(bag, slot)
     return info and info.itemID or nil
 end
 
+-- itemID worn in an equipment slot (INVSLOT_*), or nil
+function Api.GetInventoryItemID(invSlot)
+    return GetInventoryItemID and GetInventoryItemID("player", invSlot) or nil
+end
+
 function Api.GetContainerItemLink(bag, slot)
     if C_Container and C_Container.GetContainerItemLink then
         return C_Container.GetContainerItemLink(bag, slot)
