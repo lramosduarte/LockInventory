@@ -10,6 +10,7 @@ Overlays._lastClickStamp = { bag = nil, slot = nil, at = 0 }
 Overlays._hooksInstalled = false
 Overlays._refreshScheduled = false
 Overlays._dirty = false
+Overlays._dataChanged = false
 Overlays._refreshGen = 0
 Overlays._baganatorRegistered = false
 
@@ -243,8 +244,8 @@ local function EnsureOverlayFrames(btn, isThirdParty)
 
     -- BOTTOMLEFT: Position Lock Pin badge
     local pinIcon = badge:CreateTexture(nil, "OVERLAY")
-    pinIcon:SetSize(11, 11)
-    pinIcon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT", 2, 2)
+    pinIcon:SetSize(14, 14)
+    pinIcon:SetPoint("BOTTOMLEFT", badge, "BOTTOMLEFT", 1, 1)
     pinIcon:SetTexture(ns.Constants.ICONS.PIN)
     pinIcon:SetVertexColor(0.35, 0.90, 1.0, 0.95)
     pinIcon:Hide()
@@ -294,6 +295,15 @@ local function EnsureOverlayFrames(btn, isThirdParty)
     lockTex:SetPoint("TOPLEFT", blocker, "TOPLEFT", 1, -1)
     lockTex:SetTexture(ns.Constants.ICONS.LOCK)
     blocker.lockTex = lockTex
+
+    -- The badge is hidden while the blocker is up, so a pinned item shows its pin here too
+    local pinTex = blocker:CreateTexture(nil, "OVERLAY")
+    pinTex:SetSize(14, 14)
+    pinTex:SetPoint("BOTTOMLEFT", blocker, "BOTTOMLEFT", 1, 1)
+    pinTex:SetTexture(ns.Constants.ICONS.PIN)
+    pinTex:SetVertexColor(0.35, 0.90, 1.0, 0.95)
+    pinTex:Hide()
+    blocker.pinTex = pinTex
 
     blocker:SetScript("OnEnter", function(self)
         local bag, slot = GetBagAndSlotFromButton(self:GetParent())
@@ -498,6 +508,7 @@ function Overlays.UpdateButton(btn, planCache, isThirdParty, refreshGen)
                     blocker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
                 end
             end
+            blocker.pinTex:SetShown(pinState == 1)
             badge:Hide()
             blocker:Show()
         else
@@ -518,11 +529,20 @@ function Overlays.HideAllBlockers()
     end
 end
 
+-- Bulk moves pause the refresh. A sort does not pause it while overlays block clicks (vendor open or
+-- destructive spell): the blockers have to follow the protected items to their new slots.
+local function IsRefreshPaused()
+    return (ns.AutoSell and ns.AutoSell.isSelling)
+        or (ns.BankMove and ns.BankMove.isMoving)
+        or (ns.PositionLock and ns.PositionLock.isFixing)
+        or (ns.BagSort and ns.BagSort.isSorting and ns.Guards.GetActiveBlockMode() == nil)
+end
+
 function Overlays.RefreshContainerFrame(frame, planCache, refreshGen)
     if not frame or not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
+    if IsRefreshPaused() then
         return
     end
     planCache = planCache or {}
@@ -559,6 +579,15 @@ local function RefreshBankMainSlots(planCache, refreshGen)
     end
 end
 
+local function RequestBaganatorRefresh()
+    if ns.BagSort and ns.BagSort.isSorting then
+        return -- redrawn once when the sort ends
+    end
+    if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
+        pcall(_G.Baganator.API.RequestItemButtonsRefresh)
+    end
+end
+
 local function RefreshThirdPartyBagAddons(planCache, refreshGen)
     -- 1. ElvUI Container & Bank Slots
     if _G.ElvUI_ContainerFrame and type(_G.ElvUI_ContainerFrame.Bags) == "table" then
@@ -586,9 +615,7 @@ local function RefreshThirdPartyBagAddons(planCache, refreshGen)
     end
 
     -- 2. Baganator native corner widget refresh
-    if _G.Baganator and _G.Baganator.API and _G.Baganator.API.RequestItemButtonsRefresh then
-        pcall(_G.Baganator.API.RequestItemButtonsRefresh)
-    end
+    RequestBaganatorRefresh()
 
     -- 3. Already-discovered Bagnon / BetterBags third-party buttons (never Blizzard buttons)
     for _, btn in pairs(Overlays._thirdPartyButtons) do
@@ -602,13 +629,21 @@ function Overlays.RefreshAll(force)
     if not ns.db then
         return
     end
-    if (ns.AutoSell and ns.AutoSell.isSelling) or (ns.BankMove and ns.BankMove.isMoving) or (ns.PositionLock and ns.PositionLock.isFixing) or (ns.BagSort and ns.BagSort.isSorting) then
+    if IsRefreshPaused() then
         return
     end
+
+    local dataChanged = Overlays._dataChanged
+    Overlays._dataChanged = false
 
     -- Performance guard: skip full UI pass when all bags & bank are closed
     if not force and not Overlays.IsAnyContainerVisible() then
         Overlays._dirty = true
+        -- Baganator's window is not detected above. Only ask when its icons may have changed, because
+        -- each request redraws all its items and this function also runs on every spell cast
+        if dataChanged then
+            RequestBaganatorRefresh()
+        end
         return
     end
 
@@ -648,7 +683,11 @@ function Overlays.FlushIfDirty()
 end
 
 -- Coalesced 1-frame debounced refresh to prevent refresh storms on BAG_UPDATE_DELAYED / UpdateItems
-function Overlays.ScheduleRefresh()
+-- dataChanged: pins, locks, sets or settings may have changed, not only the vendor or spell state
+function Overlays.ScheduleRefresh(dataChanged)
+    if dataChanged then
+        Overlays._dataChanged = true
+    end
     if Overlays._refreshScheduled then
         return
     end
@@ -700,6 +739,32 @@ local function RegisterThirdPartyBagHooks()
                     return tex
                 end,
                 { corner = "top_left", priority = 2 }
+            )
+        end)
+        -- Baganator shows one widget per corner, so the pin has its own
+        pcall(function()
+            _G.Baganator.API.RegisterCornerWidget(
+                ns.L.BAGANATOR_PIN_LABEL,
+                "lockinventory_pin",
+                function(widget, details)
+                    -- itemLocation is only set for items the player has now, not for cached characters
+                    local loc = details and details.itemLocation
+                    if ns.db and ns.db.settings.showPinIcons ~= false and loc and details.itemID
+                        and ns.PositionLock.GetPinAtSlot(loc.bagID, loc.slotIndex) == details.itemID then
+                        widget:Show()
+                        return true
+                    end
+                    widget:Hide()
+                    return false
+                end,
+                function(itemButton)
+                    local tex = itemButton:CreateTexture(nil, "OVERLAY")
+                    tex:SetSize(14, 14)
+                    tex:SetTexture(ns.Constants.ICONS.PIN)
+                    tex:SetVertexColor(0.35, 0.90, 1.0, 0.95)
+                    return tex
+                end,
+                { corner = "bottom_left", priority = 1 }
             )
         end)
     end

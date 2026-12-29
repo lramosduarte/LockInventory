@@ -426,11 +426,8 @@ local function AllocateBankFallback(bankSim, itemID, amount, maxStack, skipKey)
     return allAllocs, remaining
 end
 
-local function IsSlotPinnedProtected(bag, slot, itemID)
+local function IsSlotPinned(bag, slot, itemID)
     if not ns.PositionLock or not ns.PositionLock.GetPinAtSlot then
-        return false
-    end
-    if ns.Guards and ns.Guards.IsReasonBypassed and ns.Guards.IsReasonBypassed("MANUAL_LOCK") then
         return false
     end
     return ns.PositionLock.GetPinAtSlot(bag, slot) == itemID
@@ -561,8 +558,8 @@ function BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter)
                         end
                     end
 
-                    -- Never deposit a slot explicitly pinned to stay in player bags (unless unlocked)
-                    if desiredTarget and IsSlotPinnedProtected(bag, slot, itemID) then
+                    -- Never deposit a slot explicitly pinned to stay in player bags
+                    if desiredTarget and IsSlotPinned(bag, slot, itemID) then
                         desiredTarget = nil
                     end
 
@@ -830,8 +827,8 @@ function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
                     local pullAmount = 0
                     local reason = nil
 
-                    -- Never pull a slot pinned to stay in bank (unless unlocked or pulling a single explicit bag)
-                    local skipForBankPin = IsSlotPinnedProtected(c.bagID, slot, itemID) and (targetFilter == "ALL")
+                    -- Never pull a slot pinned to stay in bank (unless pulling a single explicit bag)
+                    local skipForBankPin = IsSlotPinned(c.bagID, slot, itemID) and (targetFilter == "ALL")
 
                     if not skipForBankPin then
                         if mode == "MATCH" then

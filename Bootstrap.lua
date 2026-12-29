@@ -5,6 +5,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 eventFrame:RegisterEvent("ITEM_LOCK_CHANGED")
 eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
@@ -22,7 +23,7 @@ eventFrame:RegisterEvent("CHAT_MSG_ADDON")
 
 local function RefreshAllViews()
     if ns.BagOverlays then
-        ns.BagOverlays.ScheduleRefresh()
+        ns.BagOverlays.ScheduleRefresh(true)
     end
     if ns.BagLockButton then
         ns.BagLockButton.Update()
@@ -80,7 +81,7 @@ ns.RegisterCallback("AUTOSELL_FINISHED", function()
     end
 end)
 ns.RegisterCallback("BAGS_SORTED", function()
-    -- Overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
+    -- Most overlays and the pin index are not refreshed while sorting, so everything is brought up to date here
     ns.EquipmentSets.Refresh()
     ns.PositionLock.RebuildIndex()
     RefreshAllViews()
@@ -191,9 +192,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         end
         if ns.PositionLock then
             ns.PositionLock.RebuildIndex()
+            ns.PositionLock.InitWorn()
         end
         ns.EquipmentSets.Refresh()
         RefreshAllViews()
+
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        if ns.PositionLock then
+            ns.PositionLock.OnEquipmentChanged()
+        end
 
     elseif event == "EQUIPMENT_SETS_CHANGED" then
         ns.EquipmentSets.Refresh()
@@ -208,6 +215,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if ns.BagSort and ns.BagSort.isSorting then
             -- Defer EquipmentSets refresh until Replan/Finish instead of rebuilding on every move
             ns.EquipmentSets.MarkDirty()
+            -- Skipped by RefreshAll unless the overlays are blocking clicks (vendor open or destructive spell)
+            ns.BagOverlays.ScheduleRefresh()
             if ns.BagSort.OnBagUpdate then
                 ns.BagSort.OnBagUpdate()
             end
@@ -315,6 +324,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if ns.EquipmentSets and ns.EquipmentSets.RefreshIfDirty then
             ns.EquipmentSets.RefreshIfDirty()
+        end
+        if ns.PositionLock then
+            ns.PositionLock.OnCombatEnded()
         end
         ns.BagOverlays.ScheduleRefresh()
 
@@ -521,12 +533,12 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
 
     elseif cmd == "share" or cmd == "export" or cmd == "import" then
         if rest == "" or cmd == "import" then
-            ns.ConfigFrame.OpenTab(3)
+            ns.ConfigFrame.OpenTab(4)
             return
         end
         local groupArg, destArg = rest:match("^(%S+)%s*(.*)$")
         if not groupArg or destArg == "" then
-            ns.ConfigFrame.OpenTab(3)
+            ns.ConfigFrame.OpenTab(4)
             return
         end
         local encoded

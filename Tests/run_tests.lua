@@ -241,7 +241,10 @@ local function NewWidget()
     }
     return setmetatable(w, mt)
 end
-CreateFrame = function() return NewWidget() end
+CreateFrame = function()
+    state.lastFrame = NewWidget()
+    return state.lastFrame
+end
 hooksecurefunc = function() end
 
 ContainerFrameCombinedBags = NewWidget()
@@ -479,6 +482,10 @@ local ns = {}
 for _, rel in ipairs(tocFiles) do
     local chunk = assert(loadfile(root .. "/" .. rel))
     chunk("LockInventory", ns)
+end
+local eventFrame = state.lastFrame -- Bootstrap.lua loads last and creates only this frame
+local function FireEvent(event, ...)
+    eventFrame._scripts.OnEvent(eventFrame, event, ...)
 end
 
 ns.Database.Init()
@@ -822,7 +829,7 @@ do
     assertEq(ns.L.TAB_PROTECTED, "Protegidos", "UI strings switch live to ptBR")
     assertEq(ns.Database.GetCategory("equipment").name, "Equipamento", "Built-in categories update live to ptBR")
     assertEq(cfgFrame.panels[1].restoreBtn:GetText(), "Restaurar Padrão", "RefreshLocale must update Tab 1 static buttons live")
-    assertEq(cfgFrame.panels[3].importBtn:GetText(), "Importar Texto", "RefreshLocale must update Tab 3 static buttons live")
+    assertEq(cfgFrame.panels[4].importBtn:GetText(), "Importar Texto", "RefreshLocale must update Tab 3 static buttons live")
 
     -- Verify key & format placeholder parity between enUS.lua and ptBR.lua
     local origReg = ns.RegisterLocale
@@ -1380,10 +1387,10 @@ do
     ns.ConfigFrame.OpenTab(1)
     local p1Rows = ns.ConfigFrame.frame.panels[1].scrollContent._rows
     assertTrue(type(p1Rows) == "table" and #p1Rows >= 2, "Tab 1 populated rows")
-    ns.ConfigFrame.OpenTab(2)
-    local p2Rows = ns.ConfigFrame.frame.panels[2].scrollContent._rows
-    assertTrue(type(p2Rows) == "table" and #p2Rows >= 2, "Tab 2 populated rows")
-    -- Find row for item 2001 in Tab 2 and simulate typing "25" + pressing Enter
+    ns.ConfigFrame.OpenTab(3)
+    local p2Rows = ns.ConfigFrame.frame.panels[3].scrollContent._rows
+    assertTrue(type(p2Rows) == "table" and #p2Rows >= 2, "Auto-Sell tab populated rows")
+    -- Find row for item 2001 in the Auto-Sell tab and simulate typing "25" + pressing Enter
     local edited2001 = false
     for i = 2, #p2Rows do
         local r = p2Rows[i]
@@ -1504,7 +1511,7 @@ do
     assertTrue(okBankPin, "Pinned 3001 at Main Bank slot 4")
     assertEq(ns.PositionLock.GetPinAtSlot(-1, 4), 3001, "O(1) GetPinAtSlot works for negative BANK_CONTAINER")
 
-    -- Soft drag guard blocks dragging pinned slot while Locked, allows when Unlocked
+    -- Soft drag guard blocks dragging a pinned slot, with or without the temporary unlock
     ns.Guards.SetBypassMode("NONE")
     state.cursorCleared = 0
     C_Container.PickupContainerItem(0, 1)
@@ -1513,7 +1520,7 @@ do
 
     ns.Guards.SetBypassMode("ALL")
     C_Container.PickupContainerItem(0, 1)
-    assertFalse(ns.PositionLock.OnPickupContainerItem(0, 1), "Soft drag guard allows moving when Unlocked")
+    assertTrue(ns.PositionLock.OnPickupContainerItem(0, 1), "Temporary unlock does not release pinned items")
     state.cursor = nil
     ns.Guards.SetBypassMode("NONE")
 
@@ -2056,7 +2063,7 @@ do
     print("[PASS] Test W: Bank MATCH (both directions, all types), ALL_ITEMS (1 bag / all bags), lock retry, Enum.BagIndex & C_Bank tabs")
 end
 
--- Test X: Lock-aware bag sort
+-- Test X: Pin-aware bag sort
 do
     local S = ns.db.settings
     state.inCombat, state.merchantOpen, state.bankOpen = false, false, false
@@ -2072,10 +2079,8 @@ do
         end
     end
     ns.Guards.SetBypassMode("NONE")
-    -- Verify defaults: sortKeepLocked = true (matches v0.7.0), sortSellLast = false (contiguous like Blizzard)
-    assertTrue(S.sortKeepLocked, "Default sortKeepLocked is true (keeps locked & pinned items in place)")
     assertFalse(S.sortSellLast, "Default sortSellLast is false (packs contiguously like Blizzard)")
-    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast = true, true, true
+    S.protectQuestItems, S.sortSellLast = true, true
 
     local function Reset(sizes, types, bags)
         state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
@@ -2092,7 +2097,7 @@ do
         return table.concat(out, " ")
     end
 
-    -- Locked sword and quest item stay; the rest merges and sorts around them
+    -- A locked sword and a quest item among normal items
     ns.Database.LockItem(3001)
     local function Mixed()
         return { [0] = {
@@ -2104,24 +2109,25 @@ do
             [7] = { itemID = 3002 },
         } }
     end
+    -- Locks alone do not hold a slot: locked and quest items are sorted like the rest
     Reset({ [0] = 8 }, nil, Mixed())
     assertTrue(ns.BagSort.Sort(), "Sort runs")
-    assertEq(Layout(0), "3002x1 3001x1 4001x3 2001x20 5001x1 2001x3 - -", "Sorted around locked and quest items")
+    assertEq(Layout(0), "3001x1 3002x1 4001x3 2001x20 2001x3 5001x1 - -", "Locked and quest items are sorted")
+    assertTrue(ns.Protection.IsProtected(0, 1, 3001), "The moved sword is still protected from sale")
     assertFalse(ns.BagSort.isSorting, "Sort finished")
     assertEq(#ns.BagSort.BuildPlan(), 0, "A sorted bag needs no further moves")
 
-    -- Setting off, or a temporary unlock, releases locked items
-    S.sortKeepLocked = false
-    Reset({ [0] = 8 }, nil, Mixed())
-    ns.BagSort.Sort()
-    local released = "3001x1 3002x1 4001x3 2001x20 2001x3 5001x1 - -"
-    assertEq(Layout(0), released, "Setting off sorts everything")
-    S.sortKeepLocked = true
-    ns.Guards.SetBypassMode("ALL")
-    Reset({ [0] = 8 }, nil, Mixed())
-    ns.BagSort.Sort()
-    assertEq(Layout(0), released, "Temporary unlock sorts everything")
+    -- Pins hold their slots in every temporary unlock mode
+    for _, mode in ipairs({ "NONE", "ALL", "QUEST", "PROTECTED" }) do
+        Reset({ [0] = 8 }, nil, Mixed())
+        assertTrue(ns.PositionLock.PinSlot(0, 2) and ns.PositionLock.PinSlot(0, 5), "Pins set")
+        ns.Guards.SetBypassMode(mode)
+        ns.BagSort.Sort()
+        assertEq(Layout(0), "3002x1 3001x1 4001x3 2001x20 5001x1 2001x3 - -", "Sorted around pinned items, unlock mode " .. mode)
+    end
     ns.Guards.SetBypassMode("NONE")
+    ns.Database.ClearPinnedSlot(3001)
+    ns.Database.ClearPinnedSlot(5001)
 
     -- Ghost Pin: an empty pinned slot stays empty
     Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 6001 } } })
@@ -2147,10 +2153,12 @@ do
         [0] = { [1] = { itemID = 1001 }, [2] = { itemID = 6001 }, [3] = { itemID = 2001 } },
         [1] = { [1] = { itemID = 2003, stackCount = 5 }, [3] = { itemID = 4001 }, [5] = { itemID = 3001 } },
     })
+    assertTrue(ns.PositionLock.PinSlot(1, 5), "Sword pinned")
     ns.BagSort.Sort()
     assertEq(Layout(0), "4001x1 2001x1 - -", "Normal items first")
     assertEq(Layout(1), "- - 1001x1 6001x1 3001x1 2003x5", "Greys, then Auto-Sell items, in the last slots")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with items to sell")
+    ns.Database.ClearPinnedSlot(3001)
 
     -- Items to sell stay out of specialty bags
     Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, {
@@ -2191,34 +2199,31 @@ do
     Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 9998, quality = 0 } } })
     assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 5, "An uncached grey still counts as an item to sell")
 
-    -- A quest-flagged item on the Auto-Sell list is not an item to sell, even when released for sorting
-    S.sortKeepLocked = false
+    -- A quest-flagged item on the Auto-Sell list is not an item to sell
     Reset({ [0] = 5 }, nil, { [0] = { [3] = { itemID = 6001, isQuest = true } } })
     assertEq(ns.BagSort.BuildPlan()[1].dstSlot, 1, "Quest-flagged item sorts as a normal item")
-    S.sortKeepLocked = true
 
     -- A full bag still sorts
     Reset({ [0] = 3 }, nil, { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 }, [3] = { itemID = 2001 } } })
     ns.BagSort.Sort()
     assertEq(Layout(0), "2001x1 1001x1 6001x1", "Full bag")
 
-    -- A locked item is never treated as one to sell, even when locks are released for sorting
+    -- A locked item is never treated as one to sell
     ns.Database.LockItem(6001, nil, nil, "CHARACTER")
     ns.Database.LockItem(1001)
     assertTrue(ns.Database.IsInAutoSellList(6001), "Still on the account Auto-Sell list")
-    S.sortKeepLocked = false
     Reset({ [0] = 5 }, nil, { [0] = { [4] = { itemID = 1001 }, [5] = { itemID = 6001 } } })
     ns.BagSort.Sort()
     assertEq(Layout(0), "6001x1 1001x1 - - -", "Locked items sort as normal items")
-    S.sortKeepLocked = true
     ns.Database.UnlockItem(6001, "CHARACTER")
     ns.Database.UnlockItem(1001)
 
-    -- minKeep: the reserve stack stays, only the excess goes to the end
+    -- minKeep: the stacks merge and the reserve stays protected, whatever slot it is in
     ns.Database.AddAutoSellItem(4001, nil, "ACCOUNT", 10)
     Reset({ [0] = 5 }, nil, { [0] = { [1] = { itemID = 4001, stackCount = 3 }, [2] = { itemID = 4001, stackCount = 10 } } })
     ns.BagSort.Sort()
-    assertEq(Layout(0), "- 4001x10 - - 4001x3", "Only the excess moves to the end")
+    assertEq(Layout(0), "- - - - 4001x13", "Stacks merge at the end")
+    assertEq((ns.Protection.GetAutoSellAmount(0, 5)), 3, "Only the excess over minKeep can be sold")
     for _, id in ipairs({ 6001, 2003, 4001 }) do
         ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
         ns.Database.RemoveAutoSellItem(id, "CHARACTER")
@@ -2298,7 +2303,7 @@ do
     ns.BagSort._batchSize = origBatchSize
     state.asyncMode, state.timers = false, {}
 
-    -- Randomized: locked slots untouched, item totals preserved, result stable
+    -- Randomized: pinned slots untouched, item totals preserved, result stable
     ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
     ns.Database.AddAutoSellItem(2004, nil, "ACCOUNT")
     math.randomseed(42)
@@ -2315,14 +2320,18 @@ do
                     local n = math.random(max)
                     state.bags[bag][s] = { itemID = id, stackCount = n }
                     before[id] = (before[id] or 0) + n
-                    if id == 3001 or id == 5001 then fixed[{ bag, s }] = id end
+                    if id == 3001 or id == 5001 then fixed[id] = { bag, s } end -- the last copy gets the pin
                 end
             end
         end
+        for _, id in ipairs({ 3001, 5001 }) do
+            ns.Database.ClearPinnedSlot(id)
+            if fixed[id] then ns.PositionLock.PinSlot(fixed[id][1], fixed[id][2]) end
+        end
         ns.BagSort.Sort()
-        for pos, id in pairs(fixed) do
+        for id, pos in pairs(fixed) do
             local it = state.bags[pos[1]][pos[2]]
-            assertEq(it and it.itemID, id, "Locked slot unchanged")
+            assertEq(it and it.itemID, id, "Pinned slot unchanged")
         end
         for bag = 0, 2 do
             for _, it in pairs(state.bags[bag]) do
@@ -2338,7 +2347,7 @@ do
             for s = 1, state.bagSizes[bag] do
                 local it = state.bags[bag][s]
                 local id = it and it.itemID
-                if id ~= 3001 and id ~= 5001 then
+                if not ns.PositionLock.GetPinAtSlot(bag, s) then
                     local zone = not id and 1 or id == 1001 and 2 or (id == 6001 or id == 2004) and 3 or 0
                     assertTrue(zone >= last, "Items to sell are in the last slots")
                     last = zone
@@ -2346,6 +2355,8 @@ do
             end
         end
     end
+    ns.Database.ClearPinnedSlot(3001)
+    ns.Database.ClearPinnedSlot(5001)
     ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
     ns.Database.RemoveAutoSellItem(2004, "ACCOUNT")
 
@@ -2367,32 +2378,21 @@ do
     SlashCmdList["LOCKINVENTORY"]("sort")
     assertEq(Layout(0), "2001x1 - - -", "/li sort sorts")
 
-    -- Tooltip says what the current unlock mode and setting will move
+    -- Tooltip separates pins (position) from locks (sale)
     local oldTooltip, line = GameTooltip, nil
     GameTooltip = setmetatable({ AddLine = function(_, text) line = text end }, {
         __index = function() return function() end end,
     })
-    for _, case in ipairs({
-        { true, "NONE", "KEEP" }, { true, "ALL", "UNLOCKED" },
-        { true, "QUEST", "UNLOCKED_QUEST" }, { true, "PROTECTED", "UNLOCKED_PROTECTED" },
-        { false, "NONE", "ALL" }, { false, "ALL", "UNLOCKED" },
-        { false, "QUEST", "ALL" }, { false, "PROTECTED", "UNLOCKED" },
-    }) do
-        S.sortKeepLocked = case[1]
-        ns.Guards.SetBypassMode(case[2])
-        cover._scripts.OnEnter(cover)
-        assertEq(line, ns.L["SORT_TOOLTIP_" .. case[3]], "Sort tooltip: keep=" .. tostring(case[1]) .. " mode=" .. case[2])
-    end
+    cover._scripts.OnEnter(cover)
+    assertEq(line, ns.L.SORT_TOOLTIP_DESC, "Sort tooltip")
     GameTooltip = oldTooltip
-    S.sortKeepLocked = true
-    ns.Guards.SetBypassMode("NONE")
 
     ns.Database.UnlockItem(3001)
-    S.sortKeepLocked, S.sortSellLast = false, false
-    print("[PASS] Test X: Lock-aware bag sort (locked/quest/pinned held, merge, items to sell last, specialty bags, safety stops, cover button)")
+    S.sortSellLast = false
+    print("[PASS] Test X: Pin-aware bag sort (only pins held, merge, items to sell last, specialty bags, safety stops, cover button)")
 end
 
--- Test Y: Reagent Bag empty routing, Blizzard-aligned sort, bag flags, RTL direction & v1->v2 migration
+-- Test Y: Reagent Bag left alone, Blizzard-aligned sort, bag flags, sort direction & v4 migration
 do
     local S = ns.db.settings
     local origEnum = Enum
@@ -2401,7 +2401,7 @@ do
     state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
     state.sortRightToLeft, state.backpackAutosortDisabled, state.bagSlotFlags = false, false, {}
     ns.Guards.SetBypassMode("NONE")
-    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast = true, false, false
+    S.protectQuestItems, S.sortSellLast = true, false
 
     local function Reset(sizes, types, bags, flags)
         state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 }
@@ -2419,7 +2419,7 @@ do
         return table.concat(out, " ")
     end
 
-    -- 1. Reagent Bag completely EMPTY: crafting reagents move from general bags into Bag 5, non-reagents stay out
+    -- 1. Empty Reagent Bag: nothing goes in, and reagents are sorted in the general bag
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
     Enum = {
         BagIndex = { ReagentBag = 5 },
@@ -2444,8 +2444,8 @@ do
         [5] = {}, -- Completely empty Reagent Bag!
     })
     assertTrue(ns.BagSort.Sort(), "Reagent Bag sort runs")
-    assertEq(Layout(5), "2001x5 2004x3 - -", "Crafting reagents moved into EMPTY Reagent Bag and sorted by subClassID")
-    assertEq(Layout(0), "6948x1 3001x1 4001x2 1001x1 - -", "General bag compacted: Hearthstone first, Equipment, Consumable, Grey last (no empty middle gap)")
+    assertEq(Layout(5), "- - - -", "Reagent Bag stays empty")
+    assertEq(Layout(0), "6948x1 3001x1 4001x2 2001x5 2004x3 1001x1", "General bag: Hearthstone first, Equipment, Consumable, Reagents, Grey last")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after Reagent Bag sort")
 
     -- 2. Reagent Bag detected even when Enum.BagIndex.ReagentBag is nil (WoW: Forever fallback via NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5 > 4)
@@ -2455,24 +2455,28 @@ do
         [5] = {},
     })
     ns.BagSort.Sort()
-    assertEq(Layout(5), "2001x1 2004x1", "Reagent Bag detected via NUM_TOTAL_EQUIPPED_BAG_SLOTS fallback")
-    assertEq(Layout(0), "3001x1 - - -", "Non-reagent stays in general bag")
+    assertEq(Layout(5), "- -", "Reagent Bag detected via NUM_TOTAL_EQUIPPED_BAG_SLOTS fallback")
+    assertEq(Layout(0), "3001x1 2001x1 2004x1 -", "Reagents stay in the general bag")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Reagent Bag fallback")
 
-    -- 3. Herb Bag (bagType=32) + Reagent Bag (Bag 5): Herbs fill Herb Bag first (even pulling from Reagent Bag!), overflow goes to Reagent Bag
+    -- 3. Herb Bag (bagType=32) + Reagent Bag (Bag 5): herbs from general bags fill the Herb Bag, the Reagent Bag keeps its layout
     Enum.BagIndex.ReagentBag = 5
     Reset({ [0] = 4, [1] = 1, [5] = 3 }, { [1] = 32, [5] = 0 }, {
         [0] = { [1] = { itemID = 2003 }, [2] = { itemID = 2001 }, [3] = { itemID = 4001 } },
         [1] = {}, -- Empty Herb Bag (1 slot)
-        [5] = { [1] = { itemID = 2002 } }, -- Black Lotus (quality 3 herb) currently in Reagent Bag
+        [5] = { [2] = { itemID = 2002, stackCount = 2 }, [3] = { itemID = 2001, isLocked = true } },
     })
+    local realWarn, sortWarning = ns.Warn, nil
+    ns.Warn = function(msg) sortWarning = msg end
     ns.BagSort.Sort()
-    assertEq(Layout(1), "2002x1", "Highest-priority herb (Black Lotus) fills Herb Bag first")
-    assertEq(Layout(5), "2001x1 2003x1 -", "Cloth + overflow herb fill Reagent Bag")
-    assertEq(Layout(0), "4001x1 - - -", "Potion remains in general bag")
+    ns.Warn = realWarn
+    assertEq(sortWarning, nil, "A locked slot in the Reagent Bag does not hold up the sort")
+    assertEq(Layout(1), "2003x1", "Herb from the general bag fills the Herb Bag")
+    assertEq(Layout(5), "- 2002x2 2001x1", "Nothing enters, leaves, merges or moves in the Reagent Bag")
+    assertEq(Layout(0), "4001x1 2001x1 - -", "Potion and cloth stay in the general bag")
     assertEq(#ns.BagSort.BuildPlan(), 0, "Stable with Herb Bag + Reagent Bag")
 
-    -- 4. Default sortKeepLocked=false compacts around locked items, while Pinned slots stay fixed
+    -- 4. Locked items compact, while Pinned slots stay fixed
     ns.Database.LockItem(3001)
     Reset({ [0] = 6 }, nil, {
         [0] = { [2] = { itemID = 4001 }, [4] = { itemID = 3001 }, [6] = { itemID = 6948 } },
@@ -2529,16 +2533,21 @@ do
     assertEq(Layout(1), "4001x1 - -", "Other bags still sort normally")
     state.backpackAutosortDisabled = false
 
-    -- 7. Blizzard Reverse Cleanup direction (GetSortBagsRightToLeft = true)
-    state.sortRightToLeft = true
-    Reset({ [0] = 3, [1] = 3 }, nil, {
-        [0] = { [1] = { itemID = 4001 }, [2] = { itemID = 6948 } },
-        [1] = {},
-    })
-    ns.BagSort.Sort()
-    assertEq(Layout(0), "- - -", "RTL leaves Bag 0 empty when Bag 1 holds all items")
-    assertEq(Layout(1), "- 4001x1 6948x1", "RTL fills from Bag 1 last slot backwards")
-    assertEq(#ns.BagSort.BuildPlan(), 0, "Stable in RTL mode")
+    -- 7. Reading order whatever the client's sort direction: normal items, empty slots, greys, Auto-Sell items
+    ns.Database.AddAutoSellItem(6001, nil, "ACCOUNT")
+    S.sortSellLast = true
+    for _, reversed in ipairs({ false, true }) do
+        state.sortRightToLeft = reversed
+        Reset({ [0] = 3, [1] = 3 }, nil, {
+            [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 1001 } },
+            [1] = { [2] = { itemID = 4001 }, [3] = { itemID = 6948 } },
+        })
+        ns.BagSort.Sort()
+        assertEq(Layout(0) .. " / " .. Layout(1), "6948x1 4001x1 - / - 1001x1 6001x1", "Items to sell come last, reversed=" .. tostring(reversed))
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable")
+    end
+    ns.Database.RemoveAutoSellItem(6001, "ACCOUNT")
+    S.sortSellLast = false
     state.sortRightToLeft = false
 
     -- 8. Randomized stress test with Reagent Bag + Herb Bag + Priority Flag + Pinned slot
@@ -2568,28 +2577,30 @@ do
                 end
             end
         end
+        local reagentLayout = Layout(5)
         ns.BagSort.Sort()
+        assertEq(Layout(5), reagentLayout, "Reagent Bag untouched")
         for _, bag in ipairs({ 0, 1, 2, 5 }) do
             for _, it in pairs(state.bags[bag]) do
                 before[it.itemID] = before[it.itemID] - (it.stackCount or 1)
                 if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
-                if bag == 5 then assertTrue(state.items[it.itemID].isCraftingReagent, "Only crafting reagents in Reagent Bag") end
             end
         end
         for id, left in pairs(before) do assertEq(left, 0, "No units lost in stress test: " .. id) end
         assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort with Reagent Bag + Herb Bag + Priority bag")
     end
 
-    -- 9. One-time DB migration from v2 (v0.7.1) -> v3 restores sortKeepLocked = true once, preserving later user changes
-    LockInventoryDB.version = 2
-    LockInventoryDB.settings.sortKeepLocked = false
+    -- 9. One-time DB migration to v4: drops sortKeepLocked and leaves the shortcuts alone
+    LockInventoryDB.version = 3
+    S.sortKeepLocked, S.pinKeybind, S.lockKeybind = true, "CTRL_SHIFT_LEFT", "CTRL_ALT_LEFT"
     ns.Database.Init()
-    assertEq(LockInventoryDB.version, 3, "DB migrated to version 3")
-    assertTrue(ns.db.settings.sortKeepLocked, "v2->v3 migration restored sortKeepLocked to true")
-    ns.db.settings.sortKeepLocked = false
+    assertEq(LockInventoryDB.version, 4, "DB migrated to version 4")
+    assertEq(S.sortKeepLocked, nil, "Removed setting is cleared")
+    assertEq(S.pinKeybind, "CTRL_SHIFT_LEFT", "Migration keeps the pin shortcut")
+    assertEq(S.lockKeybind, "CTRL_ALT_LEFT", "Migration keeps the lock shortcut")
+    S.pinKeybind, S.lockKeybind = nil, "ALT_LEFT"
     ns.Database.Init()
-    assertFalse(ns.db.settings.sortKeepLocked, "Subsequent reload preserves user choice for sortKeepLocked")
-    ns.db.settings.sortKeepLocked = true
+    assertEq(S.pinKeybind, "CTRL_SHIFT_LEFT", "Default pin shortcut is Ctrl+Shift+Left")
 
     -- Cleanup globals
     Enum = origEnum
@@ -2597,7 +2608,7 @@ do
     state.bagSlotFlags = {}
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
-    print("[PASS] Test Y: Reagent Bag empty routing, Herb+Reagent priority, Blizzard sort order, bag flags, RTL, stress test & v3 migration")
+    print("[PASS] Test Y: Reagent Bag left alone, Herb Bag routing, Blizzard sort order, bag flags, sort direction, stress test & v4 migration")
 end
 
 -- Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching & event wakeup
@@ -2610,7 +2621,7 @@ do
     state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
     state.sortRightToLeft, state.backpackAutosortDisabled, state.bagSlotFlags = false, false, {}
     ns.Guards.SetBypassMode("NONE")
-    S.protectQuestItems, S.sortKeepLocked, S.sortSellLast, S.sellGreyItems = true, false, false, true
+    S.protectQuestItems, S.sortSellLast, S.sellGreyItems = true, false, true
 
     local function Reset(sizes, types, bags, flags)
         state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 }
@@ -2728,18 +2739,17 @@ do
     assertFalse(ns.BagSort.isSorting, "Sort finishes cleanly")
     ns.BagSort._batchSize = origBatch
 
-    -- 5. Phase 2 direct placement into Reagent Bag avoids double-moving incoming reagents
+    -- 5. Phase 2 direct placement into a profession bag avoids double-moving incoming items
     state.asyncMode, state.timers = false, {}
-    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
-    Reset({ [0] = 4, [5] = 4 }, { [5] = 0 }, {
-        [0] = { [1] = { itemID = 2001, stackCount = 5 }, [2] = { itemID = 2002, stackCount = 3 } },
-        [5] = { [1] = { itemID = 2004, stackCount = 2 } }, -- 2004 sorts between 2001 (subClass 5) and 2002 (subClass 9)
+    Reset({ [0] = 4, [1] = 4 }, { [1] = 32 }, {
+        [0] = { [1] = { itemID = 2002, stackCount = 5 } },
+        [1] = { [1] = { itemID = 2003, stackCount = 2 } }, -- 2002 (higher quality) sorts before 2003
     })
     local directOps = ns.BagSort.BuildPlan()
-    -- Optimal: move 2004 from (5,1)->(5,2), then 2001->(5,1) and 2002->(5,3) = 3 moves (vs 4 naive moves!)
-    assertEq(#directOps, 3, "Direct Phase 2 placement moves existing 2004 once and incoming reagents directly to final slots")
+    -- Optimal: move 2003 from (1,1)->(1,2), then 2002->(1,1) = 2 moves (vs 3 naive moves!)
+    assertEq(#directOps, 2, "Direct Phase 2 placement moves existing 2003 once and the incoming herb directly to its final slot")
     ns.BagSort.Sort()
-    assertEq(Layout(5), "2001x5 2004x2 2002x3 -", "Reagent Bag sorted directly without double-moving")
+    assertEq(Layout(1), "2002x5 2003x2 - -", "Herb Bag sorted directly without double-moving")
 
     -- 6. Event-driven wakeup via ITEM_LOCK_CHANGED
     state.asyncMode, state.timers = true, {}
@@ -2772,6 +2782,589 @@ do
     state.sortRightToLeft = false
     state.backpackAutosortDisabled = false
     print("[PASS] Test Z: Modern Enum.BagSlotFlags (Class*/Expansion*/ExcludeJunkSell/Backpack), 2-wave cycle sort, batching, direct Phase 2 & event wakeup")
+end
+
+-- Test AA: Pin (position) and Lock (sale) are independent in clicks, icons, tooltip, bank and UI
+do
+    local PIN, LOCK = 4001, 3001
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.bagSizes, state.bagTypes, state.equipmentSets = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }, {}, {}
+    ns.Guards.SetBypassMode("NONE")
+    for itemID in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(itemID) end
+    for _, id in ipairs({ PIN, LOCK, 3002, 2001 }) do
+        while ns.Database.UnlockItem(id) do end
+        ns.Database.RemoveAutoSellItem(id, "ACCOUNT")
+        ns.Database.RemoveAutoSellItem(id, "CHARACTER")
+    end
+    -- Slot 1: pin only, 2: lock only, 3: both, 4: neither
+    state.bags = { [0] = { { itemID = PIN }, { itemID = LOCK }, { itemID = 3002 }, { itemID = 2001 } } }
+
+    -- Ctrl+Shift+Left pins and Alt+Left locks, each without touching the other
+    local function Click(slot, isPin)
+        state.altDown, state.ctrlDown, state.shiftDown, state.time = not isPin, isPin, isPin, state.time + 1
+        assertTrue(ns.BagOverlays.TryHandleModifiedClick(0, slot, "LeftButton"), "Click handled")
+        state.altDown, state.ctrlDown, state.shiftDown = false, false, false
+    end
+    Click(1, true)
+    Click(2, false)
+    Click(3, true)
+    Click(3, false)
+    local expected = { { true, false }, { false, true }, { true, true }, { false, false } }
+    for slot, want in ipairs(expected) do
+        local id = state.bags[0][slot].itemID
+        assertEq(ns.PositionLock.GetPinAtSlot(0, slot) == id, want[1], "Pin state of slot " .. slot)
+        assertEq((ns.Protection.IsProtected(0, slot, id)), want[2], "Protection of slot " .. slot)
+    end
+    for _, def in ipairs(ns.Constants.LOCK_KEYBINDS) do
+        for _, pinDef in ipairs(ns.Constants.PIN_KEYBINDS) do
+            assertTrue(def.key ~= pinDef.key, "Lock and pin never offer the same shortcut")
+        end
+    end
+
+    -- Both icons show, in the bags and with the vendor or Disenchant overlay up
+    local btns = {}
+    for slot = 1, 4 do
+        local btn = NewWidget()
+        btn.GetBagID = function() return 0 end
+        btn.GetSlotIndex = function() return slot end
+        btns[slot] = btn
+    end
+    for _, mode in ipairs({ "BAGS", "SELL", "DISENCHANT" }) do
+        state.merchantOpen = mode == "SELL"
+        state.spellTargeting = mode == "DISENCHANT"
+        state.currentSpells = mode == "DISENCHANT" and { [13262] = true } or {}
+        for slot, want in ipairs(expected) do
+            local btn = btns[slot]
+            ns.BagOverlays.UpdateButton(btn, {}, false)
+            local badge, blocker = btn._lockInvBadge, btn._lockInvBlocker
+            local blocked = mode ~= "BAGS" and want[2]
+            local where = mode .. " slot " .. slot
+            assertEq(blocker:IsShown(), blocked, "Only locked items are blocked: " .. where)
+            if blocked then
+                assertEq(blocker.pinTex:IsShown(), want[1], "Pin icon on the overlay: " .. where)
+            else
+                assertEq(badge:IsShown() and badge.pinIcon:IsShown(), want[1], "Pin icon: " .. where)
+                assertEq(badge:IsShown() and badge.icon:IsShown(), want[2], "Padlock icon: " .. where)
+            end
+        end
+    end
+    state.merchantOpen, state.spellTargeting, state.currentSpells = false, false, {}
+
+    -- Baganator shows one widget per corner, so the pin and the padlock each have their own
+    local oldBaganator, widgets = Baganator, {}
+    Baganator = { API = { RegisterCornerWidget = function(_, id, onUpdate, onInit, position)
+        widgets[id] = { onUpdate = onUpdate, icon = onInit(NewWidget()), corner = position.corner }
+    end } }
+    ns.BagOverlays._baganatorRegistered = false
+    ns.BagOverlays.RegisterThirdPartyBagHooks()
+    Baganator = oldBaganator
+    local status, pinWidget = widgets.lockinventory_status, widgets.lockinventory_pin
+    assertTrue(status.corner ~= pinWidget.corner, "Baganator widgets use different corners")
+    assertEq(pinWidget.icon:GetTexture(), ns.Constants.ICONS.PIN, "Baganator pin icon")
+    local function WidgetShown(widget, itemID, location)
+        local result = widget.onUpdate(widget.icon, { itemID = itemID, itemLink = state.items[itemID].link, itemLocation = location })
+        assertEq(result, widget.icon:IsShown(), "Baganator widget result matches its icon")
+        return result
+    end
+    for slot, want in ipairs(expected) do
+        local id, location = state.bags[0][slot].itemID, { bagID = 0, slotIndex = slot }
+        assertEq(WidgetShown(pinWidget, id, location), want[1], "Baganator pin of slot " .. slot)
+        assertEq(WidgetShown(status, id, location), want[2], "Baganator padlock of slot " .. slot)
+    end
+    assertFalse(WidgetShown(pinWidget, PIN, { bagID = 0, slotIndex = 4 }), "No Baganator pin on a copy outside the pinned slot")
+    assertFalse(WidgetShown(pinWidget, PIN, nil), "No Baganator pin on an item without a location (other characters)")
+    ns.db.settings.showPinIcons = false
+    assertFalse(WidgetShown(pinWidget, PIN, { bagID = 0, slotIndex = 1 }), "Baganator pin respects showPinIcons")
+    ns.db.settings.showPinIcons = true
+
+    -- Baganator redraws when a pin or lock changes, even if its window is the only one open
+    local requests = 0
+    ns.BagOverlays._refreshScheduled = false -- earlier async tests drop pending timers
+    Baganator = { API = { RequestItemButtonsRefresh = function() requests = requests + 1 end } }
+    assertFalse(ns.BagOverlays.IsAnyContainerVisible(), "No other bag window is open")
+    ns.Database.ClearPinnedSlot(PIN)
+    assertTrue(requests > 0, "Unpinning refreshes Baganator")
+    requests = 0
+    assertTrue(ns.PositionLock.PinSlot(0, 1), "Pin again")
+    assertTrue(requests > 0, "Pinning refreshes Baganator")
+    requests = 0
+    ns.ConfigFrame.frame:Hide()
+    FireEvent("CURRENT_SPELL_CAST_CHANGED")
+    FireEvent("BAG_UPDATE_DELAYED")
+    assertEq(requests, 0, "Spell casts and looting do not redraw Baganator while the other windows are closed")
+    ns.BagSort.isSorting = true
+    ns.FireCallback("SETTINGS_CHANGED")
+    assertEq(requests, 0, "No Baganator refresh during a sort")
+    ns.BagSort.isSorting = false
+    ns.FireCallback("BAGS_SORTED", 0)
+    assertEq(requests, 1, "One Baganator refresh after the sort")
+    Baganator = oldBaganator
+
+    -- Tooltip: one line for the sale protection, one for the pin
+    ns.Tooltip._hooksInstalled = false
+    local oldProcessor, oldEnum, append = TooltipDataProcessor, Enum, nil
+    Enum = setmetatable({ TooltipDataType = { Item = 0 } }, { __index = oldEnum })
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) append = fn end }
+    ns.Tooltip.InstallHooks()
+    TooltipDataProcessor, Enum = oldProcessor, oldEnum
+    local function TooltipText(owner, itemID)
+        local lines = {}
+        append({
+            GetOwner = function() return owner end,
+            AddLine = function() end,
+            AddDoubleLine = function(_, _, text) table.insert(lines, text) end,
+        }, { id = itemID })
+        return table.concat(lines, "\n")
+    end
+    for slot, want in ipairs(expected) do
+        local text = TooltipText(btns[slot], state.bags[0][slot].itemID)
+        assertEq(text:find("won't be moved", 1, true) ~= nil, want[1], "Pin line of slot " .. slot)
+        assertEq(text:find("Protected from sale", 1, true) ~= nil, want[2], "Protection line of slot " .. slot)
+    end
+    state.bags[0][4] = { itemID = PIN }
+    local copy = TooltipText(btns[4], PIN)
+    assertTrue(copy:find("Pinned position", 1, true) and not copy:find("won't be moved", 1, true), "A copy outside the pinned slot is not described as held")
+    state.bags[0][4] = { itemID = 2001 }
+
+    -- The Pinned tab lists pinned items, locked or not, and Remove clears only the pin
+    ns.ConfigFrame.OpenTab(2)
+    local rows = ns.ConfigFrame.frame.panels[2].scrollContent._rows
+    local shown = 0
+    for _, row in ipairs(rows) do shown = shown + (row:IsShown() and 1 or 0) end
+    assertEq(shown, 3, "Header plus the two pinned items")
+    assertEq(ns.Database.GetPinnedItems()[2].itemID, 3002, "Sorted by name")
+    rows[3].delBtn._scripts.OnClick(rows[3].delBtn)
+    assertTrue(ns.Database.GetPinnedSlot(3002) == nil, "Remove clears the pin")
+    assertTrue(ns.Database.GetLockedItem(3002) ~= nil, "Remove keeps the lock")
+
+    -- A pin-only item cannot be dragged in any unlock mode, but it can be sold with a right-click or disenchanted
+    local unlockModes = { "NONE", "ALL", "QUEST", "PROTECTED" }
+    for _, mode in ipairs(unlockModes) do
+        ns.Guards.SetBypassMode(mode)
+        C_Container.PickupContainerItem(0, 1)
+        ns.Guards.OnPickupContainerItem(0, 1)
+        assertEq(state.cursor, nil, "Pinned item is not dragged out: " .. mode)
+        state.spellTargeting, state.currentSpells = true, { [13262] = true }
+        ns.Guards.OnPickupContainerItem(0, 1) -- Clicking a slot with a targeting spell leaves the cursor empty
+        assertFalse(ns.Guards.HandleBlockedSlotClick(0, 1, "DISENCHANT", "Disenchant"), "Pin-only item can be disenchanted: " .. mode)
+        assertTrue(state.spellTargeting, "Disenchant is not cancelled: " .. mode)
+        state.spellTargeting, state.currentSpells = false, {}
+        assertFalse(ns.Guards.HandleBlockedSlotClick(0, 1, "SELL"), "Pin-only item can be sold with a right-click: " .. mode)
+    end
+
+    -- While unlocked, the bag button tooltip says that pinned items must be unpinned before dragging them out
+    local oldTooltip, tipLines = GameTooltip, nil
+    GameTooltip = setmetatable({ AddLine = function(_, text) table.insert(tipLines, text) end }, {
+        __index = function() return function() end end,
+    })
+    for lang, hint in pairs({ enUS = "unpin them before dragging", ptBR = "remova o pin antes de arrastá-los" }) do
+        LockInventoryAPI.SetLanguage(lang)
+        for _, mode in ipairs(unlockModes) do
+            ns.Guards.SetBypassMode(mode)
+            tipLines = {}
+            ns.BagLockButton.combinedBtn._scripts.OnEnter(ns.BagLockButton.combinedBtn)
+            local found = table.concat(tipLines, "\n"):find(hint, 1, true) ~= nil
+            assertEq(found, mode ~= "NONE", "Unpin hint in the unlock tooltip: " .. lang .. " " .. mode)
+        end
+    end
+    GameTooltip = oldTooltip
+    LockInventoryAPI.SetLanguage("enUS")
+    ns.Guards.SetBypassMode("NONE")
+
+    -- Bank deposits leave a pinned item in place even while unlocked
+    state.bankOpen, state.bags[-1] = true, {}
+    ns.BankMove.OnBankOpened()
+    ns.Guards.SetBypassMode("ALL")
+    local queue = ns.BankMove.ScanMoveTo("ALL", "ALL_ITEMS", "ALL")
+    assertTrue(#queue > 0, "Other items are deposited")
+    for _, op in ipairs(queue) do
+        assertFalse(op.srcBag == 0 and op.srcSlot == 1, "Pinned item is not deposited")
+    end
+    ns.Guards.SetBypassMode("NONE")
+    ns.BankMove.OnBankClosed()
+    state.bankOpen = false
+
+    -- Dropping on the Pinned tab pins the dragged stack; typed IDs and unknown sources pin the first copy
+    state.bags = { [0] = { { itemID = PIN }, { itemID = 4002 }, { itemID = 4002 } } }
+    local addBtn = ns.ConfigFrame.frame.panels[2].dropBar.addBtn
+    local edit
+    for i = 1, 20 do
+        local name, value = debug.getupvalue(addBtn._scripts.OnClick, i)
+        if name == "edit" then edit = value end
+    end
+    local function PickUp(slot)
+        C_Container.PickupContainerItem(0, slot)
+        ns.Guards.OnPickupContainerItem(0, slot)
+        state.bags[0][slot].isLocked = true
+    end
+    local function Submit()
+        addBtn._scripts.OnClick(addBtn)
+        for _, item in pairs(state.bags[0]) do item.isLocked = nil end
+        local pin = ns.Database.GetPinnedSlot(4002)
+        ns.Database.ClearPinnedSlot(4002)
+        return pin
+    end
+    PickUp(3)
+    assertEq(Submit().slot, 3, "The dragged stack is pinned, not the first copy")
+    assertEq(state.cursor, nil, "The drop returns the item to its slot")
+    state.shiftDown = true
+    PickUp(3)
+    local endPin = Submit()
+    state.shiftDown = false
+    assertTrue(endPin.fromEnd and endPin.slot == 3 and endPin.offset == 2, "Shift pins the dragged stack from the end")
+    edit:SetText("4002")
+    assertEq(Submit().slot, 2, "A typed ID ignores the last dragged slot")
+    state.cursor = { "item", 4002, state.items[4002].link }
+    assertEq(Submit().slot, 2, "An item held from elsewhere ignores the last dragged slot")
+    PickUp(3)
+    state.bags[0][3] = { itemID = 2001, isLocked = true }
+    assertEq(Submit().slot, 2, "A slot that no longer holds the item is ignored")
+
+    ns.Database.ClearPinnedSlot(PIN)
+    while ns.Database.UnlockItem(LOCK) do end
+    while ns.Database.UnlockItem(3002) do end
+
+    -- A set piece moved by a sort stays protected at a vendor until its new slot is known, however the sort ends
+    ns.Database.LockItem(LOCK)
+    ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(btns) end
+    ContainerFrameCombinedBags._shown = true
+    local batchSize = ns.BagSort._batchSize
+    for _, ending in ipairs({ "DONE", "COMBAT", "SPELL" }) do
+        local setSlot = { isBags = true, bag = 0, slot = 4 }
+        state.equipmentSets = { { name = "Tank", itemIDs = { [17] = 3002 }, locations = { [17] = setSlot } } }
+        ns.EquipmentSets.Refresh()
+        state.merchantOpen = true
+        ns.Guards.OnMerchantShow()
+        -- The set piece is in slot 4 and slot 2 has a duplicate
+        state.bags = { [0] = { { itemID = 2001 }, { itemID = 3002 }, { itemID = LOCK }, { itemID = 3002 } } }
+        assertFalse(ns.Protection.IsProtected(0, 2, 3002), "A duplicate is not protected before the sort")
+        state.asyncMode, state.timers, ns.BagSort._batchSize = true, {}, 1
+        requests = 0
+        Baganator = { API = { RequestItemButtonsRefresh = function() requests = requests + 1 end } }
+        ns.BagSort.Sort()
+        while state.bags[0][1].itemID ~= LOCK do FlushTimers(1) end
+        assertTrue(ns.BagSort.isSorting, "Still sorting after the last move")
+        assertEq(state.bags[0][3].itemID, 3002, "Set piece moved to slot 3")
+        state.bags[0][3].isLocked = ending ~= "DONE" -- an early stop can leave the last move waiting for the server
+
+        -- The vendor overlay follows the moved items
+        local nextTimer = #state.timers + 1
+        FireEvent("BAG_UPDATE_DELAYED")
+        table.remove(state.timers, nextTimer).fn()
+        assertTrue(ns.BagSort.isSorting, "Only the overlay refresh ran")
+        assertTrue(btns[1]._lockInvBlocker:IsShown(), "Locked item is blocked in its new slot")
+        assertTrue(btns[3]._lockInvBlocker:IsShown(), "Set piece is blocked in its new slot")
+        assertEq(requests, 0, "The overlay refresh does not redraw Baganator during a sort")
+
+        -- If it is sold anyway, it is bought back
+        ns.Guards.RecordSellAttempt(0, 3)
+        table.insert(state.buyback, state.items[3002].link)
+        assertTrue(ns.Guards.CheckEmergencyBuyback(), "Set piece sold during a sort is bought back")
+
+        if ending ~= "DONE" then
+            state.inCombat = ending == "COMBAT"
+            state.spellTargeting = ending == "SPELL"
+            FlushTimers(500)
+            assertFalse(ns.BagSort.isSorting, "Sort stopped: " .. ending)
+            state.bags[0][3].isLocked = nil
+            state.spellTargeting = false
+            assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Still protected until the sets are read again: " .. ending)
+        end
+        setSlot.slot = 3
+        FireEvent("BAG_UPDATE_DELAYED")
+        FlushTimers(500)
+        if ending == "COMBAT" then
+            assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Still protected in combat")
+            state.inCombat = false
+            FireEvent("PLAYER_REGEN_ENABLED")
+            FlushTimers(500)
+        end
+        assertFalse(ns.BagSort.isSorting, "Sort finished: " .. ending)
+        assertTrue(ns.Protection.IsProtected(0, 3, 3002), "Set piece protected in its new slot: " .. ending)
+        assertFalse(ns.Protection.IsProtected(0, 2, 3002), "Duplicate is sellable again: " .. ending)
+        assertFalse(btns[2]._lockInvBlocker:IsShown(), "Duplicate is not blocked after the sort: " .. ending)
+        assertTrue(btns[3]._lockInvBlocker:IsShown(), "Set piece is blocked after the sort: " .. ending)
+    end
+    Baganator = oldBaganator
+    ns.BagSort._batchSize = batchSize
+    state.asyncMode, state.timers, state.merchantOpen, state.equipmentSets = false, {}, false, {}
+    ns.Guards.OnMerchantClosed()
+    ns.EquipmentSets.Refresh()
+    ContainerFrameCombinedBags._shown, ContainerFrameCombinedBags.EnumerateValidItems = false, nil
+    while ns.Database.UnlockItem(LOCK) do end
+    state.bagSizes = {}
+    print("[PASS] Test AA: Pin and Lock are independent (shortcuts, icons, vendor/Disenchant overlay, tooltip, Pinned tab, bank)")
+end
+
+-- Test AB: a pinned item goes back to its pinned slot when it is unequipped
+do
+    local SWORD, SHIELD, RING = 3001, 3002, 3003
+    local worn = {}
+    local oldInventory = GetInventoryItemID
+    GetInventoryItemID = function(_, invSlot) return worn[invSlot] end
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.bagSizes, state.bagTypes, state.equipmentSets = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }, {}, {}
+    state.asyncMode, state.timers = true, {}
+    ns.Guards.SetBypassMode("NONE")
+
+    local function Layout()
+        local out = {}
+        for s = 1, 6 do out[s] = state.bags[0][s] and state.bags[0][s].itemID or "-" end
+        return table.concat(out, " ")
+    end
+    -- Sword pinned at slot 4, then equipped into an empty weapon slot
+    local function Equipped()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+        worn = {}
+        state.bags = { [0] = { [2] = { itemID = 2001 }, [4] = { itemID = SWORD } } }
+        FireEvent("PLAYER_ENTERING_WORLD")
+        assertTrue(ns.PositionLock.PinSlot(0, 4), "Sword pinned")
+        state.bags[0][4], worn[16] = nil, SWORD
+        FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+        FlushTimers()
+        assertEq(Layout(), "- 2001 - - - -", "Equipping moves nothing else")
+    end
+    -- The client drops an unequipped item in the first free slot
+    local function Unequip()
+        worn[16], state.bags[0][1] = nil, { itemID = SWORD }
+        FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    end
+    local HOME, AWAY = "- 2001 - 3001 - -", "3001 2001 - - - -"
+
+    Equipped()
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), HOME, "Unequipped sword is back in its pinned slot")
+    local btn = NewWidget()
+    btn.GetBagID = function() return 0 end
+    btn.GetSlotIndex = function() return 4 end
+    ns.BagOverlays.UpdateButton(btn, {}, false)
+    assertTrue(btn._lockInvBadge:IsShown() and btn._lockInvBadge.pinIcon:IsShown(), "Pin icon shown again")
+    assertFalse(btn._lockInvBadge.ghost:IsShown(), "No longer a Ghost Pin")
+
+    -- The event can come before the bags are updated
+    Equipped()
+    worn[16] = nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    FlushTimers(2)
+    state.bags[0][1] = { itemID = SWORD }
+    FlushTimers()
+    assertEq(Layout(), HOME, "Waits for the item to reach the bags")
+
+    -- Swapping weapons: the replaced weapon was put in the pinned slot, and moves to where the sword landed
+    Equipped()
+    state.bags[0][4] = { itemID = SHIELD }
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), "3002 2001 - 3001 - -", "Swaps with the item in the pinned slot")
+
+    -- Two pinned items that replace each other both end in their own slots
+    Equipped()
+    ns.Database.SetPinnedSlot(RING, "BAG", 0, 6, false)
+    state.bags[0][6], worn[16] = { itemID = SWORD }, RING
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    FlushTimers()
+    assertEq(Layout(), HOME, "Sword leaves the ring's slot for its own")
+    worn[16], state.bags[0][1] = nil, { itemID = RING }
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    FlushTimers()
+    assertEq(Layout(), "- 2001 - 3001 - 3003", "Ring returns too")
+
+    -- Combat: nothing moves until it ends
+    Equipped()
+    state.inCombat = true
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), AWAY, "No move in combat")
+    state.inCombat = false
+    FireEvent("PLAYER_REGEN_ENABLED")
+    FlushTimers()
+    assertEq(Layout(), HOME, "Returns after combat")
+
+    -- Waits for a locked slot, an item on the cursor, a spell looking for a target, or a sort
+    local blockers = {
+        locked = function(on) state.bags[0][1].isLocked = on end,
+        cursor = function(on) state.cursor = on and { "item", 2001 } or nil end,
+        spell = function(on) state.spellTargeting = on end,
+        sort = function(on) ns.BagSort.isSorting = on end,
+    }
+    for name, set in pairs(blockers) do
+        Equipped()
+        Unequip()
+        set(true)
+        FlushTimers(3)
+        assertEq(Layout(), AWAY, "Waits: " .. name)
+        set(false)
+        FlushTimers()
+        assertEq(Layout(), HOME, "Then returns: " .. name)
+    end
+
+    -- An item that never reaches the bags is given up on, and is not moved much later
+    Equipped()
+    worn[16] = nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    assertTrue(FlushTimers(200) < 200, "Stops trying")
+    state.bags[0][1] = { itemID = SWORD }
+    FireEvent("PLAYER_REGEN_ENABLED")
+    FlushTimers()
+    assertEq(Layout(), AWAY, "No late move")
+
+    -- Without a pin the item stays where the game puts it
+    Equipped()
+    ns.Database.ClearPinnedSlot(SWORD)
+    Unequip()
+    FlushTimers()
+    assertEq(Layout(), AWAY, "Unpinned item is left alone")
+
+    GetInventoryItemID = oldInventory
+    ns.PositionLock.InitWorn()
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    state.asyncMode, state.timers, state.bagSizes = false, {}, {}
+    print("[PASS] Test AB: Pinned equipment returns to its slot when unequipped (swap, combat, locks, cursor, spell, sort)")
+end
+
+-- Test AC: equipping a pinned item passes the pin to the item it replaces
+do
+    local MACE, SWORD, SHIELD = 3001, 3002, 3003
+    local worn = {}
+    local oldInventory = GetInventoryItemID
+    GetInventoryItemID = function(_, invSlot) return worn[invSlot] end
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells = nil, false, {}
+    state.bagSizes, state.bagTypes, state.equipmentSets = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }, {}, {}
+    state.asyncMode, state.timers = true, {}
+    ns.Guards.SetBypassMode("NONE")
+
+    local function Layout()
+        local out = {}
+        for s = 1, 6 do out[s] = state.bags[0][s] and state.bags[0][s].itemID or "-" end
+        return table.concat(out, " ")
+    end
+    local function Pins()
+        local out = {}
+        for id, pin in pairs(ns.Database.GetAllPinnedSlots()) do
+            table.insert(out, id .. "@" .. (pin.fromEnd and ("end" .. pin.offset) or pin.slot))
+        end
+        table.sort(out)
+        return table.concat(out, " ")
+    end
+    -- Sword worn, mace pinned at slot 4
+    local function Start(fromEnd)
+        FlushTimers()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+        worn = { [16] = SWORD }
+        state.bags = { [0] = { [2] = { itemID = 2001 }, [4] = { itemID = MACE } } }
+        FireEvent("PLAYER_ENTERING_WORLD")
+        assertTrue(ns.PositionLock.PinSlot(0, 4, fromEnd), "Mace pinned")
+    end
+    -- The client puts the replaced item in the slot the new one came from
+    local function Swap(slot)
+        slot = slot or 4
+        local new = state.bags[0][slot].itemID
+        state.bags[0][slot], worn[16] = { itemID = worn[16] }, new
+        FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    end
+
+    Start()
+    ns.Database.UnlockItem(SWORD)
+    assertEq(ns.Database.GetLockedItem(SWORD), nil, "Sword starts unlocked")
+    Swap()
+    FlushTimers()
+    assertEq(Layout(), "- 2001 - 3002 - -", "Sword stays where the game put it")
+    assertEq(Pins(), "3002@4", "The pin passes to the sword")
+    assertEq(ns.Database.GetLockedItem(SWORD), nil, "The pin does not lock the sword")
+    local btn = NewWidget()
+    btn.GetBagID = function() return 0 end
+    btn.GetSlotIndex = function() return 4 end
+    ns.BagOverlays.UpdateButton(btn, {}, false)
+    assertTrue(btn._lockInvBadge:IsShown() and btn._lockInvBadge.pinIcon:IsShown(), "Sword shows the pin icon")
+    ns.BagSort.Sort()
+    FlushTimers()
+    assertEq(state.bags[0][4].itemID, SWORD, "Sort holds the sword in place")
+    Swap()
+    FlushTimers()
+    assertEq(Pins(), "3001@4", "Swapping back passes the pin back to the mace")
+
+    -- Quick swaps, before any timer runs
+    Start()
+    Swap()
+    Swap()
+    Swap()
+    FlushTimers()
+    assertEq(Pins(), "3002@4", "Pin follows quick swaps")
+
+    -- The event can come before the bags are updated
+    Start()
+    worn[16] = MACE
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    assertEq(Pins(), "3001@4", "Nothing to pass on yet")
+    state.bags[0][4] = { itemID = SWORD }
+    FlushTimers()
+    assertEq(Pins(), "3002@4", "Waits for the sword to reach the bags")
+
+    -- No item moves, so it also works in combat
+    Start()
+    state.inCombat = true
+    Swap()
+    FlushTimers()
+    assertEq(Pins(), "3002@4", "Passes in combat")
+    state.inCombat = false
+
+    Start(true)
+    Swap()
+    FlushTimers()
+    assertEq(Pins(), "3002@end3", "A pin counted from the end stays that way")
+
+    -- A sword with a pin of its own goes back to its own slot
+    Start()
+    ns.Database.SetPinnedSlot(SWORD, "BAG", 0, 6, false)
+    Swap()
+    FlushTimers()
+    assertEq(Pins(), "3001@4 3002@6", "Both keep their own pins")
+    assertEq(Layout(), "- 2001 - - - 3002", "Sword returns to its own slot")
+
+    -- Two-handed swap: a second event brings the other half
+    Start()
+    worn[16] = nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, true)
+    worn[17], state.bags[0][4] = MACE, { itemID = SWORD }
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 17, false)
+    FlushTimers()
+    assertEq(Pins(), "3002@4", "Works when the item leaves another equipment slot")
+
+    -- Nothing replaced, or an item that was not worn: the mace keeps its pin
+    Start()
+    worn = {}
+    FireEvent("PLAYER_ENTERING_WORLD")
+    worn[16], state.bags[0][4] = MACE, { itemID = SHIELD }
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    FlushTimers()
+    assertEq(Pins(), "3001@4", "An item from elsewhere does not take the pin")
+
+    -- Equipping an item that is not pinned passes nothing on
+    Start()
+    state.bags[0][1] = { itemID = SHIELD }
+    Swap(1)
+    FlushTimers()
+    assertEq(Pins(), "3001@4", "Unpinned swap changes no pins")
+
+    -- The wait ends, and a later arrival takes nothing
+    Start()
+    worn[16], state.bags[0][4] = MACE, nil
+    FireEvent("PLAYER_EQUIPMENT_CHANGED", 16, false)
+    assertTrue(FlushTimers(200) < 200, "Stops waiting")
+    state.bags[0][4] = { itemID = SWORD }
+    FireEvent("BAG_UPDATE_DELAYED")
+    FlushTimers()
+    assertEq(Pins(), "3001@4", "No late change")
+
+    GetInventoryItemID = oldInventory
+    ns.PositionLock.InitWorn()
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    state.asyncMode, state.timers, state.bagSizes = false, {}, {}
+    print("[PASS] Test AC: Equipping a pinned item passes its pin to the item it replaces")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

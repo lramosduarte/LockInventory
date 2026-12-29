@@ -18,8 +18,7 @@ local DEFAULT_SETTINGS = {
     showPinIcons = true,             -- Position pin badge & ghost slot icons
     showBankIcons = true,            -- Bank transfer badge on bag/bank slots
     showTooltipInfo = true,          -- Status lines in item tooltips
-    positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots while Locked
-    sortKeepLocked = true,           -- Bag sort leaves protected items and pinned slots in place
+    positionLockBlockDrag = true,    -- Prevent accidental drag of pinned slots
     sortSellLast = false,            -- Optionally place grey and Auto-Sell items in the last bag slots
     bankFallbackMode = "ANY",        -- "ANY" (fallback to main/free bank) or "SKIP"
     bankMatchExisting = true,        -- Also move matching items already in destination bag (even if unprotected)
@@ -98,10 +97,10 @@ function DB.Init()
 
     CopyDefaults(db.settings, DEFAULT_SETTINGS)
 
-    -- Restore sortKeepLocked = true for users migrated to v2 by v0.7.1
-    if (db.version or 1) < 3 then
-        db.settings.sortKeepLocked = true
-        db.version = 3
+    -- v4: only pins hold a slot while sorting, so sortKeepLocked is gone
+    if (db.version or 1) < 4 then
+        db.settings.sortKeepLocked = nil
+        db.version = 4
     end
 
     -- Simplify bank transfer mode to MATCH / ALL_ITEMS for now
@@ -730,6 +729,23 @@ function DB.GetAllPinnedSlots()
     end
     ns.charDb.pinnedSlots = ns.charDb.pinnedSlots or {}
     return ns.charDb.pinnedSlots
+end
+
+-- Sorted list for the Pinned tab
+function DB.GetPinnedItems()
+    local list = {}
+    for itemID, pin in pairs(DB.GetAllPinnedSlots()) do
+        local info = ns.Api.GetItemNameAndLink(itemID)
+        table.insert(list, { itemID = itemID, name = info.name, link = info.link, icon = info.icon, pin = pin })
+    end
+    table.sort(list, function(a, b)
+        local na, nb = tostring(a.name):lower(), tostring(b.name):lower()
+        if na ~= nb then
+            return na < nb
+        end
+        return a.itemID < b.itemID
+    end)
+    return list
 end
 
 function DB.SetPinnedSlot(itemID, container, bag, slot, fromEnd, offset)

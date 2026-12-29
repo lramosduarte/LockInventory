@@ -1,7 +1,8 @@
 local _, ns = ...
 
--- Bag sorter that never touches locked or pinned slots.
--- Blizzard's C_Container.SortBags() takes no slot filter, so locked items can only be
+-- Bag sorter that never touches pinned slots. Locks only protect items from being sold or
+-- destroyed, so locked items are sorted like any other.
+-- Blizzard's C_Container.SortBags() takes no slot filter, so pinned slots can only be
 -- kept in place by planning and performing the moves ourselves.
 local BagSort = {}
 ns.BagSort = BagSort
@@ -14,6 +15,7 @@ BagSort._maxReplans = 5
 BagSort._onWake = nil
 BagSort._watchedSlots = nil
 BagSort._wakeScheduled = false
+BagSort._inFlight = {} -- slots touched by the last sort; may still be locked by the server when it stops early
 
 local CATEGORY_ORDER = {}
 for i, cat in ipairs(ns.Constants.BUILTIN_CATEGORIES) do
@@ -25,33 +27,20 @@ for _, id in ipairs(ns.Constants.DEFAULT_ESSENTIAL_ITEM_IDS) do
     ESSENTIAL_ITEMS[id] = true
 end
 
-local function IsBypassed(reasonCode)
-    return ns.Guards ~= nil and ns.Guards.IsReasonBypassed(reasonCode)
-end
-
--- Pinned slots stay reserved even when empty (Ghost Pins)
+-- Pinned slots stay reserved even when empty (Ghost Pins). The temporary unlock does not release them.
 local function IsPinHeld(bag, slot)
-    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil and not IsBypassed("MANUAL_LOCK")
+    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil
 end
 
 -- True when the sorter must leave (bag, slot) exactly as it is
-local function IsSlotHeld(bag, slot, info, planCache)
+local function IsSlotHeld(bag, slot, info)
     if IsPinHeld(bag, slot) then
         return true
     end
     if not info or not info.itemID then
         return false
     end
-    if info.isLocked then -- server-locked (in a trade, mail, etc.)
-        return true
-    end
-    if ns.db.settings.sortKeepLocked then
-        local isProt, reasonCode = ns.Protection.Evaluate(bag, slot, info.itemID, info.hyperlink, planCache)
-        if isProt and not IsBypassed(reasonCode) then
-            return true
-        end
-    end
-    return false
+    return info.isLocked == true -- server-locked (in a trade, mail, etc.)
 end
 
 -- 0: normal item, 1: grey item, 2: Auto-Sell list item. Ranks above 0 go to the last slots
@@ -171,9 +160,6 @@ end
 -- Bags that accept the same items form one group; items are only swapped within a group,
 -- so an item can never be sent to a bag that rejects it.
 local function GetGroupKeyAndKind(container)
-    if ns.Api.IsReagentBag(container.bagID) then
-        return "REAGENT", "REAGENT"
-    end
     local bagType = container.bagType or 0
     if bagType ~= 0 then
         return bagType, "SPECIALTY"
@@ -462,31 +448,25 @@ end
 function BagSort.BuildPlan(held)
     held = held or {}
     local ops = {}
-    local planCache = {}
     local itemDetailsCache = {}
     local sellRankCache = {}
     local groups, groupByKey = {}, {}
     local containers = ns.Api.GetPlayerBagContainers()
-    local rightToLeft = ns.Api.GetSortBagsRightToLeft()
     local currentExpac = ns.Api.GetExpansionLevel()
 
-    local cStart = rightToLeft and #containers or 1
-    local cEnd = rightToLeft and 1 or #containers
-    local cStep = rightToLeft and -1 or 1
-
-    for ci = cStart, cEnd, cStep do
-        local c = containers[ci]
-        if c and c.numSlots > 0 and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
+    -- Always from the first backpack slot to the last bag slot, the order the combined bag window shows.
+    -- The client's GetSortBagsRightToLeft option is not followed: it would put items to sell first.
+    for _, c in ipairs(containers) do
+        -- The Reagent Bag is left alone: the client can refuse items that look like reagents, which
+        -- would make the sort retry the same move until it gives up
+        if c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
             local key, kind = GetGroupKeyAndKind(c)
             local bagFlags = (kind == "GENERAL") and ns.Api.GetBagPriorityFlags(c.bagID) or nil
-            local sStart = rightToLeft and c.numSlots or 1
-            local sEnd = rightToLeft and 1 or c.numSlots
-            local sStep = rightToLeft and -1 or 1
 
-            for slot = sStart, sEnd, sStep do
+            for slot = 1, c.numSlots do
                 local slotKey = ns.Api.SlotKey(c.bagID, slot)
                 local info = ns.Api.GetContainerItemInfo(c.bagID, slot)
-                if not held[slotKey] and IsSlotHeld(c.bagID, slot, info, planCache) then
+                if not held[slotKey] and IsSlotHeld(c.bagID, slot, info) then
                     held[slotKey] = true
                 end
                 if not held[slotKey] then
@@ -495,7 +475,6 @@ function BagSort.BuildPlan(held)
                         group = {
                             key = key,
                             kind = kind,
-                            bagType = c.bagType or 0,
                             hasBagFlags = false,
                             cells = {},
                         }
@@ -526,8 +505,8 @@ function BagSort.BuildPlan(held)
         })
     end
 
-    -- 1. Merge partial stacks, filling specific specialty bags first, then Reagent Bag, then general bags.
-    -- Items to sell fill general bags first, so they leave specialty/reagent bags.
+    -- 1. Merge partial stacks, filling specialty bags first, then general bags.
+    -- Items to sell fill general bags first, so they leave specialty bags.
     local partials, partialOrder = {}, {}
     local function CollectPartials(targetKind, wantSell)
         for _, group in ipairs(groups) do
@@ -546,10 +525,8 @@ function BagSort.BuildPlan(held)
         end
     end
     CollectPartials("SPECIALTY", false)
-    CollectPartials("REAGENT", false)
     CollectPartials("GENERAL", false)
     CollectPartials("GENERAL", true)
-    CollectPartials("REAGENT", true)
     CollectPartials("SPECIALTY", true)
     for _, mergeKey in ipairs(partialOrder) do
         local cells = partials[mergeKey]
@@ -570,9 +547,9 @@ function BagSort.BuildPlan(held)
         end
     end
 
-    -- 2. Move matching items into free specialty slots (profession bags first, then Reagent Bag).
+    -- 2. Move matching items into free slots of profession bags (Herb, Enchanting, Mining, etc.).
     -- Positions existing items in dstGroup first so incoming items land directly in their final slots.
-    local function FillSpecialGroup(dstGroup, sourceGroups, canFitFn)
+    local function FillSpecialGroup(dstGroup, srcGroup)
         local emptyCount = 0
         local existing = {}
         for _, dst in ipairs(dstGroup.cells) do
@@ -586,13 +563,9 @@ function BagSort.BuildPlan(held)
             return
         end
         local candidates = {}
-        for _, srcGroup in ipairs(sourceGroups) do
-            if srcGroup then
-                for _, src in ipairs(srcGroup.cells) do
-                    if src.stack and src.stack.sellRank == 0 and canFitFn(src.stack, dstGroup) then
-                        table.insert(candidates, src)
-                    end
-                end
+        for _, src in ipairs(srcGroup.cells) do
+            if src.stack and src.stack.sellRank == 0 and ns.Api.CanItemFitInBag(src.stack.itemID, dstGroup.key) then
+                table.insert(candidates, src)
             end
         end
         if #candidates == 0 then
@@ -669,28 +642,12 @@ function BagSort.BuildPlan(held)
     end
 
     local general = groupByKey[0]
-    local reagentGroup = groupByKey["REAGENT"]
-
-    -- 2a. Specific profession bags (Herb, Enchanting, Mining, etc.) take priority over Reagent Bag
-    for _, group in ipairs(groups) do
-        if group.kind == "SPECIALTY" then
-            FillSpecialGroup(group, { general, reagentGroup }, function(stack, dstGroup)
-                return ns.Api.CanItemFitInBag(stack.itemID, dstGroup.key)
-            end)
+    if general then
+        for _, group in ipairs(groups) do
+            if group.kind == "SPECIALTY" then
+                FillSpecialGroup(group, general)
+            end
         end
-    end
-
-    -- 2b. Reagent Bag accepts crafting reagents (and any matching bagType bitmask) from general bags
-    if reagentGroup and general then
-        FillSpecialGroup(reagentGroup, { general }, function(stack, dstGroup)
-            if stack.isCraftingReagent then
-                return true
-            end
-            if dstGroup.bagType and dstGroup.bagType ~= 0 then
-                return ns.Api.CanItemFitInBag(stack.itemID, dstGroup.bagType)
-            end
-            return false
-        end)
     end
 
     -- 3. Sort each group in at most 2 parallel swap waves
@@ -728,7 +685,7 @@ local function BuildBagSizesCache()
     local maxBag = ns.Api.GetMaxBagIndex()
     for bag = 0, maxBag do
         local numSlots = ns.Api.GetContainerNumSlots(bag)
-        if numSlots > 0 then
+        if numSlots > 0 and not ns.Api.IsReagentBag(bag) then
             table.insert(list, { bagID = bag, numSlots = numSlots })
         end
     end
@@ -759,6 +716,20 @@ local function HasPendingSlots(held, inFlight, bagSizesCache)
         end
     end
     return false
+end
+
+-- True when no sort is running and the server has finished the moves of the last one
+function BagSort.IsSettled()
+    if BagSort.isSorting then
+        return false
+    end
+    for _, pos in pairs(BagSort._inFlight) do
+        local info = ns.Api.GetContainerItemInfo(pos.bag, pos.slot)
+        if info and info.isLocked then
+            return false
+        end
+    end
+    return true
 end
 
 local function TriggerEventWake()
@@ -854,9 +825,13 @@ function BagSort.Sort()
     end
 
     BagSort.isSorting = true
+    if ns.EquipmentSets then
+        ns.EquipmentSets.MarkSlotsMoving()
+    end
     local index, retries, replans, moves = 1, 0, 0, 0
     local stepToken = 0
     local inFlight = {}
+    BagSort._inFlight = inFlight
     local bagSizesCache = BuildBagSizesCache()
 
     local function ClearWatch()

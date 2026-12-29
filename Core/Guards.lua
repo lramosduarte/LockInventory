@@ -217,6 +217,21 @@ function Guards.OnPickupContainerItem(bag, slot)
     end
 end
 
+-- Bag slot of the item on the cursor, or nil when it was not picked up from the last recorded slot
+-- (equipped item, split stack). The game keeps the source slot locked while the item is held.
+function Guards.GetCursorItemSlot()
+    local cursorType, itemID = ns.Api.GetCursorInfo()
+    local picked = Guards._lastPicked
+    if cursorType ~= "item" or not picked or picked.itemID ~= itemID then
+        return nil, nil
+    end
+    local info = ns.Api.GetContainerItemInfo(picked.bag, picked.slot)
+    if info and info.itemID == itemID and info.isLocked then
+        return picked.bag, picked.slot
+    end
+    return nil, nil
+end
+
 function Guards.CheckAndBlockDelete(popupName)
     if not ns.db or not ns.db.settings.blockDelete then
         return false

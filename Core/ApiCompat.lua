@@ -189,16 +189,6 @@ function Api.CanItemFitInReagentBag(item, bagType)
     return false
 end
 
-function Api.GetSortBagsRightToLeft()
-    if C_Container and C_Container.GetSortBagsRightToLeft then
-        return C_Container.GetSortBagsRightToLeft() and true or false
-    end
-    if GetSortBagsRightToLeft then
-        return GetSortBagsRightToLeft() and true or false
-    end
-    return false
-end
-
 function Api.GetExpansionLevel()
     if GetExpansionLevel then
         return GetExpansionLevel() or 0
@@ -539,6 +529,11 @@ function Api.GetContainerItemID(bag, slot)
     end
     local info = Api.GetContainerItemInfo(bag, slot)
     return info and info.itemID or nil
+end
+
+-- itemID worn in an equipment slot (INVSLOT_*), or nil
+function Api.GetInventoryItemID(invSlot)
+    return GetInventoryItemID and GetInventoryItemID("player", invSlot) or nil
 end
 
 function Api.GetContainerItemLink(bag, slot)

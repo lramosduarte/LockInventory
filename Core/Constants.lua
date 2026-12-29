@@ -146,6 +146,6 @@ C.ICONS = {
     SET         = "Interface\\Icons\\INV_Chest_Chain_04",
     AUTOSELL    = "Interface\\MoneyFrame\\UI-GoldIcon",
     BLOCKED     = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
-    PIN         = "Interface\\Minimap\\Tracking\\None",
+    PIN         = "Interface\\AddOns\\LockInventory\\Media\\Pin",
     BANK        = "Interface\\Minimap\\Tracking\\Banker",
 }
