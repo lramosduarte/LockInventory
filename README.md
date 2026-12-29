@@ -198,6 +198,8 @@ Anyone can add a new language in two files:
 
 ## Development & Automated Tests
 
+**[SPEC.md](SPEC.md) is the source of truth for how the addon must behave.** Read it before changing any behavior. A change that contradicts it must update the spec first.
+
 This repository includes a standalone Lua 5.1 / LuaJIT test suite with WoW: Forever `16001` API mocks:
 
 ```bash

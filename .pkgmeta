@@ -19,6 +19,7 @@ ignore:
   - CHANGELOG.md
   - Media/icon.png
   - README.md
+  - SPEC.md
   - Tests
   - screenshots
   - LockInventory_Locale_ptBR/README.md
