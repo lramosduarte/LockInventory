@@ -1550,10 +1550,11 @@ do
     assertEq(state.bags[0][5].itemID, 1001, "Intruder 1001 cleanly swapped out to slot 5")
     assertEq(state.bags[-1][4].itemID, 3001, "3001 restored to pinned Main Bank Slot 4")
 
-    -- BagLockButton menu contains Fix Pins row
+    -- The sort returns pinned items, so the bag window has no Fix Pins of its own
     ns.BagLockButton.Init()
     ns.BagLockButton.ToggleMenu(ns.BagLockButton.combinedBtn)
-    assertTrue(ns.BagLockButton.menu.fixPinsRow ~= nil, "BagLockButton popup menu includes Fix Pins row")
+    assertEq(rawget(ns.BagLockButton.menu, "fixPinsRow"), nil, "Bag padlock menu has no Fix Pins row")
+    assertEq(ns.BagLockButton.combinedFixBtn, nil, "Bag window has no Fix Pins button")
     ns.BagLockButton.HideMenu()
 
     -- Locking and then unlocking 4001 preserves its independent position pin
@@ -2017,38 +2018,6 @@ do
     assertEq(state.bags[-1][1].stackCount, 7, "Common item stacked onto Main Bank (5+2=7)")
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = origTotalEquipped
     NUM_BANKBAGSLOTS = origNumBankBagSlots
-
-    -- Verify standalone Fix Pins button docked to the left of Bag Lock/Unlock button
-    assertTrue(ns.BagLockButton.combinedFixBtn ~= nil, "Standalone Fix Pins button created on Combined Bags")
-    assertTrue(ns.BagLockButton.backpackFixBtn ~= nil, "Standalone Fix Pins button created on Backpack")
-    local fixBtn = ns.BagLockButton.combinedFixBtn
-    assertEq(fixBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Fix Pins button uses Reposition.tga icon")
-
-    -- Pin item 3001 at Bag 0 Slot 1, then move it to Slot 7 -> Fix Pins button shows count "1" and restores it on click!
-    state.bags = { [0] = { [1] = { itemID = 3001, stackCount = 1 } } }
-    state.bagSizes = { [0] = 16 }
-    ns.Database.LockItem(3001, "equipment", nil, "ACCOUNT")
-    ns.PositionLock.PinSlot(0, 1, false)
-    ns.BagLockButton.Update()
-    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden when all pins are in place")
-    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button is compact 22px when idle")
-
-    -- Displace pinned sword to slot 7
-    state.bags[0][7] = state.bags[0][1]
-    state.bags[0][1] = nil
-    ns.BagLockButton.Update()
-    assertTrue(fixBtn.countText:IsShown(), "Fix Pins count shown when pinned item is misplaced")
-    assertEq(fixBtn.countText:GetText(), "1", "Fix Pins button displays misplaced count 1")
-    assertTrue(fixBtn:GetWidth() >= 32, "Fix Pins button expands to fit count badge")
-
-    -- Click Fix Pins button -> restores sword to Bag 0 Slot 1 and clears badge!
-    fixBtn._scripts["OnClick"](fixBtn, "LeftButton")
-    assertEq(state.bags[0][1].itemID, 3001, "Clicking Bag Fix Pins button restored sword to Slot 1")
-    assertEq(state.bags[0][7], nil, "Old misplaced slot emptied")
-    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden again after restore")
-    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button returns to 22px after restore")
-    ns.PositionLock.UnpinItem(3001)
-    ns.Database.UnlockItem(3001, "ACCOUNT")
 
     -- Restore globals & cleanup
     C_Bank = origCBank
@@ -3365,6 +3334,180 @@ do
     for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
     state.asyncMode, state.timers, state.bagSizes = false, {}, {}
     print("[PASS] Test AC: Equipping a pinned item passes its pin to the item it replaces")
+end
+
+-- Test AD: sorting the bags sends misplaced pinned items back to their slots
+do
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells, state.equipmentSets = nil, false, {}, {}
+    state.asyncMode, state.timers = false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origTotal, origEnum = NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    -- pins: [itemID] = { bag, slot, fromEndOffset }
+    local function Reset(sizes, types, pins, bags)
+        Unpin()
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes, state.bags = types or {}, bags
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, "BAG", p[1], p[2], p[3] ~= nil, p[3])
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag] and state.bags[bag][s]
+            out[s] = it and it.itemID or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Sorted(msg, ...)
+        assertTrue(ns.BagSort.Sort(), msg)
+        for i = 1, select("#", ...) do assertEq(Layout(i - 1), (select(i, ...)), msg) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, msg .. ": nothing left to move")
+    end
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, 4 } }, { [0] = { [1] = { itemID = 3001 }, [2] = { itemID = 2001 } } })
+    Sorted("Back to an empty pinned slot", "2001 - - 3001 -")
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, 4 } }, { [0] = { [1] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    Sorted("The item in the pinned slot makes way", "2001 - - 3001 -")
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, nil, 1 } }, { [0] = { [1] = { itemID = 3001 }, [5] = { itemID = 2001 } } })
+    Sorted("Pin counted from the end", "2001 - - - 3001")
+
+    -- The largest stack goes to the pinned slot, as Fix Pins does
+    Reset({ [0] = 5 }, nil, { [2001] = { 0, 4 } }, { [0] = {
+        [1] = { itemID = 2001, stackCount = 5 }, [2] = { itemID = 2001, stackCount = 20 } } })
+    Sorted("Largest stack", "2001 - - 2001 -")
+    assertEq(state.bags[0][4].stackCount, 20, "Largest stack is in the pinned slot")
+
+    -- Pinned items in each other's slots, in a full bag
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 1 }, [3002] = { 0, 2 }, [4001] = { 0, 3 } }, { [0] = {
+        [1] = { itemID = 3002 }, [2] = { itemID = 4001 }, [3] = { itemID = 3001 } } })
+    Sorted("Full circle of pins", "3001 3002 4001")
+
+    -- 3001 sits in the slot of 4001, which is not in the bags: 2001 must not take that slot
+    Reset({ [0] = 4 }, nil, { [3001] = { 0, 4 }, [4001] = { 0, 3 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    Sorted("Ghost Pin stays empty", "2001 - - 3001")
+    Reset({ [0] = 2 }, nil, { [3001] = { 0, 2 }, [4001] = { 0, 1 } }, { [0] = {
+        [1] = { itemID = 3001 }, [2] = { itemID = 2001 } } })
+    Sorted("No room to respect both pins", "3001 2001")
+
+    -- The occupant does not fit the herb bag the pinned herb comes from
+    Reset({ [0] = 3, [1] = 2 }, { [1] = 32 }, { [2002] = { 0, 3 } }, {
+        [0] = { [3] = { itemID = 4001 } }, [1] = { [1] = { itemID = 2002 } } })
+    Sorted("Occupant goes to a free slot that accepts it", "4001 - 2002", "- -")
+
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, { [2002] = { 0, 3 }, [3002] = { 0, 1 } }, {
+        [0] = { [3] = { itemID = 4001 } }, [1] = { [1] = { itemID = 2002 } } })
+    Sorted("The free slot is not one reserved for another item", "- 4001 2002 -", "- -")
+    Reset({ [0] = 2, [1] = 2 }, { [1] = 32 }, { [3001] = { 1, 1 } }, { [0] = { [1] = { itemID = 3001 } }, [1] = {} })
+    Sorted("Pin in a bag that no longer accepts the item", "3001 -", "- -")
+
+    -- The Reagent Bag and bags excluded from clean-up are left alone, whichever end the pin is on
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = { BagIndex = { ReagentBag = 5 }, BagSlotFlags = { DisableAutoSort = 1 } }
+    local origFlag = C_Container.GetBagSlotFlag
+    C_Container.GetBagSlotFlag = function(bag) return bag == 1 end
+    for _, bag in ipairs({ 1, 5 }) do
+        Reset({ [0] = 2, [bag] = 2 }, nil, { [2001] = { bag, 2 } }, { [0] = { [1] = { itemID = 2001 } }, [bag] = {} })
+        Sorted("Pin in ignored bag " .. bag, "2001 -")
+        assertEq(Layout(bag), "- -", "Nothing goes in")
+        Reset({ [0] = 2, [bag] = 2 }, nil, { [2001] = { 0, 2 } }, { [0] = {}, [bag] = { [1] = { itemID = 2001 } } })
+        Sorted("Item in ignored bag " .. bag, "- -")
+        assertEq(Layout(bag), "2001 -", "Nothing comes out")
+    end
+    C_Container.GetBagSlotFlag, NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum = origFlag, origTotal, origEnum
+
+    -- Slots locked by the server, at either end, are left alone
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 3 } }, { [0] = { [1] = { itemID = 3001, isLocked = true } } })
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Locked source")
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 3 } }, { [0] = {
+        [1] = { itemID = 3001 }, [3] = { itemID = 2001, isLocked = true } } })
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Locked pinned slot")
+
+    -- Unpinned while the sort runs: the slot is no longer a target
+    state.asyncMode = true
+    local origBatch = ns.BagSort._batchSize
+    ns.BagSort._batchSize = 1
+    Reset({ [0] = 6 }, nil, { [3001] = { 0, 5 }, [3002] = { 0, 6 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 3002 } } })
+    ns.BagSort.Sort()
+    ns.Database.ClearPinnedSlot(3002)
+    FlushTimers()
+    assertFalse(ns.BagSort.isSorting, "Sort finished")
+    assertEq(Layout(0), "3002 - - - 3001 -", "Unpinned item is sorted instead")
+
+    -- Combat stops it
+    Reset({ [0] = 6 }, nil, { [3001] = { 0, 5 }, [3002] = { 0, 6 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 3002 } } })
+    ns.BagSort.Sort()
+    state.inCombat = true
+    FlushTimers()
+    assertEq(Layout(0), "- - - 3002 3001 -", "Nothing moves in combat")
+    state.inCombat = false
+    ns.BagSort._batchSize, state.asyncMode, state.timers = origBatch, false, {}
+
+    -- Randomized: pins win, nothing is lost, foreign items stay out of the herb bag, and it settles
+    math.randomseed(7)
+    local ids = { 1001, 2001, 2002, 2003, 3001, 3002, 4001, 5001, 6001 }
+    for _ = 1, 500 do
+        local fill, bags, total = math.random(), { [0] = {}, [1] = {}, [2] = {} }, {}
+        local sizes, pins, used = { [0] = 8, [1] = 6, [2] = 4 }, {}, {}
+        for bag = 0, 2 do
+            for s = 1, sizes[bag] do
+                if math.random() < fill then
+                    local id = bag == 2 and (math.random() < 0.5 and 2002 or 2003) or ids[math.random(#ids)]
+                    local n = math.random((state.items[id] and state.items[id].maxStack) or 20)
+                    bags[bag][s] = { itemID = id, stackCount = n }
+                    total[id] = (total[id] or 0) + n
+                end
+            end
+        end
+        for _, id in ipairs({ 2002, 3001, 3002, 4001, 5001 }) do
+            local bag = math.random(0, id == 2002 and 2 or 1)
+            local s = math.random(sizes[bag])
+            if not used[bag .. ":" .. s] then
+                used[bag .. ":" .. s] = true
+                pins[id] = { bag, s }
+            end
+        end
+        Reset(sizes, { [2] = 32 }, pins, bags)
+        local empty = 0
+        for bag = 0, 1 do
+            for s = 1, sizes[bag] do
+                if not bags[bag][s] and not used[bag .. ":" .. s] then empty = empty + 1 end
+            end
+        end
+        local had = {}
+        for id in pairs(total) do had[id] = true end
+        ns.BagSort.Sort()
+        if empty >= 5 then
+            for id, p in pairs(pins) do
+                local it = state.bags[p[1]][p[2]]
+                if had[id] then assertEq(it and it.itemID, id, "Pinned item is in its slot") end
+            end
+        end
+        for bag = 0, 2 do
+            for _, it in pairs(state.bags[bag]) do
+                total[it.itemID] = total[it.itemID] - (it.stackCount or 1)
+                if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
+            end
+        end
+        for id, left in pairs(total) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort")
+    end
+
+    Unpin()
+    state.bags, state.bagSizes, state.bagTypes = {}, {}, {}
+    print("[PASS] Test AD: Sorting sends misplaced pinned items back to their slots")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

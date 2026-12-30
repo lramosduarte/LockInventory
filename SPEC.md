@@ -44,7 +44,7 @@ This document is the source of truth for how Lock Inventory must behave.
 - **PIN-4** A pinned slot stays reserved while it is empty (Ghost Pin). The addon never puts another item there.
 - **PIN-5** Outside combat, a pinned item cannot be dragged out of its slot. The player must unpin it first, or turn off **Block accidental dragging of pinned slots**.
 - **PIN-6** The temporary unlock never releases pins, in any mode.
-- **PIN-7** **Fix Pins** moves pinned items that are out of place back to their slots. It does not run in combat.
+- **PIN-7** Pinned items that are out of place go back to their slots on every bag sort (SORT-1). The bag window has no separate button for it. **Fix Pins** does only this, without sorting: from the bank bar, for the bank and the bags, and from `/li fixpins`. It does not run in combat.
 
 ### Pins and equipment
 
@@ -54,7 +54,7 @@ This document is the source of truth for how Lock Inventory must behave.
 - **PIN-11** If a pinned item is equipped and replaces nothing, it keeps its pin.
 - **PIN-12** These rules cover all equipment, not only weapons, and only pins in the bags, not in the bank. Only the pin passes between items, never a lock.
 - **PIN-13** No item is moved in combat. A return under PIN-8 waits for combat to end. Passing a pin under PIN-9 moves nothing, so it also works in combat.
-- **PIN-14** An automatic return never interferes with the player. It waits while a slot is busy, the cursor holds something, a spell is waiting for a target, or the addon is sorting, selling or moving items. It gives up after about 5 seconds, and Fix Pins still works.
+- **PIN-14** An automatic return never interferes with the player. It waits while a slot is busy, the cursor holds something, a spell is waiting for a target, or the addon is sorting, selling or moving items. It gives up after about 5 seconds, and the next sort or Fix Pins still returns the item.
 
 ## 4. Sale protection
 
@@ -104,7 +104,9 @@ This document is the source of truth for how Lock Inventory must behave.
 
 ### What moves
 
-- **SORT-1** Pinned slots, including Ghost Pins, never change during a sort.
+- **SORT-1** A sort first returns misplaced pinned items to their slots, then sorts the rest around them. An item already in its pinned slot never moves. If several stacks exist outside the slot, the largest one returns.
+- **SORT-17** The item found in a pinned slot makes way for the pinned one. It is not put in a slot reserved for another item, or in a bag that does not accept it. If there is no room for that, the pinned item stays where it is.
+- **SORT-18** A pinned slot whose item is not in the sorted bags is left as it is (PIN-4). The sort never returns items to or from the bank, the Reagent Bag (SORT-3) or a bag excluded from clean-up (SORT-4).
 - **SORT-2** Locked items, quest items and equipment sets are sorted like any other item, and stay protected (PROT-4). There is no setting to hold them in place: pin them instead.
 - **SORT-3** The Reagent Bag is ignored. Nothing goes in, comes out, merges or moves inside it. Reagents in other bags are sorted where they are.
 - **SORT-4** Bags that the game's settings exclude from clean-up are ignored.
@@ -125,7 +127,7 @@ This document is the source of truth for how Lock Inventory must behave.
 
 - **SORT-14** A sort does not start in combat, with an item on the cursor, with a spell waiting for a target, or while the addon is moving or selling items. If combat or a spell interrupts it, it stops where it is and tells the player.
 - **SORT-15** It runs from the game's bag clean-up button and from `/li sort`. The game's own sort function is not replaced, so other addons and macros that call it can still move pinned items.
-- **SORT-16** There is no separate Shift + Sort mode. A normal sort already moves locked items and keeps pinned ones.
+- **SORT-16** There is no separate Shift + Sort mode. A normal sort already moves locked items, and returns and keeps pinned ones.
 
 ## 8. Bank transfers
 

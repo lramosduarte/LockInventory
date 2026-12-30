@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- Bag sorter that never touches pinned slots. Locks only protect items from being sold or
--- destroyed, so locked items are sorted like any other.
+-- Bag sorter that returns pinned items to their slots and sorts everything else around them.
+-- Locks only protect items from being sold or destroyed, so locked items are sorted like any other.
 -- Blizzard's C_Container.SortBags() takes no slot filter, so pinned slots can only be
 -- kept in place by planning and performing the moves ourselves.
 local BagSort = {}
@@ -28,13 +28,13 @@ for _, id in ipairs(ns.Constants.DEFAULT_ESSENTIAL_ITEM_IDS) do
 end
 
 -- Pinned slots stay reserved even when empty (Ghost Pins). The temporary unlock does not release them.
-local function IsPinHeld(bag, slot)
-    return ns.PositionLock ~= nil and ns.PositionLock.GetPinAtSlot(bag, slot) ~= nil
+local function GetPinID(bag, slot)
+    return ns.PositionLock and (ns.PositionLock.GetPinAtSlot(bag, slot)) or nil
 end
 
--- True when the sorter must leave (bag, slot) exactly as it is
+-- True when the slot takes no part in the ordering. A pinned slot can still get its own item back.
 local function IsSlotHeld(bag, slot, info)
-    if IsPinHeld(bag, slot) then
+    if GetPinID(bag, slot) then
         return true
     end
     if not info or not info.itemID then
@@ -442,7 +442,75 @@ local function PlanGroupSwaps(cells, target, addOpFn)
     ApplyWave(wave2)
 end
 
--- Build the ordered list of moves that sorts all free-to-move slots.
+-- Plan the moves that send misplaced pinned items back to their slots, before the rest is sorted.
+-- cells: every slot of the bags being sorted, held ones included, in bag order
+local function PlanPinReturns(cells, addOpFn)
+    if not ns.PositionLock then
+        return
+    end
+
+    local function FindSource(itemID)
+        local best
+        for _, cell in ipairs(cells) do
+            if cell.stack and cell.stack.itemID == itemID and not cell.frozen
+                and (not best or cell.stack.count > best.stack.count) then
+                best = cell
+            end
+        end
+        return best
+    end
+
+    local function FindFreeCell(itemID)
+        for _, cell in ipairs(cells) do
+            if not cell.stack and not cell.frozen and not cell.pinItemID
+                and ns.Api.CanItemFitInBag(itemID, cell.bagType) then
+                return cell
+            end
+        end
+        return nil
+    end
+
+    local pending = {} -- pinned cells still without their item
+    for _, cell in ipairs(cells) do
+        if cell.pinItemID and not (cell.stack and cell.stack.itemID == cell.pinItemID) then
+            pending[cell.pinItemID] = cell
+        end
+    end
+
+    for _, dst in ipairs(cells) do
+        local itemID = dst.pinItemID
+        if itemID and pending[itemID] then
+            pending[itemID] = nil
+            local src = FindSource(itemID)
+            if src and not dst.frozen and ns.Api.CanItemFitInBag(itemID, dst.bagType) then
+                local occupant = dst.stack
+                local canMove = true
+                if occupant then
+                    -- Swap, unless that puts the occupant in a bag that rejects it or in a slot that stays
+                    -- reserved for another item. A slot whose own item is about to return is fine.
+                    local reservedFor = src.pinItemID
+                    local canSwap = ns.Api.CanItemFitInBag(occupant.itemID, src.bagType)
+                        and (not reservedFor or reservedFor == occupant.itemID
+                            or (pending[reservedFor] ~= nil and FindSource(reservedFor) ~= nil))
+                    if not canSwap then
+                        local free = FindFreeCell(occupant.itemID)
+                        canMove = free ~= nil
+                        if free then
+                            addOpFn(dst, free)
+                            free.stack, dst.stack = occupant, nil
+                        end
+                    end
+                end
+                if canMove then
+                    addOpFn(src, dst)
+                    src.stack, dst.stack = dst.stack, src.stack
+                end
+            end
+        end
+    end
+end
+
+-- Build the ordered list of moves that returns pinned items and sorts all free-to-move slots.
 -- held: optional [slotKey] = true table; slots in it stay held, and newly held slots are added,
 -- so a slot that was locked when the sort began stays put across replans.
 function BagSort.BuildPlan(held)
@@ -451,6 +519,7 @@ function BagSort.BuildPlan(held)
     local itemDetailsCache = {}
     local sellRankCache = {}
     local groups, groupByKey = {}, {}
+    local allCells = {}
     local containers = ns.Api.GetPlayerBagContainers()
     local currentExpac = ns.Api.GetExpansionLevel()
 
@@ -469,6 +538,18 @@ function BagSort.BuildPlan(held)
                 if not held[slotKey] and IsSlotHeld(c.bagID, slot, info) then
                     held[slotKey] = true
                 end
+                local pinItemID = GetPinID(c.bagID, slot)
+                local cell = {
+                    bag = c.bagID,
+                    slot = slot,
+                    bagType = c.bagType or 0,
+                    bagFlags = bagFlags,
+                    pinItemID = pinItemID,
+                    -- Locked by the server now, or when the sort began
+                    frozen = (info and info.isLocked == true) or (held[slotKey] and not pinItemID) or false,
+                    stack = info and info.itemID and BuildStack(c.bagID, slot, info, itemDetailsCache, sellRankCache) or nil,
+                }
+                table.insert(allCells, cell)
                 if not held[slotKey] then
                     local group = groupByKey[key]
                     if not group then
@@ -484,12 +565,7 @@ function BagSort.BuildPlan(held)
                     if bagFlags then
                         group.hasBagFlags = true
                     end
-                    table.insert(group.cells, {
-                        bag = c.bagID,
-                        slot = slot,
-                        bagFlags = bagFlags,
-                        stack = info and info.itemID and BuildStack(c.bagID, slot, info, itemDetailsCache, sellRankCache) or nil,
-                    })
+                    table.insert(group.cells, cell)
                 end
             end
         end
@@ -502,8 +578,12 @@ function BagSort.BuildPlan(held)
             dstBag = dst.bag, dstSlot = dst.slot,
             dstItemID = dst.stack and dst.stack.itemID or nil,
             dstCount = dst.stack and dst.stack.count or nil,
+            -- Set only when returning pinned items; no other move touches a pinned slot
+            srcPinID = src.pinItemID, dstPinID = dst.pinItemID,
         })
     end
+
+    PlanPinReturns(allCells, AddOp)
 
     -- 1. Merge partial stacks, filling specialty bags first, then general bags.
     -- Items to sell fill general bags first, so they leave specialty bags.
@@ -939,8 +1019,8 @@ function BagSort.Sort()
                 break
             end
 
-            -- A slot was pinned after the plan was made
-            if IsPinHeld(op.srcBag, op.srcSlot) or IsPinHeld(op.dstBag, op.dstSlot) then
+            -- A slot was pinned or unpinned after the plan was made
+            if GetPinID(op.srcBag, op.srcSlot) ~= op.srcPinID or GetPinID(op.dstBag, op.dstSlot) ~= op.dstPinID then
                 if dispatched > 0 then
                     break
                 end

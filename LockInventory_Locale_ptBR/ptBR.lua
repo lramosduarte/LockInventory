@@ -116,8 +116,6 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     BYPASS_MENU_UNLOCK_ALL = "Desbloquear: Geral",
     BYPASS_MENU_UNLOCK_QUEST = "Desbloquear: Quests",
     BYPASS_MENU_UNLOCK_PROTECTED = "Desbloquear: Protegidos",
-    BYPASS_MENU_FIX_PINS = "Restaurar Posições (Pins)",
-    BYPASS_MENU_FIX_PINS_COUNT = "Restaurar Posições (%d)",
     BYPASS_MENU_OPEN_CONFIG = "Abrir Lock Inventory",
 
     -- Position Lock (Pins)
@@ -141,7 +139,6 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     PIN_FIX_TOOLTIP_ALL_OK = "Todos os itens fixados estão nos seus slots exatos.",
     PIN_FIX_TOOLTIP_COUNT = "%d item(ns) fixado(s) fora do lugar:",
     PIN_FIX_TOOLTIP_HINT = "Clique Esquerdo: Restaurar Bolsas e Banco  |  Clique Direito: Apenas Banco",
-    BAG_FIX_PINS_TOOLTIP_HINT = "Clique: Restaurar itens fixados (Pins) fora do lugar para seus slots originais.",
 
     -- Organizar Bolsas
     SORT_BTN = "Organizar",
@@ -151,7 +148,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SORT_BUSY = "Não é possível agora: conclua antes a ação nas bolsas, o item no cursor ou o feitiço.",
     SORT_STOPPED = "A organização parou antes de terminar. Tente novamente em instantes.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
-    SORT_TOOLTIP_DESC = "Organiza as bolsas. Itens fixados ficam nos seus slots. Itens bloqueados podem ser movidos, mas seguem protegidos contra venda.",
+    SORT_TOOLTIP_DESC = "Devolve os itens fixados aos seus slots e organiza o resto. Itens bloqueados podem ser movidos, mas seguem protegidos contra venda.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",

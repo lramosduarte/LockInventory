@@ -111,8 +111,6 @@ ns.RegisterLocale("enUS", "English (US)", {
     BYPASS_MENU_UNLOCK_ALL = "Unlock: All (General)",
     BYPASS_MENU_UNLOCK_QUEST = "Unlock: Quests",
     BYPASS_MENU_UNLOCK_PROTECTED = "Unlock: Protected",
-    BYPASS_MENU_FIX_PINS = "Fix Pinned Positions",
-    BYPASS_MENU_FIX_PINS_COUNT = "Fix Pinned Positions (%d)",
     BYPASS_MENU_OPEN_CONFIG = "Open Lock Inventory",
 
     -- Position Lock (Pins)
@@ -136,7 +134,6 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_FIX_TOOLTIP_ALL_OK = "All pinned items are in their exact slots.",
     PIN_FIX_TOOLTIP_COUNT = "%d pinned item(s) out of position:",
     PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
-    BAG_FIX_PINS_TOOLTIP_HINT = "Click: Restore misplaced pinned items back to their pinned slots.",
 
     -- Bag Sort
     SORT_BTN = "Sort",
@@ -146,7 +143,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
-    SORT_TOOLTIP_DESC = "Sorts your bags. Pinned items stay in their slots. Locked items can move, but stay protected from sale.",
+    SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
