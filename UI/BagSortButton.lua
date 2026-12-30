@@ -91,13 +91,9 @@ end
 -- The same button sorts the Warband bank while that tab is open. Pins do not cover that bank, so the
 -- cover steps aside and the click reaches Blizzard's button.
 function BagSortBtn.UpdateBankCover()
-    local cover, panel = BagSortBtn.bankCover, _G.BankPanel
-    if not cover or not panel then
-        return
+    if BagSortBtn.bankCover then
+        BagSortBtn.bankCover:SetShown(not ns.Api.IsWarbandBankShown())
     end
-    local account = Enum and Enum.BankType and Enum.BankType.Account
-    local isAccountBank = account ~= nil and panel.GetActiveBankType ~= nil and panel:GetActiveBankType() == account
-    cover:SetShown(not isAccountBank)
 end
 
 function BagSortBtn.InitBank()

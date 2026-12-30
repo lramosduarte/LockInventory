@@ -137,13 +137,13 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
-    SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale.",
+    SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale. With the bank open, items you have in both places come to your bags first.",
     BANK_SORT_DONE = "Bank sorted (%d move(s)).",
     BANK_SORT_NONE = "Your bank is already sorted.",
     BANK_SORT_COMBAT = "Cannot sort the bank during combat.",
     BANK_SORT_STOPPED = "Bank sort stopped before finishing. Try again in a moment.",
     BANK_SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bank",
-    BANK_SORT_TOOLTIP_DESC = "Returns pinned items to their bank slots and sorts everything else in the bank. Your bags are not changed.",
+    BANK_SORT_TOOLTIP_DESC = "Returns pinned items to their bank slots and sorts everything else in the bank. Items you have in both places go to the bank first.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",

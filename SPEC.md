@@ -106,7 +106,7 @@ This document is the source of truth for how Lock Inventory must behave.
 
 - **SORT-1** A sort first returns misplaced pinned items to their slots, then sorts the rest around them. An item already in its pinned slot never moves. If several stacks exist outside the slot, the largest one returns.
 - **SORT-17** The item found in a pinned slot makes way for the pinned one. It is not put in a slot reserved for another item, or in a bag that does not accept it. If there is no room for that, the pinned item stays where it is.
-- **SORT-18** A pinned slot whose item is not in the sorted bags is left as it is (PIN-4). The bag sort never returns items to or from the bank, the Reagent Bag (SORT-3) or a bag excluded from clean-up (SORT-4).
+- **SORT-18** A pinned slot whose item is not in the sorted bags is left as it is (PIN-4). A pinned item is never returned to or from the bank, the Reagent Bag (SORT-3) or a bag excluded from clean-up (SORT-4).
 - **SORT-2** Locked items, quest items and equipment sets are sorted like any other item, and stay protected (PROT-4). There is no setting to hold them in place: pin them instead.
 - **SORT-3** The Reagent Bag is ignored. Nothing goes in, comes out, merges or moves inside it. Reagents in other bags are sorted where they are.
 - **SORT-4** Bags that the game's settings exclude from clean-up are ignored.
@@ -132,11 +132,15 @@ This document is the source of truth for how Lock Inventory must behave.
 ### Bank sort
 
 - **BSORT-1** The bank has its own sort, with the same rules as the bag sort: misplaced pinned items return to their bank slots first, pinned slots stay reserved, and the rest is sorted around them (SORT-1, SORT-2, SORT-4 to SORT-8, SORT-12 to SORT-14, SORT-17, SORT-18).
-- **BSORT-2** Sorting the bank never changes the bags, and sorting the bags never changes the bank.
+- **BSORT-2** A sort only reorders its own side: the bank sort does not reorder the bags, and the bag sort does not reorder the bank. Items cross over only under BSORT-7.
 - **BSORT-3** It goes from the first bank slot to the last. Greys come after the other items, and empty slots at the end. The setting of SORT-10 applies only to the bags.
 - **BSORT-4** It runs from the game's bank clean-up button and from `/li sort bank`. It needs the bank open, and stops if the bank closes.
-- **BSORT-5** The Warband bank is not covered. While it is shown, the clean-up button is the game's own.
+- **BSORT-5** The Warband bank is not covered. While it is shown, the clean-up button is the game's own, and a bag sort takes nothing from the bank.
 - **BSORT-6** The filters and the clean-up exclusion set in a bank tab's settings are followed, as SORT-4 and SORT-12 do for bags.
+- **BSORT-7** With the bank open, a sort first brings the items found in both places to its side: sorting the bank deposits the copies in the bags, and sorting the bags takes the copies in the bank. All copies move, as far as there is room, and the rest stays. The mode and bag filters of the bank bar do not apply.
+- **BSORT-8** Under BSORT-7, a pinned item never leaves its side, whether it is in its pinned slot or out of place. Other copies of it do.
+- **BSORT-9** Under BSORT-7, bags that a sort ignores (SORT-3, SORT-4, BSORT-6) take no part: nothing enters or leaves them, and an item found only there does not count as being on that side.
+- **BSORT-10** If combat, a spell or closing the bank interrupts the transfer, the sort does not run.
 
 ## 8. Bank transfers
 
@@ -180,5 +184,5 @@ These are accepted. A fix is welcome, but the behavior is not a bug report on it
 
 Nothing here is decided. Do not change these behaviors before a rule is added above.
 
-- **OPEN-1** Should bank transfers also ignore the Reagent Bag, as the sort does (SORT-3)? Today they can take items from it and try to put items in it.
+- **OPEN-1** Should the bank bar's transfers also ignore the Reagent Bag, as the sort does (SORT-3)? Today they can take items from it and try to put items in it.
 - **OPEN-2** Should the bank's **Rules** mode stay? The README offers it, but the addon switches it back to **Match** at every login, and the mode button only alternates **Match** and **All**.

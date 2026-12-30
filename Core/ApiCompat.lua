@@ -803,6 +803,13 @@ function Api.IsBankOpen()
     return (BankFrame and BankFrame.IsShown and BankFrame:IsShown()) and true or false
 end
 
+-- True while the bank window shows the Warband bank instead of the character's own
+function Api.IsWarbandBankShown()
+    local account = Enum and Enum.BankType and Enum.BankType.Account
+    local panel = _G.BankPanel
+    return account ~= nil and panel ~= nil and panel.GetActiveBankType ~= nil and panel:GetActiveBankType() == account
+end
+
 function Api.RequestLoadItemDataByID(itemID)
     if not itemID then
         return

@@ -898,8 +898,9 @@ function BagSort.OnBagUpdate()
 end
 
 -- scope: "BAG" (default) | "BANK"
+-- skipTransfer: set when the transfer from the other side has just run
 -- Returns (started: boolean, moves: number)
-function BagSort.Sort(scope)
+function BagSort.Sort(scope, skipTransfer)
     if not ns.db then
         return false, 0
     end
@@ -924,6 +925,25 @@ function BagSort.Sort(scope)
     end
     if ns.PositionLock then
         ns.PositionLock.RebuildIndex()
+    end
+
+    -- With the bank open, items found in both places first come to the side being sorted
+    if not skipTransfer and ns.BankMove and ns.Api.IsBankOpen() and not ns.Api.IsWarbandBankShown() then
+        local bags = {}
+        for _, side in ipairs({ "BAG", "BANK" }) do
+            for _, c in ipairs(GetSortContainers(side)) do
+                bags[c.bagID] = true
+            end
+        end
+        local direction = scope == "BANK" and "TO_BANK" or "FROM_BANK"
+        local moving = ns.BankMove.MoveMatchesForSort(direction, bags, function(interrupted)
+            if not interrupted then
+                BagSort.Sort(scope, true)
+            end
+        end)
+        if moving then
+            return true, 0
+        end
     end
 
     local ops, held = BagSort.BuildPlan(nil, scope)

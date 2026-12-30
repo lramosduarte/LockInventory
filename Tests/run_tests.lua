@@ -3665,4 +3665,186 @@ do
     print("[PASS] Test AE: Bank clean-up button sorts the bank around its pins (cover, Warband bank, tabs, safety stops)")
 end
 
+-- Test AF: with the bank open, a sort first brings the items found in both places to its side
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origEnum, origTotal, origSlots, origFlag = Enum, NUM_TOTAL_EQUIPPED_BAG_SLOTS, state.purchasedBankSlots, C_Container.GetBagSlotFlag
+    state.purchasedBankSlots = 1
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    local function Reset(pins, bags)
+        Unpin()
+        state.bagSizes = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [-1] = 5 }
+        state.bagTypes, state.bags = {}, { [0] = bags[0] or {}, [-1] = bags[-1] or {} }
+        state.bankOpen = true
+        ns.BankMove.OnBankOpened()
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, p[1] == -1 and "BANK" or "BAG", p[1], p[2], false)
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag] and state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Both() return Layout(0) .. " / " .. Layout(-1) end
+    local function Shared()
+        return {
+            [0] = { [1] = { itemID = 6001 }, [3] = { itemID = 2001, stackCount = 5 } },
+            [-1] = { [2] = { itemID = 4001 }, [5] = { itemID = 2001, stackCount = 10 } },
+        }
+    end
+
+    -- The filter and mode chosen on the bank bar do not matter
+    ns.BankMove.SetTransferMode("ALL_ITEMS")
+    ns.BankMove.SetSelectedPlayerBag("BAG_1")
+    Reset({}, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - - - / 4001x1 2001x15 - - -", "Bank sort takes the matching item from the bags")
+    Reset({}, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x15 - - / - 4001x1 - - -", "Bag sort takes the matching item from the bank")
+    ns.BankMove.SetTransferMode("MATCH")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+
+    Reset({}, Shared())
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Bank closed: only the bags are sorted")
+
+    -- Pinned stacks stay on their side, in place or not
+    Reset({ [2001] = { 0, 3 } }, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - 2001x5 - / 4001x1 2001x10 - - -", "Item in its bag slot is not deposited")
+    Reset({ [2001] = { 0, 4 } }, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - 2001x5 - / 4001x1 2001x10 - - -", "Bag pin out of place is not deposited")
+    Reset({ [2001] = { -1, 5 } }, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Item in its bank slot is not taken")
+    Reset({ [2001] = { -1, 1 } }, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Bank pin out of place is not taken")
+
+    -- No room: what does not fit stays, and the sort still runs
+    Reset({}, { [0] = { [2] = { itemID = 3001 } }, [-1] = { [1] = { itemID = 4001 }, [2] = { itemID = 3001 } } })
+    state.bagSizes[-1] = 2
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "- 3001x1 - - / 3001x1 4001x1", "Full bank")
+
+    -- Ignored bags take no part, on either side
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = { BagIndex = { ReagentBag = 5, BankBag_1 = 6 }, BagSlotFlags = { DisableAutoSort = 1 } }
+    C_Container.GetBagSlotFlag = function(bag) return bag == 1 end
+    for _, bag in ipairs({ 5, 1 }) do
+        Reset({}, { [-1] = { [2] = { itemID = 2001, stackCount = 10 } } })
+        state.bagSizes[bag], state.bags[bag] = 2, { [2] = { itemID = 2001, stackCount = 5 } }
+        ns.BagSort.Sort("BANK")
+        assertEq(Layout(bag) .. " / " .. Layout(-1), "- 2001x5 / 2001x10 - - - -", "Nothing leaves ignored bag " .. bag)
+        ns.BagSort.Sort()
+        assertEq(Layout(bag) .. " / " .. Layout(-1), "- 2001x5 / 2001x10 - - - -", "An item only in ignored bag " .. bag .. " does not match")
+        state.bags[0] = { [1] = { itemID = 2001, stackCount = 1 } }
+        ns.BagSort.Sort()
+        assertEq(Layout(bag) .. " / " .. Layout(0), "- 2001x5 / 2001x11 - - -", "Nothing goes into ignored bag " .. bag)
+    end
+    C_Container.GetBagSlotFlag, NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum = origFlag, origTotal, origEnum
+
+    -- Warband bank on screen: the bag sort leaves the bank alone
+    Enum = { BankType = { Character = 0, Account = 2 } }
+    BankPanel = { GetActiveBankType = function() return 2 end }
+    Reset({}, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "No transfer while the Warband bank is shown")
+    BankPanel, Enum = nil, origEnum
+
+    -- Async: waits for the transfer to settle, refuses a second sort, and stops for combat and spells
+    state.asyncMode = true
+    local function Begin()
+        FlushTimers()
+        Reset({}, Shared())
+        state.bags[0][4] = { itemID = 4001, stackCount = 2 }
+        assertTrue(ns.BagSort.Sort("BANK"), "Started")
+        assertTrue(ns.BankMove.isMoving, "Transfer runs first")
+    end
+    Begin()
+    assertFalse(ns.BagSort.Sort("BANK"), "Second sort refused during the transfer")
+    assertFalse(ns.BagSort.Sort(), "Bag sort refused too")
+    state.bags[-1][5].isLocked = true -- the server has not confirmed the first move yet
+    FlushTimers(1)
+    local before = Layout(-1)
+    FlushTimers(8)
+    assertEq(Layout(-1), before, "Sort waits while the server settles")
+    state.bags[-1][5].isLocked = nil
+    FlushTimers()
+    assertEq(Both(), "6001x1 - - - / 4001x3 2001x15 - - -", "Then sorts")
+    assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Finished")
+
+    for _, stop in ipairs({ "inCombat", "spellTargeting" }) do
+        Begin()
+        before = Both()
+        state[stop] = true
+        FlushTimers()
+        assertEq(Both(), before, "Stops for " .. stop)
+        state[stop] = false
+        FlushTimers()
+        assertEq(Both(), before, "And does not resume after " .. stop)
+        assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after " .. stop)
+    end
+
+    Begin()
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    before = Both()
+    FlushTimers()
+    assertEq(Both(), before, "Stops when the bank closes")
+    assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after the bank closes")
+    state.asyncMode, state.timers = false, {}
+
+    -- Randomized, both directions: nothing lost, pinned slots kept, nothing left to sort
+    math.randomseed(11)
+    local ids = { 1001, 2001, 2002, 3001, 4001, 6001 }
+    for round = 1, 400 do
+        local bags, total, pins = { [0] = {}, [-1] = {} }, {}, {}
+        for _, bag in ipairs({ 0, -1 }) do
+            for s = 1, bag == 0 and 12 or 14 do
+                if math.random() < 0.6 then
+                    local id = ids[math.random(#ids)]
+                    local n = math.random((state.items[id] and state.items[id].maxStack) or 20)
+                    bags[bag][s] = { itemID = id, stackCount = n }
+                    total[id] = (total[id] or 0) + n
+                    if math.random() < 0.15 then pins[id] = { bag, s } end
+                end
+            end
+        end
+        Reset(pins, bags)
+        state.bagSizes[0], state.bagSizes[-1] = 12, 14
+        local scope = round % 2 == 0 and "BANK" or "BAG"
+        ns.BagSort.Sort(scope)
+        for id, p in pairs(pins) do
+            local it = state.bags[p[1]][p[2]]
+            assertEq(it and it.itemID, id, "Pinned item still in its slot")
+        end
+        for _, bag in ipairs({ 0, -1 }) do
+            for _, it in pairs(state.bags[bag]) do total[it.itemID] = total[it.itemID] - (it.stackCount or 1) end
+        end
+        for id, left in pairs(total) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(nil, scope), 0, "Stable after one sort")
+    end
+
+    Unpin()
+    state.purchasedBankSlots = origSlots
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AF: Sorting with the bank open brings matching items to the sorted side")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

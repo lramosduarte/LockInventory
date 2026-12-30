@@ -145,9 +145,24 @@ function BankMove.SetSelectedPlayerBag(bagKey)
     return norm
 end
 
+-- sortOpts limits a transfer made by a sort (see BankMove.MoveMatchesForSort)
+local function IsBagAllowed(sortOpts, bagID)
+    return sortOpts == nil or sortOpts.bags[bagID] == true
+end
+
+local function FilterContainers(containers, sortOpts)
+    local list = {}
+    for _, c in ipairs(containers) do
+        if IsBagAllowed(sortOpts, c.bagID) then
+            table.insert(list, c)
+        end
+    end
+    return list
+end
+
 -- Build virtual bank slot simulation for accurate multi-item planning without slot collisions
-local function BuildBankSimulation()
-    local containers = ns.Api.GetBankContainers()
+local function BuildBankSimulation(sortOpts)
+    local containers = FilterContainers(ns.Api.GetBankContainers(), sortOpts)
     local byKey = {}
     local byBagID = {}
     local existingByItem = {} -- [itemID] = { { key, bagID }, ... }
@@ -217,8 +232,8 @@ local function BuildBankSimulation()
     }
 end
 
-local function BuildPlayerBagSimulation()
-    local containers = ns.Api.GetPlayerBagContainers()
+local function BuildPlayerBagSimulation(sortOpts)
+    local containers = FilterContainers(ns.Api.GetPlayerBagContainers(), sortOpts)
     local byKey = {}
     local byBagID = {}
     local countsByItem = {}
@@ -437,7 +452,7 @@ end
 -- targetFilter: "ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7"
 -- modeOverride: optional "MATCH" | "ALL_ITEMS" | "RULES"
 -- playerBagFilter: optional "ALL" | "BAG_0".."BAG_5"
-function BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter)
+function BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter, sortOpts)
     local queue = {}
     local stats = {
         count = 0,
@@ -467,13 +482,13 @@ function BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter)
     local settings = ns.db.settings
     local matchExisting = settings.bankMatchExisting ~= false
     local globalFallback = settings.bankFallbackMode or "ANY"
-    local bankSim = BuildBankSimulation()
+    local bankSim = BuildBankSimulation(sortOpts)
     local planCache = {}
     local maxBag = ns.Api.GetMaxBagIndex()
 
     for bag = 0, maxBag do
         local bagKey = "BAG_" .. tostring(bag)
-        if playerBagFilter == "ALL" or playerBagFilter == bagKey then
+        if IsBagAllowed(sortOpts, bag) and (playerBagFilter == "ALL" or playerBagFilter == bagKey) then
             local numSlots = ns.Api.GetContainerNumSlots(bag)
             for slot = 1, numSlots do
                 local info = ns.Api.GetContainerItemInfo(bag, slot)
@@ -559,7 +574,7 @@ function BankMove.ScanMoveTo(targetFilter, modeOverride, playerBagFilter)
                     end
 
                     -- Never deposit a slot explicitly pinned to stay in player bags
-                    if desiredTarget and IsSlotPinned(bag, slot, itemID) then
+                    if desiredTarget and (IsSlotPinned(bag, slot, itemID) or (sortOpts and sortOpts.keep[SlotKey(bag, slot)])) then
                         desiredTarget = nil
                     end
 
@@ -690,7 +705,7 @@ end
 -- targetFilter: "ALL" | "MAIN" | "BANK_BAG_1".."BANK_BAG_7"
 -- modeOverride: optional "MATCH" | "ALL_ITEMS" | "RULES"
 -- playerBagFilter: optional "ALL" | "BAG_0".."BAG_5"
-function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
+function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter, sortOpts)
     local queue = {}
     local stats = {
         count = 0,
@@ -718,8 +733,8 @@ function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
     local settings = ns.db.settings
     local matchExisting = settings.bankMatchExisting ~= false
     local pullAllInSingleBag = (mode == "ALL_ITEMS") or ((mode == "RULES") and (targetFilter ~= "ALL") and (settings.bankMoveFromAllInBag ~= false))
-    local playerSim = BuildPlayerBagSimulation()
-    local bankContainers = ns.Api.GetBankContainers()
+    local playerSim = BuildPlayerBagSimulation(sortOpts)
+    local bankContainers = FilterContainers(ns.Api.GetBankContainers(), sortOpts)
     local restockDeficit = {} -- [itemID] = remaining deficit needed to reach minKeep
 
     local function ComputeDeficit(itemID)
@@ -828,7 +843,8 @@ function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
                     local reason = nil
 
                     -- Never pull a slot pinned to stay in bank (unless pulling a single explicit bag)
-                    local skipForBankPin = IsSlotPinned(c.bagID, slot, itemID) and (targetFilter == "ALL")
+                    local skipForBankPin = (IsSlotPinned(c.bagID, slot, itemID) and (targetFilter == "ALL"))
+                        or (sortOpts and sortOpts.keep[SlotKey(c.bagID, slot)])
 
                     if not skipForBankPin then
                         if mode == "MATCH" then
@@ -900,7 +916,8 @@ function BankMove.ScanMoveFrom(targetFilter, modeOverride, playerBagFilter)
     return queue, stats
 end
 
-local function ExecuteQueue(queue, direction, fallbackCount)
+-- onDone(interrupted): set when a sort runs the transfer. It is called once every slot has settled.
+local function ExecuteQueue(queue, direction, fallbackCount, onDone)
     if not ns.Api.IsBankOpen() then
         ns.Warn(ns.L.BANK_NOT_OPEN)
         return false, 0, 0
@@ -933,12 +950,36 @@ local function ExecuteQueue(queue, direction, fallbackCount)
     local movedOps = 0
     local movedUnits = 0
 
-    local function Finish(interruptedByCombat)
+    local settleTries = 0
+    local function IsSettling()
+        for _, op in ipairs(queue) do
+            local src = ns.Api.GetContainerItemInfo(op.srcBag, op.srcSlot)
+            local dst = ns.Api.GetContainerItemInfo(op.dstBag, op.dstSlot)
+            if (src and src.isLocked) or (dst and dst.isLocked) then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- interrupted: stopped for another reason than combat
+    local Finish
+    Finish = function(interruptedByCombat, interrupted)
+        -- The sort that follows would leave slots still locked by the server where they are
+        if onDone and not interruptedByCombat and not interrupted and settleTries < BankMove._maxRetriesPerOp and IsSettling() then
+            settleTries = settleTries + 1
+            ns.Api.After(BankMove._moveDelay, function()
+                Finish(ns.Api.IsInCombat())
+            end)
+            return
+        end
         BankMove.isMoving = false
         BankMove._resumeFn = nil
         ns.AppendLog("BANK", "ExecuteQueue(%s) finish: movedOps=%d/%d movedUnits=%d combat=%s", tostring(direction), movedOps, #queue, movedUnits, tostring(interruptedByCombat == true))
         if interruptedByCombat then
             ns.Warn(ns.L.BANK_MOVE_COMBAT)
+        elseif interrupted then
+            ns.Warn(ns.L[direction == "TO_BANK" and "BANK_SORT_STOPPED" or "SORT_STOPPED"])
         elseif movedOps > 0 then
             if direction == "TO_BANK" then
                 ns.Print(ns.L.BANK_MOVE_TO_DONE, movedOps, movedUnits)
@@ -948,7 +989,7 @@ local function ExecuteQueue(queue, direction, fallbackCount)
             else
                 ns.Print(ns.L.BANK_MOVE_FROM_DONE, movedOps, movedUnits)
             end
-        else
+        elseif not onDone then
             ns.Print(direction == "TO_BANK" and ns.L.BANK_MOVE_TO_NONE or ns.L.BANK_MOVE_FROM_NONE)
         end
         ns.FireCallback("BANK_MOVE_FINISHED", direction, movedOps, movedUnits, BankMove.lastMovedEntries)
@@ -960,6 +1001,9 @@ local function ExecuteQueue(queue, direction, fallbackCount)
                 ns.BagOverlays.ScheduleRefresh()
             end
         end)
+        if onDone then
+            onDone(interruptedByCombat or interrupted or false)
+        end
     end
 
     local ProcessNext
@@ -971,6 +1015,11 @@ local function ExecuteQueue(queue, direction, fallbackCount)
         end
         if ns.Api.IsInCombat() then
             Finish(true)
+            return
+        end
+        -- A pickup would cast the spell on the item
+        if onDone and ns.Api.IsSpellTargeting() then
+            Finish(false, true)
             return
         end
         local op = queue[index]
@@ -1090,6 +1139,26 @@ function BankMove.MoveFrom(targetFilter, modeOverride, playerBagFilter)
         tostring(targetFilter or BankMove.GetSelectedTarget()),
         stats.count, stats.totalUnits, stats.skippedCount)
     return ExecuteQueue(queue, "FROM_BANK", 0)
+end
+
+-- Before a sort with the bank open: brings the items found in both places to the side being sorted.
+-- direction: "TO_BANK" | "FROM_BANK"; bags: [bagID] = true for every bag and bank bag that sorts touch.
+-- Returns false when there is nothing to move, and then onDone is not called.
+function BankMove.MoveMatchesForSort(direction, bags, onDone)
+    local sortOpts = { bags = bags, keep = {} }
+    -- A pinned item that is out of place is waiting to go back to its slot, so it stays on its side
+    if ns.PositionLock then
+        for _, m in ipairs(ns.PositionLock.ScanMisplaced(direction == "TO_BANK" and "BAG" or "BANK")) do
+            sortOpts.keep[SlotKey(m.fromBag, m.fromSlot)] = true
+        end
+    end
+    local scan = direction == "TO_BANK" and BankMove.ScanMoveTo or BankMove.ScanMoveFrom
+    local queue = scan("ALL", "MATCH", "ALL", sortOpts)
+    if #queue == 0 then
+        return false
+    end
+    ExecuteQueue(queue, direction, 0, onDone)
+    return true
 end
 
 function BankMove.DumpDebug()
