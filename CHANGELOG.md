@@ -6,6 +6,7 @@
   - **Selling while a sort runs:** the vendor overlay follows protected items to their new slots, and equipment set pieces stay protected while they move. Until the sort ends, other copies of a set piece are protected too.
   - **Temporary unlock:** no longer releases pins for sorting, dragging or bank deposits. Unpin an item (or turn off the drag setting) to move it, or to drag it out to destroy it or onto a vendor. Right-click selling and disenchanting work on items that are only pinned.
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting, and in Baganator, as a separate icon in the bottom-left corner.
+  - **Removed the colored squares** drawn over locked, pinned, equipment set and Auto-Sell items. The icons already show the state.
   - **Tooltip:** separate lines for sale protection and for the pin.
   - **New Pinned tab** in `/li`, listing every pinned item, locked or not. Dropping an item there pins the stack you dragged.
 - **Sorting now returns pinned items to their slots:** every sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** buttons in the bag and bank windows are gone, with the entry in the padlock menu. `/li fixpins` still works.

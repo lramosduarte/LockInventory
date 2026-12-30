@@ -3847,4 +3847,71 @@ do
     print("[PASS] Test AF: Sorting with the bank open brings matching items to the sorted side")
 end
 
+-- Test AG: slots show only their icons, with no colored frame over the item
+do
+    state.inCombat, state.merchantOpen, state.bankOpen, state.spellTargeting = false, false, false, false
+    state.equipmentSets, state.bagTypes = {}, {}
+    ns.Guards.SetBypassMode("NONE")
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    for _, id in ipairs({ 2001, 3001, 4001, 6001 }) do
+        while ns.Database.UnlockItem(id) do end
+        while ns.Database.RemoveAutoSellItem(id) do end
+    end
+    state.bagSizes = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+    state.bags = { [0] = { { itemID = 2001 }, { itemID = 3001 }, { itemID = 4001 }, { itemID = 6001 }, { itemID = 3002 } } }
+    ns.Database.LockItem(2001)
+    ns.PositionLock.PinSlot(0, 2)
+    ns.Database.LockItem(4001)
+    ns.PositionLock.PinSlot(0, 3)
+    ns.Database.AddAutoSellItem(6001)
+    ns.PositionLock.PinSlot(0, 5)
+    state.bags[0][5] = nil
+
+    -- Records every texture of the badge, the first frame created on a slot
+    local origCreateFrame = CreateFrame
+    local function ShownTextures(slot)
+        local frames = {}
+        CreateFrame = function()
+            local frame, textures = NewWidget(), {}
+            frame.CreateTexture = function()
+                local tex = NewWidget()
+                table.insert(textures, tex)
+                return tex
+            end
+            table.insert(frames, textures)
+            return frame
+        end
+        local btn = NewWidget()
+        btn.GetBagID = function() return 0 end
+        btn.GetSlotIndex = function() return slot end
+        ns.BagOverlays.UpdateButton(btn, {}, false)
+        CreateFrame = origCreateFrame
+        local out = {}
+        for _, tex in ipairs(frames[1]) do
+            if tex:IsShown() then table.insert(out, tostring(tex:GetTexture())) end
+        end
+        table.sort(out)
+        return table.concat(out, " + ")
+    end
+    local ICONS = ns.Constants.ICONS
+    local function Icons(...)
+        local out = { ... }
+        for i = 1, #out do out[i] = tostring(out[i]) end
+        table.sort(out)
+        return table.concat(out, " + ")
+    end
+    assertEq(ShownTextures(1), Icons(ICONS.LOCK), "Lock only")
+    assertEq(ShownTextures(2), Icons(ICONS.PIN), "Pin only")
+    assertEq(ShownTextures(3), Icons(ICONS.LOCK, ICONS.PIN), "Lock and pin")
+    assertEq(ShownTextures(4), Icons(ICONS.AUTOSELL), "Auto-Sell")
+    assertEq(ShownTextures(5), Icons(ns.Api.GetItemNameAndLink(3002).icon, ICONS.PIN), "Ghost Pin")
+
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    ns.Database.UnlockItem(2001)
+    ns.Database.UnlockItem(4001)
+    ns.Database.RemoveAutoSellItem(6001)
+    state.bags, state.bagSizes = {}, {}
+    print("[PASS] Test AG: Slots show only their icons, without colored frames")
+end
+
 print("\nALL TESTS PASSED SUCCESSFULLY!")

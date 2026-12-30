@@ -267,13 +267,6 @@ local function EnsureOverlayFrames(btn, isThirdParty)
     ghost:Hide()
     badge.ghost = ghost
 
-    local border = badge:CreateTexture(nil, "OVERLAY")
-    border:SetAllPoints(badge)
-    border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    border:SetBlendMode("ADD")
-    border:Hide()
-    badge.border = border
-
     badge:Hide()
     btn._lockInvBadge = badge
 
@@ -389,14 +382,11 @@ function Overlays.UpdateButton(btn, planCache, isThirdParty, refreshGen)
                 badge.ghost:SetTexture(meta.icon)
                 badge.ghost:Show()
                 badge.pinIcon:Show()
-                badge.border:SetVertexColor(0.35, 0.85, 1.0, 0.55)
-                badge.border:Show()
                 badge:Show()
             else
                 badge.ghost:Hide()
                 badge.pinIcon:Hide()
                 badge.bankIcon:Hide()
-                badge.border:Hide()
                 badge:Hide()
             end
             if not inCombat then
@@ -442,34 +432,23 @@ function Overlays.UpdateButton(btn, planCache, isThirdParty, refreshGen)
         badge.icon:SetTexture(ns.Constants.ICONS.SET)
         badge.icon:SetVertexColor(0.4, 0.85, 1.0, 1.0)
         badge.icon:Show()
-        badge.border:SetVertexColor(0.3, 0.75, 1.0, 0.75)
-        badge.border:Show()
         anyBadge = true
     elseif topState == 1 then
         badge.icon:SetTexture(ns.Constants.ICONS.LOCK)
         badge.icon:SetVertexColor(1.0, 0.84, 0.25, 1.0)
         badge.icon:Show()
-        badge.border:SetVertexColor(1.0, 0.8, 0.2, 0.7)
-        badge.border:Show()
         anyBadge = true
     elseif topState == 3 then
         badge.icon:SetTexture(ns.Constants.ICONS.AUTOSELL)
         badge.icon:SetVertexColor(1.0, 0.85, 0.2, 1.0)
         badge.icon:Show()
-        badge.border:SetVertexColor(1.0, 0.35, 0.25, 0.65)
-        badge.border:Show()
         anyBadge = true
     else
         badge.icon:Hide()
-        badge.border:Hide()
     end
 
     if pinState == 1 then
         badge.pinIcon:Show()
-        if not anyBadge then
-            badge.border:SetVertexColor(0.35, 0.85, 1.0, 0.6)
-            badge.border:Show()
-        end
         anyBadge = true
     else
         badge.pinIcon:Hide()

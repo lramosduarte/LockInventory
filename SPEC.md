@@ -156,6 +156,7 @@ This document is the source of truth for how Lock Inventory must behave.
 - **UI-2** An item that is locked and pinned shows both icons, including with a vendor open or while disenchanting.
 - **UI-3** The pushpin shows only in the pinned slot, not on other copies of the item. A Ghost Pin shows a faded item icon and the pushpin.
 - **UI-4** Icons must not cover the stack count or the cooldown text.
+- **UI-8** The icons alone show the state of a slot. The addon draws no colored frame or glow on it, so the item art and the game's own borders stay visible. The dimmed slot of a blocked item (PROT-5, PROT-8) is the exception.
 - **UI-5** The tooltip has separate lines for sale protection and for the pin. Copies outside the pinned slot only show where the pin is.
 - **UI-6** `/li` has the tabs **Protected**, **Pinned**, **Auto-Sell**, **Share** and **Settings**, in this order. **Pinned** lists every pinned item, locked or not. Dropping an item there pins the stack that was dragged.
 - **UI-7** Every text exists in English and in Brazilian Portuguese.
