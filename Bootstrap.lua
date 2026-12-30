@@ -396,7 +396,8 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         ns.AutoSell.SellAll(false)
 
     elseif cmd == "sort" then
-        ns.BagSort.Sort()
+        local where = ((rest or ""):match("^%s*(%S+)") or ""):lower()
+        ns.BagSort.Sort((where == "bank" or where == "banco") and "BANK" or "BAG")
 
     elseif cmd == "bankdebug" then
         if ns.BankMove and ns.BankMove.DumpDebug then

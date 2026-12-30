@@ -139,7 +139,7 @@ C.ICONS = {
     LOCK        = "Interface\\PetBattles\\PetBattle-LockIcon",
     LOCK_CLOSED = "Interface\\AddOns\\LockInventory\\Media\\LockClosed",
     LOCK_OPEN   = "Interface\\AddOns\\LockInventory\\Media\\LockOpen",
-    REPOSITION  = "Interface\\AddOns\\LockInventory\\Media\\Reposition",
+
     BANK_TO     = "Interface\\AddOns\\LockInventory\\Media\\BankTo",
     BANK_FROM   = "Interface\\AddOns\\LockInventory\\Media\\BankFrom",
     BANK_MODE   = "Interface\\AddOns\\LockInventory\\Media\\BankMode",

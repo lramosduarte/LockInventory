@@ -44,7 +44,7 @@ This document is the source of truth for how Lock Inventory must behave.
 - **PIN-4** A pinned slot stays reserved while it is empty (Ghost Pin). The addon never puts another item there.
 - **PIN-5** Outside combat, a pinned item cannot be dragged out of its slot. The player must unpin it first, or turn off **Block accidental dragging of pinned slots**.
 - **PIN-6** The temporary unlock never releases pins, in any mode.
-- **PIN-7** Pinned items that are out of place go back to their slots on every bag sort (SORT-1). The bag window has no separate button for it. **Fix Pins** does only this, without sorting: from the bank bar, for the bank and the bags, and from `/li fixpins`. It does not run in combat.
+- **PIN-7** Pinned items that are out of place go back to their slots on every sort: bag pins when the bags are sorted (SORT-1), bank pins when the bank is sorted (BSORT-1). There is no separate button for it in the bag or bank window. `/li fixpins` (**Fix Pins**) does only this, without sorting, for the bags and the open bank. It does not run in combat.
 
 ### Pins and equipment
 
@@ -106,7 +106,7 @@ This document is the source of truth for how Lock Inventory must behave.
 
 - **SORT-1** A sort first returns misplaced pinned items to their slots, then sorts the rest around them. An item already in its pinned slot never moves. If several stacks exist outside the slot, the largest one returns.
 - **SORT-17** The item found in a pinned slot makes way for the pinned one. It is not put in a slot reserved for another item, or in a bag that does not accept it. If there is no room for that, the pinned item stays where it is.
-- **SORT-18** A pinned slot whose item is not in the sorted bags is left as it is (PIN-4). The sort never returns items to or from the bank, the Reagent Bag (SORT-3) or a bag excluded from clean-up (SORT-4).
+- **SORT-18** A pinned slot whose item is not in the sorted bags is left as it is (PIN-4). The bag sort never returns items to or from the bank, the Reagent Bag (SORT-3) or a bag excluded from clean-up (SORT-4).
 - **SORT-2** Locked items, quest items and equipment sets are sorted like any other item, and stay protected (PROT-4). There is no setting to hold them in place: pin them instead.
 - **SORT-3** The Reagent Bag is ignored. Nothing goes in, comes out, merges or moves inside it. Reagents in other bags are sorted where they are.
 - **SORT-4** Bags that the game's settings exclude from clean-up are ignored.
@@ -128,6 +128,15 @@ This document is the source of truth for how Lock Inventory must behave.
 - **SORT-14** A sort does not start in combat, with an item on the cursor, with a spell waiting for a target, or while the addon is moving or selling items. If combat or a spell interrupts it, it stops where it is and tells the player.
 - **SORT-15** It runs from the game's bag clean-up button and from `/li sort`. The game's own sort function is not replaced, so other addons and macros that call it can still move pinned items.
 - **SORT-16** There is no separate Shift + Sort mode. A normal sort already moves locked items, and returns and keeps pinned ones.
+
+### Bank sort
+
+- **BSORT-1** The bank has its own sort, with the same rules as the bag sort: misplaced pinned items return to their bank slots first, pinned slots stay reserved, and the rest is sorted around them (SORT-1, SORT-2, SORT-4 to SORT-8, SORT-12 to SORT-14, SORT-17, SORT-18).
+- **BSORT-2** Sorting the bank never changes the bags, and sorting the bags never changes the bank.
+- **BSORT-3** It goes from the first bank slot to the last. Greys come after the other items, and empty slots at the end. The setting of SORT-10 applies only to the bags.
+- **BSORT-4** It runs from the game's bank clean-up button and from `/li sort bank`. It needs the bank open, and stops if the bank closes.
+- **BSORT-5** The Warband bank is not covered. While it is shown, the clean-up button is the game's own.
+- **BSORT-6** The filters and the clean-up exclusion set in a bank tab's settings are followed, as SORT-4 and SORT-12 do for bags.
 
 ## 8. Bank transfers
 

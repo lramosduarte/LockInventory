@@ -130,15 +130,9 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     PIN_CLEARED_CHAT = "Pin de posição removido de %s.",
     PIN_NOT_IN_BAGS = "Não foi possível fixar %s: item não encontrado nas bolsas ou banco aberto.",
     BAGANATOR_PIN_LABEL = "Lock Inventory: Item fixado",
-    PIN_FIX_BTN = "Fix Pins",
-    PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restaurada(s) %d posição(ões) fixada(s).",
     PIN_FIX_NONE = "Todos os itens fixados já estão em suas posições.",
     PIN_FIX_COMBAT = "Não é possível restaurar posições em combate.",
-    PIN_FIX_TOOLTIP_TITLE = "Lock Inventory — Restaurar Posições (Pins)",
-    PIN_FIX_TOOLTIP_ALL_OK = "Todos os itens fixados estão nos seus slots exatos.",
-    PIN_FIX_TOOLTIP_COUNT = "%d item(ns) fixado(s) fora do lugar:",
-    PIN_FIX_TOOLTIP_HINT = "Clique Esquerdo: Restaurar Bolsas e Banco  |  Clique Direito: Apenas Banco",
 
     -- Organizar Bolsas
     SORT_BTN = "Organizar",
@@ -149,6 +143,12 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SORT_STOPPED = "A organização parou antes de terminar. Tente novamente em instantes.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
     SORT_TOOLTIP_DESC = "Devolve os itens fixados aos seus slots e organiza o resto. Itens bloqueados podem ser movidos, mas seguem protegidos contra venda.",
+    BANK_SORT_DONE = "Banco organizado (%d movimento(s)).",
+    BANK_SORT_NONE = "O banco já está organizado.",
+    BANK_SORT_COMBAT = "Não é possível organizar o banco em combate.",
+    BANK_SORT_STOPPED = "A organização do banco parou antes de terminar. Tente novamente em instantes.",
+    BANK_SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Banco",
+    BANK_SORT_TOOLTIP_DESC = "Devolve os itens fixados aos seus slots do banco e organiza o resto do banco. Suas bolsas não mudam.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "Nenhum",
@@ -345,5 +345,5 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     KEY_DISABLED = "Desativado",
 
     -- Slash help
-    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li sort | /li moveto [bolsa] | /li movefrom [bolsa] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <alvo> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Comandos: /li (abrir janela) | /li sell | /li sort [bank] | /li moveto [bolsa] | /li movefrom [bolsa] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <alvo> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

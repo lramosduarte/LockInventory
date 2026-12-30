@@ -125,15 +125,9 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_CLEARED_CHAT = "Cleared position pin for %s.",
     PIN_NOT_IN_BAGS = "Could not pin %s: item not found in open bags or bank.",
     BAGANATOR_PIN_LABEL = "Lock Inventory: Pin",
-    PIN_FIX_BTN = "Fix Pins",
-    PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restored %d pinned item position(s).",
     PIN_FIX_NONE = "All pinned items are already in their pinned slots.",
     PIN_FIX_COMBAT = "Cannot restore pinned positions during combat.",
-    PIN_FIX_TOOLTIP_TITLE = "Lock Inventory — Fix Pinned Positions",
-    PIN_FIX_TOOLTIP_ALL_OK = "All pinned items are in their exact slots.",
-    PIN_FIX_TOOLTIP_COUNT = "%d pinned item(s) out of position:",
-    PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
 
     -- Bag Sort
     SORT_BTN = "Sort",
@@ -144,6 +138,12 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
     SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale.",
+    BANK_SORT_DONE = "Bank sorted (%d move(s)).",
+    BANK_SORT_NONE = "Your bank is already sorted.",
+    BANK_SORT_COMBAT = "Cannot sort the bank during combat.",
+    BANK_SORT_STOPPED = "Bank sort stopped before finishing. Try again in a moment.",
+    BANK_SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bank",
+    BANK_SORT_TOOLTIP_DESC = "Returns pinned items to their bank slots and sorts everything else in the bank. Your bags are not changed.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
@@ -340,5 +340,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort [bank] | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

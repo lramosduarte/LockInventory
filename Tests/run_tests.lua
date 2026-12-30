@@ -1743,9 +1743,8 @@ do
     assertTrue(ns.BankButton.moveToBtn ~= nil, "Move To button created")
     assertTrue(ns.BankButton.moveFromBtn ~= nil, "Move From button created")
     assertTrue(ns.BankButton.modeBtn ~= nil, "Mode button created")
-    assertTrue(ns.BankButton.fixPinsBtn ~= nil, "Fix Pins button created")
+    assertEq(ns.BankButton.fixPinsBtn, nil, "Bank bar has no Fix Pins button")
     assertEq(ns.BankButton.targetBtn, nil, "Redundant target/main button removed from bank footer")
-    assertEq(ns.BankButton.fixPinsBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Bank Fix Pins uses Reposition icon")
     assertEq(ns.BankButton.modeBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_MODE, "Bank Mode uses BankMode icon")
     assertEq(ns.BankButton.moveToBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_TO, "Bank To uses BankTo icon")
     assertEq(ns.BankButton.moveFromBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_FROM, "Bank From uses BankFrom icon")
@@ -3508,6 +3507,162 @@ do
     Unpin()
     state.bags, state.bagSizes, state.bagTypes = {}, {}, {}
     print("[PASS] Test AD: Sorting sends misplaced pinned items back to their slots")
+end
+
+-- Test AE: our button covers the bank clean-up button and sorts the bank around its pins
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origEnum, origHook, origTooltip, origBank, origSlots = Enum, hooksecurefunc, GameTooltip, C_Bank, state.purchasedBankSlots
+    state.purchasedBankSlots = 1
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    local function Reset(pins, bags, types)
+        Unpin()
+        state.bagSizes = { [0] = 3, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [-1] = 4, [5] = 3 }
+        state.bagTypes = types or {}
+        state.bags = { [0] = bags[0] or {}, [-1] = bags[-1] or {}, [5] = bags[5] or {} }
+        state.bankOpen = true
+        ns.BankMove.OnBankOpened()
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, p[1] >= 0 and p[1] < 5 and "BAG" or "BANK", p[1], p[2], false)
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and it.itemID or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Bank() return Layout(-1) .. " / " .. Layout(5) end
+
+    -- Pins go back, a Ghost Pin stays empty, the bags do not change
+    Reset({ [3001] = { 5, 2 }, [5001] = { -1, 1 }, [6001] = { 0, 1 } }, {
+        [0] = { [3] = { itemID = 6001 } },
+        [-1] = { [3] = { itemID = 3001 }, [4] = { itemID = 2001 } },
+        [5] = { [2] = { itemID = 1001 }, [3] = { itemID = 4001 } },
+    })
+    assertTrue(ns.BagSort.Sort("BANK"), "Bank sort runs")
+    assertEq(Bank(), "- 4001 2001 1001 / - 3001 -", "Bank sorted around its pins, across bank bags")
+    assertEq(Layout(0), "- - 6001", "Bags are not changed, not even misplaced pins")
+    assertEq(#ns.BagSort.BuildPlan(nil, "BANK"), 0, "A sorted bank needs no moves")
+    local before = Bank()
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001 - -", "Bag sort still returns the bag pin")
+    assertEq(Bank(), before, "Bag sort does not change the bank")
+
+    -- Items to sell last is a setting for the bags
+    local S = ns.db.settings
+    S.sortSellLast = true
+    Reset({}, { [-1] = { [3] = { itemID = 1001 }, [4] = { itemID = 2001 } } })
+    ns.BagSort.Sort("BANK")
+    assertEq(Bank(), "2001 1001 - - / - - -", "Greys are not sent to the last bank slots")
+    S.sortSellLast = false
+
+    -- Profession bank bag
+    Reset({}, { [-1] = { [1] = { itemID = 2002 }, [2] = { itemID = 4001 } } }, { [5] = 32 })
+    ns.BagSort.Sort("BANK")
+    assertEq(Bank(), "4001 - - - / 2002 - -", "Herbs go to the herb bank bag")
+
+    -- Refusals, and the bank closing halfway
+    Reset({}, { [-1] = { [3] = { itemID = 2001 } } })
+    state.inCombat = true
+    assertFalse(ns.BagSort.Sort("BANK"), "Refuses in combat")
+    state.inCombat = false
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    assertFalse(ns.BagSort.Sort("BANK"), "Refuses with the bank closed")
+    assertEq(Bank(), "- - 2001 - / - - -", "Nothing moved")
+    local origBatch = ns.BagSort._batchSize
+    ns.BagSort._batchSize, state.asyncMode = 1, true
+    Reset({}, { [-1] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    ns.BagSort.Sort("BANK")
+    before = Bank()
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    FlushTimers()
+    assertFalse(ns.BagSort.isSorting, "Stops when the bank closes")
+    assertEq(Bank(), before, "No moves after the bank closes")
+    -- Waits for a locked bank slot
+    Reset({}, { [-1] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    ns.BagSort.Sort("BANK")
+    for s = 1, 4 do if state.bags[-1][s] then state.bags[-1][s].isLocked = true end end
+    before = Bank()
+    FlushTimers(5)
+    assertTrue(ns.BagSort.isSorting, "Still waiting")
+    assertEq(Bank(), before, "Locked bank slots are not touched")
+    for s = 1, 4 do if state.bags[-1][s] then state.bags[-1][s].isLocked = nil end end
+    FlushTimers()
+    assertEq(Bank(), "4001 2001 - - / - - -", "Finishes once they unlock")
+    ns.BagSort._batchSize, state.asyncMode, state.timers = origBatch, false, {}
+
+    -- The cover: sorts the bank, and steps aside for the Warband bank
+    Enum = { BankType = { Character = 0, Account = 2 } }
+    local hooks, bankType = {}, 0
+    hooksecurefunc = function(tbl, name, fn) if tbl == BankPanel then hooks[name] = fn end end
+    BankPanel = NewWidget()
+    BankPanel.AutoSortButton = NewWidget()
+    BankPanel.GetActiveBankType = function() return bankType end
+    BankPanel.SetBankType = function() end
+    Reset({ [3001] = { 5, 2 } }, { [-1] = { [3] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    ns.BankButton.OnBankOpened()
+    local cover = ns.BagSortButton.bankCover
+    assertTrue(cover ~= nil and cover:IsShown(), "Cover shown on the character bank")
+    cover._scripts.OnClick(cover, "RightButton")
+    assertEq(Bank(), "- - 3001 2001 / - - -", "Right-click does nothing")
+    cover._scripts.OnClick(cover, "LeftButton")
+    assertEq(Bank(), "2001 - - - / - 3001 -", "Click sorts the bank and returns the pin")
+    local line
+    GameTooltip = setmetatable({ AddLine = function(_, text) line = text end }, {
+        __index = function() return function() end end,
+    })
+    cover._scripts.OnEnter(cover)
+    assertEq(line, ns.L.BANK_SORT_TOOLTIP_DESC, "Bank tooltip")
+    GameTooltip = origTooltip
+    bankType = 2
+    hooks.SetBankType()
+    assertFalse(cover:IsShown(), "Cover hidden on the Warband bank")
+    bankType = 0
+    hooks.SetBankType()
+    assertTrue(cover:IsShown(), "Cover back on the character bank")
+    ns.BankButton.OnBankOpened()
+    assertTrue(ns.BagSortButton.bankCover == cover, "Only one cover")
+
+    state.bags[-1] = { [4] = { itemID = 2001 } }
+    SlashCmdList["LOCKINVENTORY"]("sort bank")
+    assertEq(Layout(-1), "2001 - - -", "/li sort bank")
+
+    -- Bank tabs: their filters come from the tab data
+    Enum = { BankType = { Character = 0, Account = 2 }, BagIndex = { CharacterBankTab_1 = 6, CharacterBankTab_2 = 7 },
+        BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4 } }
+    local flags = { 0, 2 }
+    C_Bank = { FetchPurchasedBankTabData = function()
+        return { { ID = 6, name = "A", depositFlags = flags[1] }, { ID = 7, name = "B", depositFlags = flags[2] } }
+    end }
+    local function Tabs()
+        Reset({}, {})
+        state.bagSizes[-1], state.bagSizes[5], state.bagSizes[6], state.bagSizes[7] = 0, 0, 3, 3
+        state.bags[6] = { [2] = { itemID = 3001 }, [3] = { itemID = 2001 } }
+        state.bags[7] = {}
+        ns.BagSort.Sort("BANK")
+        return Layout(6) .. " / " .. Layout(7)
+    end
+    assertEq(Tabs(), "2001 - - / 3001 - -", "Equipment goes to the equipment tab")
+    flags = { 1, 2 }
+    assertEq(Tabs(), "- 3001 2001 / - - -", "A tab excluded from clean-up is left alone")
+
+    Unpin()
+    Enum, hooksecurefunc, C_Bank, BankPanel, state.purchasedBankSlots = origEnum, origHook, origBank, nil, origSlots
+    ns.BankButton.OnBankClosed()
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AE: Bank clean-up button sorts the bank around its pins (cover, Warband bank, tabs, safety stops)")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

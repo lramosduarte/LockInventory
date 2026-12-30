@@ -1,12 +1,13 @@
 local _, ns = ...
 
--- Covers Blizzard's bag clean-up button so a click runs our pin-aware sorter instead.
--- The cover is a child of Blizzard's button: it follows it between the combined and the
--- separate bag windows, and neither SortBags() nor Blizzard's click handler is replaced.
+-- Covers Blizzard's bag and bank clean-up buttons so a click runs our pin-aware sorter instead.
+-- Each cover is a child of Blizzard's button: the bag one follows it between the combined and the
+-- separate bag windows, and neither the game's sort functions nor its click handlers are replaced.
 local BagSortBtn = {}
 ns.BagSortButton = BagSortBtn
 
 BagSortBtn.cover = nil
+BagSortBtn.bankCover = nil
 BagSortBtn.fallbacks = {}
 
 local function ShowTooltip(self)
@@ -15,8 +16,8 @@ local function ShowTooltip(self)
     end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:ClearLines()
-    GameTooltip:AddLine(ns.L.SORT_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
-    GameTooltip:AddLine(ns.L.SORT_TOOLTIP_DESC, 1, 1, 1, true)
+    GameTooltip:AddLine(self._sortScope == "BANK" and ns.L.BANK_SORT_TOOLTIP_TITLE or ns.L.SORT_TOOLTIP_TITLE, 0.31, 0.76, 0.97)
+    GameTooltip:AddLine(self._sortScope == "BANK" and ns.L.BANK_SORT_TOOLTIP_DESC or ns.L.SORT_TOOLTIP_DESC, 1, 1, 1, true)
     GameTooltip:Show()
 end
 
@@ -26,12 +27,13 @@ local function HideTooltip()
     end
 end
 
-local function SetupButton(btn)
+local function SetupButton(btn, scope)
+    btn._sortScope = scope
     -- Right-clicks are swallowed too, so nothing reaches the button underneath
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     btn:SetScript("OnClick", function(_, mouseButton)
         if mouseButton ~= "RightButton" then
-            ns.BagSort.Sort()
+            ns.BagSort.Sort(scope)
         end
     end)
     btn:SetScript("OnEnter", ShowTooltip)
@@ -43,11 +45,11 @@ local function SetupButton(btn)
     hl:SetBlendMode("ADD")
 end
 
-local function CreateCover(native)
-    local btn = CreateFrame("Button", "LockInventoryBagSortCover", native)
+local function CreateCover(native, name, scope)
+    local btn = CreateFrame("Button", name, native)
     btn:SetAllPoints(native)
     btn:SetFrameLevel((native:GetFrameLevel() or 1) + 5)
-    SetupButton(btn)
+    SetupButton(btn, scope)
 
     -- Blizzard's icon shows through; the pin marks it as ours
     local badge = btn:CreateTexture(nil, "OVERLAY")
@@ -64,7 +66,7 @@ local function CreateFallback(lockBtn)
     btn:SetSize(64, 20)
     btn:SetPoint("LEFT", lockBtn, "RIGHT", 4, 0)
     btn:SetText(ns.L.SORT_BTN)
-    SetupButton(btn)
+    SetupButton(btn, "BAG")
     return btn
 end
 
@@ -72,7 +74,7 @@ function BagSortBtn.Init()
     local native = _G.BagItemAutoSortButton
     if native then
         if not BagSortBtn.cover then
-            BagSortBtn.cover = CreateCover(native)
+            BagSortBtn.cover = CreateCover(native, "LockInventoryBagSortCover", "BAG")
         end
         for _, btn in pairs(BagSortBtn.fallbacks) do
             btn:Hide()
@@ -84,6 +86,30 @@ function BagSortBtn.Init()
             BagSortBtn.fallbacks[lockBtn] = CreateFallback(lockBtn)
         end
     end
+end
+
+-- The same button sorts the Warband bank while that tab is open. Pins do not cover that bank, so the
+-- cover steps aside and the click reaches Blizzard's button.
+function BagSortBtn.UpdateBankCover()
+    local cover, panel = BagSortBtn.bankCover, _G.BankPanel
+    if not cover or not panel then
+        return
+    end
+    local account = Enum and Enum.BankType and Enum.BankType.Account
+    local isAccountBank = account ~= nil and panel.GetActiveBankType ~= nil and panel:GetActiveBankType() == account
+    cover:SetShown(not isAccountBank)
+end
+
+function BagSortBtn.InitBank()
+    local panel = _G.BankPanel
+    local native = panel and panel.AutoSortButton
+    if native and not BagSortBtn.bankCover then
+        BagSortBtn.bankCover = CreateCover(native, "LockInventoryBankSortCover", "BANK")
+        if hooksecurefunc and panel.SetBankType then
+            hooksecurefunc(panel, "SetBankType", BagSortBtn.UpdateBankCover)
+        end
+    end
+    BagSortBtn.UpdateBankCover()
 end
 
 function BagSortBtn.Update()

@@ -196,7 +196,30 @@ function Api.GetExpansionLevel()
     return 0
 end
 
+-- Bank tabs keep their filters in the tab data (Tab Settings), not in the bag slot flags
+local function GetBankTabDepositFlags(bagID)
+    if bagID <= Api.GetMaxBagIndex() then
+        return nil
+    end
+    for _, tab in ipairs(FetchModernCharacterBankTabs() or {}) do
+        if tab.ID == bagID then
+            return tab.depositFlags
+        end
+    end
+    return nil
+end
+
 local function HasAnyBagSlotFlag(bagID, enumKeys, legacyGlobal)
+    local depositFlags = GetBankTabDepositFlags(bagID)
+    if depositFlags then
+        local flags, band = Enum.BagSlotFlags, (bit and bit.band) or (bit32 and bit32.band)
+        for _, key in ipairs(flags and band and enumKeys or {}) do
+            if flags[key] and band(depositFlags, flags[key]) ~= 0 then
+                return true
+            end
+        end
+        return false
+    end
     local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
     if not getter then
         return false

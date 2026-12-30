@@ -8,7 +8,8 @@
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting, and in Baganator, as a separate icon in the bottom-left corner.
   - **Tooltip:** separate lines for sale protection and for the pin.
   - **New Pinned tab** in `/li`, listing every pinned item, locked or not. Dropping an item there pins the stack you dragged.
-- **Sorting now returns pinned items to their slots:** every bag sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** button in the bag window and its entry in the padlock menu are gone. **Fix Pins** stays on the Bank Bar, and `/li fixpins` still works.
+- **Sorting now returns pinned items to their slots:** every sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** buttons in the bag and bank windows are gone, with the entry in the padlock menu. `/li fixpins` still works.
+- **New bank sort:** the bank's clean-up button now runs the addon's sort, which keeps bank pins in place and follows bank tab filters. Also in `/li sort bank`. On the Warband bank, the button is still the game's own.
 - **Bag sort ignores the Reagent Bag:** nothing is moved into, out of or inside it. The sort used to send reagents there, and when the game refused an item it retried until it stopped halfway.
 - **Fixed items to sell coming first after a sort:** with the game's right-to-left sort option on, the whole order was reversed. The sort now always goes from the first backpack slot to the last bag slot, so items to sell come last.
 - **Pins follow equipment swaps:** when you equip a pinned item and the item it replaces lands in the pinned slot, that item takes over the pin, and swapping back returns it. An item with a pin of its own keeps it and goes back to its own slot.
