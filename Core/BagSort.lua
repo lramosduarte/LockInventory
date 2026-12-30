@@ -33,11 +33,13 @@ local MESSAGES = {
 }
 
 -- The bags a sort works on, in slot order. The bank is the character's own, never the Warband bank.
-local function GetSortContainers(scope)
+-- skipBags: optional [bagID] = true for bags that refused an item during this sort
+local function GetSortContainers(scope, skipBags)
     local list = {}
     if scope == "BANK" then
         for _, c in ipairs(ns.Api.GetBankContainers()) do
-            if c.purchased and c.equipped and c.numSlots > 0 and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
+            if c.purchased and c.equipped and c.numSlots > 0 and not c.isReagentBag
+                and not ns.Api.IsBagAutoSortDisabled(c.bagID) and not (skipBags and skipBags[c.bagID]) then
                 table.insert(list, c)
             end
         end
@@ -46,7 +48,8 @@ local function GetSortContainers(scope)
     for _, c in ipairs(ns.Api.GetPlayerBagContainers()) do
         -- The Reagent Bag is left alone: the client can refuse items that look like reagents, which
         -- would make the sort retry the same move until it gives up
-        if c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID) then
+        if c.numSlots > 0 and not ns.Api.IsReagentBag(c.bagID) and not ns.Api.IsBagAutoSortDisabled(c.bagID)
+            and not (skipBags and skipBags[c.bagID]) then
             table.insert(list, c)
         end
     end
@@ -541,7 +544,7 @@ end
 -- held: optional [slotKey] = true table; slots in it stay held, and newly held slots are added,
 -- so a slot that was locked when the sort began stays put across replans.
 -- scope: "BAG" (default) | "BANK"
-function BagSort.BuildPlan(held, scope)
+function BagSort.BuildPlan(held, scope, skipBags)
     held = held or {}
     scope = scope or "BAG"
     local ops = {}
@@ -549,7 +552,7 @@ function BagSort.BuildPlan(held, scope)
     local sellRankCache = {}
     local groups, groupByKey = {}, {}
     local allCells = {}
-    local containers = GetSortContainers(scope)
+    local containers = GetSortContainers(scope, skipBags)
     local currentExpac = ns.Api.GetExpansionLevel()
 
     -- Always from the first backpack slot to the last bag slot, the order the combined bag window shows.
@@ -961,6 +964,20 @@ function BagSort.Sort(scope, skipTransfer)
     local inFlight = {}
     BagSort._inFlight = inFlight
     local bagSizesCache = BuildBagSizesCache(scope)
+    local performed = {} -- moves already sent, to notice one the game undid or refused
+    local refusedBags, refusedLink = {}, nil
+
+    local function OpKey(op)
+        return table.concat({ op.srcBag, op.srcSlot, op.srcItemID, op.srcCount, op.dstBag, op.dstSlot,
+            op.dstItemID or 0, op.dstCount or 0 }, ":")
+    end
+
+    -- The game does not accept the item in that bag: leave the bag out, instead of trying again
+    local function OnRefused(op)
+        refusedBags[op.dstBag] = true
+        refusedLink = refusedLink or ns.Api.GetItemNameAndLink(op.srcItemID).link
+        ns.AppendLog("SORT", "Refused: item=%s %d:%d -> %d:%d", tostring(op.srcItemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot)
+    end
 
     local function ClearWatch()
         BagSort._onWake = nil
@@ -976,6 +993,9 @@ function BagSort.Sort(scope, skipTransfer)
             ns.Warn(warning)
         else
             ns.Print(ns.L[msg.done], moves)
+        end
+        if refusedLink then
+            ns.Warn(ns.L.SORT_REFUSED, refusedLink)
         end
         ns.Api.After(0, function()
             ns.FireCallback("BAGS_SORTED", moves)
@@ -1022,7 +1042,7 @@ function BagSort.Sort(scope, skipTransfer)
             ns.EquipmentSets.RefreshIfDirty()
         end
         bagSizesCache = BuildBagSizesCache(scope)
-        ops = BagSort.BuildPlan(held, scope)
+        ops = BagSort.BuildPlan(held, scope, refusedBags)
         index, retries = 1, 0
         if #ops == 0 then
             return Finish()
@@ -1112,12 +1132,25 @@ function BagSort.Sort(scope, skipTransfer)
                 return
             end
 
+            -- Planned again from the same slots with the same items: it did not work the first time
+            local opKey = OpKey(op)
+            if performed[opKey] then
+                if dispatched > 0 then
+                    break
+                end
+                OnRefused(op)
+                return Replan()
+            end
+
             ns.Api.PickupContainerItem(op.srcBag, op.srcSlot)
             if ns.Api.GetCursorInfo() ~= nil then
                 ns.Api.PickupContainerItem(op.dstBag, op.dstSlot)
                 if ns.Api.GetCursorInfo() ~= nil then
                     ns.Api.ClearCursor()
+                    OnRefused(op)
+                    return Replan()
                 end
+                performed[opKey] = true
                 touched[srcKey] = true
                 touched[dstKey] = true
                 inFlight[srcKey] = { bag = op.srcBag, slot = op.srcSlot }

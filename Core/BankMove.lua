@@ -85,6 +85,9 @@ end
 
 function BankMove.GetSelectedTarget()
     local val = ns.db and ns.db.settings and ns.db.settings.bankSelectedTarget
+    if val == "MAIN" and ns.Api.GetBankContainerID() == nil then
+        return "ALL" -- saved before this client was known to have no main bank
+    end
     if val == "ALL" or val == "MAIN" or (type(val) == "string" and val:match("^BANK_BAG_%d+$")) then
         return val
     end
@@ -949,6 +952,7 @@ local function ExecuteQueue(queue, direction, fallbackCount, onDone)
     local retries = 0
     local movedOps = 0
     local movedUnits = 0
+    local refusedBags = {} -- during a sort, a bag that refused an item gets no more of them
 
     local settleTries = 0
     local function IsSettling()
@@ -1058,7 +1062,7 @@ local function ExecuteQueue(queue, direction, fallbackCount, onDone)
             if op.srcBag == op.dstBag then
                 ns.AppendLog("BANK", "Skipped same-container op: item=%s %d:%d -> %d:%d",
                     tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot)
-            elseif srcOk and dstOk then
+            elseif srcOk and dstOk and not refusedBags[op.dstBag] then
                 local srcCount = srcInfo.stackCount or 1
                 local amt = math.min(op.amount, srcCount)
                 if amt > 0 then
@@ -1073,6 +1077,7 @@ local function ExecuteQueue(queue, direction, fallbackCount, onDone)
                         if ns.Api.GetCursorInfo() ~= nil then
                             -- Drop failed or swapped unexpectedly; clear cursor and do NOT count as moved!
                             ns.Api.ClearCursor()
+                            refusedBags[op.dstBag] = onDone ~= nil or nil
                             ns.AppendLog("BANK", "Drop failed (cursor still busy): item=%s %d:%d -> %d:%d amt=%d",
                                 tostring(op.itemID), op.srcBag, op.srcSlot, op.dstBag, op.dstSlot, amt)
                         else
