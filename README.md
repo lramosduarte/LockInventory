@@ -31,7 +31,7 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - On **Auto-Sell** items, the minimum reserve stays protected from accidental right-click sales while Auto-Sell sells **only the excess** — automatically splitting partial stacks (`SplitContainerItem` + `SellCursorItem`) when needed.
 - **Configurable Auto-Sell & Per-Item Chat Log:**
   - Mark any item (white, green, blue, etc.) for automatic selling via **`Shift + Alt + Left Click`** in your bags or by dragging it into the **Auto-Sell** tab.
-  - Docks a **`Sell (N)`** button and a live **gold preview badge** (`+ Xg Ys Zc`) onto `MerchantFrame`, with an itemized hover tooltip showing estimated total profit, Grey vs Auto-Sell subtotals, and queued stacks.
+  - Covers Blizzard's **sell junk** button on `MerchantFrame`: one click sells greys **and** the Auto-Sell list. The button shows how many slots will be sold, and its hover tooltip shows the estimated total, Grey vs Auto-Sell subtotals, and queued stacks. Blizzard's confirmation is not shown.
   - **Logs every sold item in chat** (with hyperlink, stack count, tag, and gold earned) alongside the batch summary (toggleable in Settings).
   - Defaults to manual button selling with a single checkbox in Settings to enable **automatic selling on vendor open**.
   - **Protection always wins:** locked items, equipment sets, and quest items are **never** sold, even if they are grey or listed elsewhere.
@@ -53,7 +53,7 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
   - **`Match` (default):** 1-click moves all items in common between Inventory and Bank (any item type, either direction), stacking cleanly onto existing stacks first.
   - **`All`:** Move all items from a single selected Inventory/Bank bag or all bags in either direction (respecting pinned slots).
   - **`Rules`:** Routes items by per-item or category Bank Target rules, matches specialty bags, respects `minKeep` reserves (auto-splitting excess stacks), restocks Protected `minKeep` items from the bank, and handles unpurchased/full bank bags via configurable fallback (`ANY` or `SKIP`).
-- **Bag Addon Integration, Blizzard Options & Addon Compartment:** Supports Blizzard Combined & Individual Bags plus visual hooks for **Baganator**, **ElvUI**, **Bagnon**, and **BetterBags**. Accessible via `/li`, `/lockinv`, the native minimap **Addon Compartment**, right-clicking the Merchant `Sell` button, or **Options > AddOns > Lock Inventory**. Displays protection and Auto-Sell status (with scope) in item tooltips (`TooltipDataProcessor`).
+- **Bag Addon Integration, Blizzard Options & Addon Compartment:** Supports Blizzard Combined & Individual Bags plus visual hooks for **Baganator**, **ElvUI**, **Bagnon**, and **BetterBags**. Accessible via `/li`, `/lockinv`, the native minimap **Addon Compartment**, right-clicking the sell junk button at a vendor, or **Options > AddOns > Lock Inventory**. Displays protection and Auto-Sell status (with scope) in item tooltips (`TooltipDataProcessor`).
 - **Modular Localization API:** Ships in **English (`enUS`)** by default and supports live language switching with pluggable companion language-pack addons (e.g., `LockInventory_Locale_ptBR`).
 
 ---
@@ -102,8 +102,8 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | **Sort bags (pinned items stay in, or return to, their slots)** | `Left Click` on the bag clean-up (broom) button |
 | **Sort bank (pinned items stay in, or return to, their slots)** | `Left Click` on the bank clean-up (broom) button |
 | **Move items To / From Bank** | `Left Click` on `Move To (N)` / `Move From (N)` on Bank bar (`Right Click` to pick target bag/options) |
-| **Sell queued items at vendor** | `Left Click` on `Sell (N)` button in Merchant window |
-| **Open Lock Inventory** | `Right Click` on Merchant `Sell (N)` button (or via Bag padlock menu) |
+| **Sell queued items at vendor** | `Left Click` on the sell junk button in Merchant window |
+| **Open Lock Inventory** | `Right Click` on the sell junk button in Merchant window (or via Bag padlock menu) |
 
 *(Both mouse shortcuts can be customized or disabled in **Settings**.)*
 

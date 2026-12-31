@@ -6,6 +6,7 @@
 - **Sorting gathers matching items:** with the bank open, sorting the bank first deposits the items you have in both places, and sorting the bags takes them out of the bank. Pinned items stay on their side, and the Reagent Bag takes no part.
 - **Fixed the Keyring being treated as the main bank:** on WoW: Forever, sorting the bank or moving items to it could send them to Keyring slots, and the game answered "That item doesn't go in that container." Profession and reagent bags placed in bank slots are now recognized too, and a sort no longer repeats a move the game refused.
 - **Removed the colored squares** drawn over locked, pinned, equipment set and Auto-Sell items. The icons already show the state.
+- **One sell button at vendors:** the **Sell** button and the gold preview at the top of the vendor window are gone. The game's sell junk button now sells greys and the Auto-Sell list, with the count on the button and the total in its tooltip. It sells without the game's confirmation. Right-click opens `/li`.
 
 ## v0.9.0 (2026-12-31)
 - Same code as v0.8.0.

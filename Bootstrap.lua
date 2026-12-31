@@ -303,7 +303,6 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "MERCHANT_CLOSED" then
         ns.Guards.OnMerchantClosed()
         ns.BagOverlays.ScheduleRefresh()
-        ns.MerchantButton.OnMerchantClosed()
 
     elseif event == "MERCHANT_UPDATE" then
         ns.Guards.CheckEmergencyBuyback()

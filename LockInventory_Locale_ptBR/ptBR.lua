@@ -73,8 +73,6 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     TOOLTIP_BANK_TARGET = "Banco: %s",
 
     -- Auto-Sell
-    SELL_BTN_LABEL = "Vender (%d)",
-    SELL_BTN_EMPTY = "Vender (0)",
     SELL_BTN_TAG_LIST = "|cffff8a65[Lista]|r ",
     SELL_BTN_TAG_JUNK = "|cff9e9e9e[Junk]|r ",
     SELL_BTN_KEEP_SUFFIX = "manter %d",

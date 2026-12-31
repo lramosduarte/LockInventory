@@ -725,10 +725,11 @@ do
     -- Test MerchantButton sync EVEN IF MerchantFrame:IsShown() is momentarily false during MERCHANT_SHOW!
     state.merchantOpen = false
     ns.Guards.OnMerchantShow()
+    MerchantSellAllJunkButton = NewWidget()
+    MerchantSellAllJunkButton.Icon = NewWidget()
     ns.MerchantButton.OnMerchantShow()
-    assertTrue(ns.MerchantButton.preview ~= nil, "Merchant money preview frame created")
-    assertTrue(ns.MerchantButton.preview:IsShown(), "Preview pill shown even if MERCHANT_SHOW fires before MerchantFrame:Show()")
-    assertTrue(tostring(ns.MerchantButton.preview.text:GetText()):find("42s 50c") ~= nil, "Preview pill shows formatted gold preview")
+    assertTrue(ns.MerchantButton.button ~= nil, "Sell junk button covered")
+    assertEq(ns.MerchantButton.button.countText:GetText(), "2", "Count shown even if MERCHANT_SHOW fires before MerchantFrame:Show()")
     state.merchantOpen = true
 
     state.chatMessages = {}
@@ -4044,6 +4045,73 @@ do
     ns.BankMove.OnBankClosed()
     state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
     print("[PASS] Test AH: Forever bank tabs, Keyring, bags in the bank, and moves the game refuses")
+end
+
+-- Test AI: our button covers Blizzard's sell junk button, and nothing is left at the top of the window
+do
+    local origHook, origUpdate, origTooltip, origToggle = hooksecurefunc, MerchantFrame_Update, GameTooltip, ns.ConfigFrame.Toggle
+    state.inCombat, state.merchantOpen, state.cursor, state.asyncMode, state.timers = false, true, nil, false, {}
+    state.equipmentSets, state.bagSizes, state.bagTypes = {}, {}, {}
+    ns.Guards.SetBypassMode("NONE")
+    ns.EquipmentSets.Refresh()
+
+    -- As in MerchantFrame_Update: Blizzard only looks at grey items
+    local greys, desaturated, updateHook = 0, nil, nil
+    MerchantFrame_Update = function() end
+    hooksecurefunc = function(name, fn) if name == "MerchantFrame_Update" then updateHook = fn end end
+    MerchantSellAllJunkButton = NewWidget()
+    MerchantSellAllJunkButton.Icon = { SetDesaturated = function(_, value) desaturated = value end }
+    local function GameUpdate()
+        desaturated = greys == 0
+        updateHook()
+    end
+    ns.MerchantButton.button = nil
+    ns.MerchantButton.Init()
+    local cover = ns.MerchantButton.button
+    assertTrue(cover ~= nil and updateHook ~= nil, "Cover created over Blizzard's button")
+    assertEq(rawget(ns.MerchantButton, "preview"), nil, "No gold preview at the top")
+
+    -- Only an Auto-Sell item: Blizzard's button would be off
+    ns.Database.AddAutoSellItem(6001)
+    state.bags = { [0] = { [1] = { itemID = 6001 }, [2] = { itemID = 2001, stackCount = 5 } } }
+    ns.MerchantButton.OnMerchantShow()
+    GameUpdate()
+    assertEq(cover.countText:GetText(), "1", "Count of what would be sold")
+    assertFalse(desaturated, "Icon stays lit for Auto-Sell items")
+
+    local total
+    GameTooltip = setmetatable({ AddDoubleLine = function(_, left, right) if left == ns.L.SELL_PREVIEW_TOTAL then total = right end end }, {
+        __index = function() return function() end end,
+    })
+    cover._scripts.OnEnter(cover)
+    assertEq(total, ns.FormatMoney(3500), "Tooltip shows the sale total")
+    GameTooltip = origTooltip
+
+    local toggled = 0
+    ns.ConfigFrame.Toggle = function() toggled = toggled + 1 end
+    cover._scripts.OnClick(cover, "RightButton")
+    assertEq(toggled, 1, "Right-click opens the addon window")
+    assertTrue(state.bags[0][1] ~= nil, "Right-click sells nothing")
+
+    -- Greys and Auto-Sell items go in one click; locked greys and the rest stay
+    ns.Database.LockItem(1002)
+    greys = 2
+    state.bags[0][3], state.bags[0][4] = { itemID = 1001, stackCount = 3 }, { itemID = 1002 }
+    cover._scripts.OnClick(cover, "LeftButton")
+    assertTrue(state.bags[0][1] == nil and state.bags[0][3] == nil, "Click sells the list and the greys")
+    assertTrue(state.bags[0][2] ~= nil and state.bags[0][4] ~= nil, "Unlisted and locked items stay")
+    ns.MerchantButton.Update()
+    GameUpdate()
+    assertEq(cover.countText:GetText(), "", "No count when nothing is left to sell")
+    assertTrue(desaturated, "Icon off with only a locked grey left")
+    ns.MerchantButton.OnMerchantShow()
+    assertTrue(ns.MerchantButton.button == cover, "Only one cover")
+
+    ns.Database.RemoveAutoSellItem(6001)
+    ns.Database.UnlockItem(1002)
+    hooksecurefunc, MerchantFrame_Update, ns.ConfigFrame.Toggle = origHook, origUpdate, origToggle
+    state.merchantOpen, state.bags = false, {}
+    print("[PASS] Test AI: one sell button, over Blizzard's sell junk button")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")
