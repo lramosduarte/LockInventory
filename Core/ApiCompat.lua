@@ -10,11 +10,17 @@ function Api.SlotKey(bag, slot)
     return (bag + 10) * 1000 + slot
 end
 
+-- The main bank container, or nil when the client has none. On WoW: Forever the bank is made only of
+-- tabs, and -1, the main bank of older clients, is the Keyring.
 function Api.GetBankContainerID()
     if Enum and Enum.BagIndex and Enum.BagIndex.Bank ~= nil then
         return Enum.BagIndex.Bank
     end
-    return BANK_CONTAINER or -1
+    local id = BANK_CONTAINER or -1
+    if Enum and Enum.BagIndex and Enum.BagIndex.Keyring == id then
+        return nil
+    end
+    return id
 end
 
 function Api.GetNumBagSlots()
@@ -196,7 +202,30 @@ function Api.GetExpansionLevel()
     return 0
 end
 
+-- Bank tabs keep their filters in the tab data (Tab Settings), not in the bag slot flags
+local function GetBankTabDepositFlags(bagID)
+    if bagID <= Api.GetMaxBagIndex() then
+        return nil
+    end
+    for _, tab in ipairs(FetchModernCharacterBankTabs() or {}) do
+        if tab.ID == bagID then
+            return tab.depositFlags
+        end
+    end
+    return nil
+end
+
 local function HasAnyBagSlotFlag(bagID, enumKeys, legacyGlobal)
+    local depositFlags = GetBankTabDepositFlags(bagID)
+    if depositFlags then
+        local flags, band = Enum.BagSlotFlags, (bit and bit.band) or (bit32 and bit32.band)
+        for _, key in ipairs(flags and band and enumKeys or {}) do
+            if flags[key] and band(depositFlags, flags[key]) ~= 0 then
+                return true
+            end
+        end
+        return false
+    end
     local getter = (C_Container and C_Container.GetBagSlotFlag) or GetBagSlotFlag
     if not getter then
         return false
@@ -344,6 +373,11 @@ function Api.CanItemFitInBag(itemID, bagType)
     if not itemFamily or itemFamily == 0 then
         return false
     end
+    -- For a bag or quiver, the family is what it holds, not where it goes: it only fits in general bags
+    local _, _, _, _, _, classID = Api.GetItemInfoInstant(itemID)
+    if classID == 1 or classID == 11 then
+        return false
+    end
     if bit and bit.band then
         return bit.band(itemFamily, bagType) ~= 0
     end
@@ -408,6 +442,15 @@ function Api.GetPlayerBagContainers()
     return list
 end
 
+-- On WoW: Forever each bank tab after the first is a bag placed in a bank slot. Returns that bag's item ID.
+local function GetBankTabBagItemID(tabIndex)
+    local container = Enum and Enum.BagIndex and Enum.BagIndex.Characterbanktab
+    if container == nil then
+        return nil
+    end
+    return Api.GetContainerItemID(container, tabIndex)
+end
+
 function Api.GetBankContainers()
     local list = {}
     local mainID = Api.GetBankContainerID()
@@ -425,7 +468,18 @@ function Api.GetBankContainers()
                     if numSlots > 0 then
                         freeSlots, bagType = Api.GetContainerNumFreeSlots(bagID)
                     end
+                    local bagItemID = GetBankTabBagItemID(i)
+                    local isReagentBag = false
+                    if bagItemID then
+                        -- For a bag, the family is what it accepts. Covers a client that reports no type.
+                        if (bagType or 0) == 0 then
+                            bagType = Api.GetItemFamily(bagItemID)
+                        end
+                        local _, _, _, _, _, classID, subClassID = Api.GetItemInfoInstant(bagItemID)
+                        isReagentBag = classID == 1 and subClassID == 11
+                    end
                     table.insert(list, {
+                        isReagentBag = isReagentBag,
                         key = "BANK_BAG_" .. tostring(i),
                         bagID = bagID,
                         bankIndex = i,
@@ -445,18 +499,20 @@ function Api.GetBankContainers()
         end
     end
 
-    local mainFree, mainType = Api.GetContainerNumFreeSlots(mainID)
-    table.insert(list, {
-        key = "MAIN",
-        bagID = mainID,
-        bankIndex = 0,
-        purchased = true,
-        equipped = mainSlots > 0,
-        numSlots = mainSlots,
-        freeSlots = mainFree,
-        bagType = mainType or 0,
-        name = Api.GetBagName(mainID),
-    })
+    if mainID ~= nil then
+        local mainFree, mainType = Api.GetContainerNumFreeSlots(mainID)
+        table.insert(list, {
+            key = "MAIN",
+            bagID = mainID,
+            bankIndex = 0,
+            purchased = true,
+            equipped = mainSlots > 0,
+            numSlots = mainSlots,
+            freeSlots = mainFree,
+            bagType = mainType or 0,
+            name = Api.GetBagName(mainID),
+        })
+    end
 
     local numPurchased = Api.GetNumBankSlots()
     local maxBankBags = Api.GetMaxBankBagSlots()
@@ -487,6 +543,9 @@ function Api.GetBankContainers()
 end
 
 function Api.GetContainerNumSlots(bag)
+    if bag == nil then
+        return 0
+    end
     if C_Container and C_Container.GetContainerNumSlots then
         return C_Container.GetContainerNumSlots(bag) or 0
     end
@@ -778,6 +837,13 @@ function Api.IsBankOpen()
         return true
     end
     return (BankFrame and BankFrame.IsShown and BankFrame:IsShown()) and true or false
+end
+
+-- True while the bank window shows the Warband bank instead of the character's own
+function Api.IsWarbandBankShown()
+    local account = Enum and Enum.BankType and Enum.BankType.Account
+    local panel = _G.BankPanel
+    return account ~= nil and panel ~= nil and panel.GetActiveBankType ~= nil and panel:GetActiveBankType() == account
 end
 
 function Api.RequestLoadItemDataByID(itemID)

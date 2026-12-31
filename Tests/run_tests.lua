@@ -1550,10 +1550,11 @@ do
     assertEq(state.bags[0][5].itemID, 1001, "Intruder 1001 cleanly swapped out to slot 5")
     assertEq(state.bags[-1][4].itemID, 3001, "3001 restored to pinned Main Bank Slot 4")
 
-    -- BagLockButton menu contains Fix Pins row
+    -- The sort returns pinned items, so the bag window has no Fix Pins of its own
     ns.BagLockButton.Init()
     ns.BagLockButton.ToggleMenu(ns.BagLockButton.combinedBtn)
-    assertTrue(ns.BagLockButton.menu.fixPinsRow ~= nil, "BagLockButton popup menu includes Fix Pins row")
+    assertEq(rawget(ns.BagLockButton.menu, "fixPinsRow"), nil, "Bag padlock menu has no Fix Pins row")
+    assertEq(ns.BagLockButton.combinedFixBtn, nil, "Bag window has no Fix Pins button")
     ns.BagLockButton.HideMenu()
 
     -- Locking and then unlocking 4001 preserves its independent position pin
@@ -1742,9 +1743,8 @@ do
     assertTrue(ns.BankButton.moveToBtn ~= nil, "Move To button created")
     assertTrue(ns.BankButton.moveFromBtn ~= nil, "Move From button created")
     assertTrue(ns.BankButton.modeBtn ~= nil, "Mode button created")
-    assertTrue(ns.BankButton.fixPinsBtn ~= nil, "Fix Pins button created")
+    assertEq(ns.BankButton.fixPinsBtn, nil, "Bank bar has no Fix Pins button")
     assertEq(ns.BankButton.targetBtn, nil, "Redundant target/main button removed from bank footer")
-    assertEq(ns.BankButton.fixPinsBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Bank Fix Pins uses Reposition icon")
     assertEq(ns.BankButton.modeBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_MODE, "Bank Mode uses BankMode icon")
     assertEq(ns.BankButton.moveToBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_TO, "Bank To uses BankTo icon")
     assertEq(ns.BankButton.moveFromBtn.icon:GetTexture(), ns.Constants.ICONS.BANK_FROM, "Bank From uses BankFrom icon")
@@ -2017,38 +2017,6 @@ do
     assertEq(state.bags[-1][1].stackCount, 7, "Common item stacked onto Main Bank (5+2=7)")
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = origTotalEquipped
     NUM_BANKBAGSLOTS = origNumBankBagSlots
-
-    -- Verify standalone Fix Pins button docked to the left of Bag Lock/Unlock button
-    assertTrue(ns.BagLockButton.combinedFixBtn ~= nil, "Standalone Fix Pins button created on Combined Bags")
-    assertTrue(ns.BagLockButton.backpackFixBtn ~= nil, "Standalone Fix Pins button created on Backpack")
-    local fixBtn = ns.BagLockButton.combinedFixBtn
-    assertEq(fixBtn.icon:GetTexture(), ns.Constants.ICONS.REPOSITION, "Fix Pins button uses Reposition.tga icon")
-
-    -- Pin item 3001 at Bag 0 Slot 1, then move it to Slot 7 -> Fix Pins button shows count "1" and restores it on click!
-    state.bags = { [0] = { [1] = { itemID = 3001, stackCount = 1 } } }
-    state.bagSizes = { [0] = 16 }
-    ns.Database.LockItem(3001, "equipment", nil, "ACCOUNT")
-    ns.PositionLock.PinSlot(0, 1, false)
-    ns.BagLockButton.Update()
-    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden when all pins are in place")
-    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button is compact 22px when idle")
-
-    -- Displace pinned sword to slot 7
-    state.bags[0][7] = state.bags[0][1]
-    state.bags[0][1] = nil
-    ns.BagLockButton.Update()
-    assertTrue(fixBtn.countText:IsShown(), "Fix Pins count shown when pinned item is misplaced")
-    assertEq(fixBtn.countText:GetText(), "1", "Fix Pins button displays misplaced count 1")
-    assertTrue(fixBtn:GetWidth() >= 32, "Fix Pins button expands to fit count badge")
-
-    -- Click Fix Pins button -> restores sword to Bag 0 Slot 1 and clears badge!
-    fixBtn._scripts["OnClick"](fixBtn, "LeftButton")
-    assertEq(state.bags[0][1].itemID, 3001, "Clicking Bag Fix Pins button restored sword to Slot 1")
-    assertEq(state.bags[0][7], nil, "Old misplaced slot emptied")
-    assertFalse(fixBtn.countText:IsShown(), "Fix Pins count hidden again after restore")
-    assertEq(fixBtn:GetWidth(), 22, "Fix Pins button returns to 22px after restore")
-    ns.PositionLock.UnpinItem(3001)
-    ns.Database.UnlockItem(3001, "ACCOUNT")
 
     -- Restore globals & cleanup
     C_Bank = origCBank
@@ -3365,6 +3333,717 @@ do
     for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
     state.asyncMode, state.timers, state.bagSizes = false, {}, {}
     print("[PASS] Test AC: Equipping a pinned item passes its pin to the item it replaces")
+end
+
+-- Test AD: sorting the bags sends misplaced pinned items back to their slots
+do
+    state.inCombat, state.bankOpen, state.merchantOpen = false, false, false
+    state.cursor, state.spellTargeting, state.currentSpells, state.equipmentSets = nil, false, {}, {}
+    state.asyncMode, state.timers = false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origTotal, origEnum = NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    -- pins: [itemID] = { bag, slot, fromEndOffset }
+    local function Reset(sizes, types, pins, bags)
+        Unpin()
+        state.bagSizes = { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for k, v in pairs(sizes) do state.bagSizes[k] = v end
+        state.bagTypes, state.bags = types or {}, bags
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, "BAG", p[1], p[2], p[3] ~= nil, p[3])
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag] and state.bags[bag][s]
+            out[s] = it and it.itemID or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Sorted(msg, ...)
+        assertTrue(ns.BagSort.Sort(), msg)
+        for i = 1, select("#", ...) do assertEq(Layout(i - 1), (select(i, ...)), msg) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, msg .. ": nothing left to move")
+    end
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, 4 } }, { [0] = { [1] = { itemID = 3001 }, [2] = { itemID = 2001 } } })
+    Sorted("Back to an empty pinned slot", "2001 - - 3001 -")
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, 4 } }, { [0] = { [1] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    Sorted("The item in the pinned slot makes way", "2001 - - 3001 -")
+
+    Reset({ [0] = 5 }, nil, { [3001] = { 0, nil, 1 } }, { [0] = { [1] = { itemID = 3001 }, [5] = { itemID = 2001 } } })
+    Sorted("Pin counted from the end", "2001 - - - 3001")
+
+    -- The largest stack goes to the pinned slot, as Fix Pins does
+    Reset({ [0] = 5 }, nil, { [2001] = { 0, 4 } }, { [0] = {
+        [1] = { itemID = 2001, stackCount = 5 }, [2] = { itemID = 2001, stackCount = 20 } } })
+    Sorted("Largest stack", "2001 - - 2001 -")
+    assertEq(state.bags[0][4].stackCount, 20, "Largest stack is in the pinned slot")
+
+    -- Pinned items in each other's slots, in a full bag
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 1 }, [3002] = { 0, 2 }, [4001] = { 0, 3 } }, { [0] = {
+        [1] = { itemID = 3002 }, [2] = { itemID = 4001 }, [3] = { itemID = 3001 } } })
+    Sorted("Full circle of pins", "3001 3002 4001")
+
+    -- 3001 sits in the slot of 4001, which is not in the bags: 2001 must not take that slot
+    Reset({ [0] = 4 }, nil, { [3001] = { 0, 4 }, [4001] = { 0, 3 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    Sorted("Ghost Pin stays empty", "2001 - - 3001")
+    Reset({ [0] = 2 }, nil, { [3001] = { 0, 2 }, [4001] = { 0, 1 } }, { [0] = {
+        [1] = { itemID = 3001 }, [2] = { itemID = 2001 } } })
+    Sorted("No room to respect both pins", "3001 2001")
+
+    -- The occupant does not fit the herb bag the pinned herb comes from
+    Reset({ [0] = 3, [1] = 2 }, { [1] = 32 }, { [2002] = { 0, 3 } }, {
+        [0] = { [3] = { itemID = 4001 } }, [1] = { [1] = { itemID = 2002 } } })
+    Sorted("Occupant goes to a free slot that accepts it", "4001 - 2002", "- -")
+
+    Reset({ [0] = 4, [1] = 2 }, { [1] = 32 }, { [2002] = { 0, 3 }, [3002] = { 0, 1 } }, {
+        [0] = { [3] = { itemID = 4001 } }, [1] = { [1] = { itemID = 2002 } } })
+    Sorted("The free slot is not one reserved for another item", "- 4001 2002 -", "- -")
+    Reset({ [0] = 2, [1] = 2 }, { [1] = 32 }, { [3001] = { 1, 1 } }, { [0] = { [1] = { itemID = 3001 } }, [1] = {} })
+    Sorted("Pin in a bag that no longer accepts the item", "3001 -", "- -")
+
+    -- The Reagent Bag and bags excluded from clean-up are left alone, whichever end the pin is on
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = { BagIndex = { ReagentBag = 5 }, BagSlotFlags = { DisableAutoSort = 1 } }
+    local origFlag = C_Container.GetBagSlotFlag
+    C_Container.GetBagSlotFlag = function(bag) return bag == 1 end
+    for _, bag in ipairs({ 1, 5 }) do
+        Reset({ [0] = 2, [bag] = 2 }, nil, { [2001] = { bag, 2 } }, { [0] = { [1] = { itemID = 2001 } }, [bag] = {} })
+        Sorted("Pin in ignored bag " .. bag, "2001 -")
+        assertEq(Layout(bag), "- -", "Nothing goes in")
+        Reset({ [0] = 2, [bag] = 2 }, nil, { [2001] = { 0, 2 } }, { [0] = {}, [bag] = { [1] = { itemID = 2001 } } })
+        Sorted("Item in ignored bag " .. bag, "- -")
+        assertEq(Layout(bag), "2001 -", "Nothing comes out")
+    end
+    C_Container.GetBagSlotFlag, NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum = origFlag, origTotal, origEnum
+
+    -- Slots locked by the server, at either end, are left alone
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 3 } }, { [0] = { [1] = { itemID = 3001, isLocked = true } } })
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Locked source")
+    Reset({ [0] = 3 }, nil, { [3001] = { 0, 3 } }, { [0] = {
+        [1] = { itemID = 3001 }, [3] = { itemID = 2001, isLocked = true } } })
+    assertEq(#ns.BagSort.BuildPlan(), 0, "Locked pinned slot")
+
+    -- Unpinned while the sort runs: the slot is no longer a target
+    state.asyncMode = true
+    local origBatch = ns.BagSort._batchSize
+    ns.BagSort._batchSize = 1
+    Reset({ [0] = 6 }, nil, { [3001] = { 0, 5 }, [3002] = { 0, 6 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 3002 } } })
+    ns.BagSort.Sort()
+    ns.Database.ClearPinnedSlot(3002)
+    FlushTimers()
+    assertFalse(ns.BagSort.isSorting, "Sort finished")
+    assertEq(Layout(0), "3002 - - - 3001 -", "Unpinned item is sorted instead")
+
+    -- Combat stops it
+    Reset({ [0] = 6 }, nil, { [3001] = { 0, 5 }, [3002] = { 0, 6 } }, { [0] = {
+        [3] = { itemID = 3001 }, [4] = { itemID = 3002 } } })
+    ns.BagSort.Sort()
+    state.inCombat = true
+    FlushTimers()
+    assertEq(Layout(0), "- - - 3002 3001 -", "Nothing moves in combat")
+    state.inCombat = false
+    ns.BagSort._batchSize, state.asyncMode, state.timers = origBatch, false, {}
+
+    -- Randomized: pins win, nothing is lost, foreign items stay out of the herb bag, and it settles
+    math.randomseed(7)
+    local ids = { 1001, 2001, 2002, 2003, 3001, 3002, 4001, 5001, 6001 }
+    for _ = 1, 500 do
+        local fill, bags, total = math.random(), { [0] = {}, [1] = {}, [2] = {} }, {}
+        local sizes, pins, used = { [0] = 8, [1] = 6, [2] = 4 }, {}, {}
+        for bag = 0, 2 do
+            for s = 1, sizes[bag] do
+                if math.random() < fill then
+                    local id = bag == 2 and (math.random() < 0.5 and 2002 or 2003) or ids[math.random(#ids)]
+                    local n = math.random((state.items[id] and state.items[id].maxStack) or 20)
+                    bags[bag][s] = { itemID = id, stackCount = n }
+                    total[id] = (total[id] or 0) + n
+                end
+            end
+        end
+        for _, id in ipairs({ 2002, 3001, 3002, 4001, 5001 }) do
+            local bag = math.random(0, id == 2002 and 2 or 1)
+            local s = math.random(sizes[bag])
+            if not used[bag .. ":" .. s] then
+                used[bag .. ":" .. s] = true
+                pins[id] = { bag, s }
+            end
+        end
+        Reset(sizes, { [2] = 32 }, pins, bags)
+        local empty = 0
+        for bag = 0, 1 do
+            for s = 1, sizes[bag] do
+                if not bags[bag][s] and not used[bag .. ":" .. s] then empty = empty + 1 end
+            end
+        end
+        local had = {}
+        for id in pairs(total) do had[id] = true end
+        ns.BagSort.Sort()
+        if empty >= 5 then
+            for id, p in pairs(pins) do
+                local it = state.bags[p[1]][p[2]]
+                if had[id] then assertEq(it and it.itemID, id, "Pinned item is in its slot") end
+            end
+        end
+        for bag = 0, 2 do
+            for _, it in pairs(state.bags[bag]) do
+                total[it.itemID] = total[it.itemID] - (it.stackCount or 1)
+                if bag == 2 then assertEq(state.items[it.itemID].family, 32, "Only herbs in herb bag") end
+            end
+        end
+        for id, left in pairs(total) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(), 0, "Stable after one sort")
+    end
+
+    Unpin()
+    state.bags, state.bagSizes, state.bagTypes = {}, {}, {}
+    print("[PASS] Test AD: Sorting sends misplaced pinned items back to their slots")
+end
+
+-- Test AE: our button covers the bank clean-up button and sorts the bank around its pins
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origEnum, origHook, origTooltip, origBank, origSlots = Enum, hooksecurefunc, GameTooltip, C_Bank, state.purchasedBankSlots
+    state.purchasedBankSlots = 1
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    local function Reset(pins, bags, types)
+        Unpin()
+        state.bagSizes = { [0] = 3, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [-1] = 4, [5] = 3 }
+        state.bagTypes = types or {}
+        state.bags = { [0] = bags[0] or {}, [-1] = bags[-1] or {}, [5] = bags[5] or {} }
+        state.bankOpen = true
+        ns.BankMove.OnBankOpened()
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, p[1] >= 0 and p[1] < 5 and "BAG" or "BANK", p[1], p[2], false)
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag][s]
+            out[s] = it and it.itemID or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Bank() return Layout(-1) .. " / " .. Layout(5) end
+
+    -- Pins go back, a Ghost Pin stays empty, the bags do not change
+    Reset({ [3001] = { 5, 2 }, [5001] = { -1, 1 }, [6001] = { 0, 1 } }, {
+        [0] = { [3] = { itemID = 6001 } },
+        [-1] = { [3] = { itemID = 3001 }, [4] = { itemID = 2001 } },
+        [5] = { [2] = { itemID = 1001 }, [3] = { itemID = 4001 } },
+    })
+    assertTrue(ns.BagSort.Sort("BANK"), "Bank sort runs")
+    assertEq(Bank(), "- 4001 2001 1001 / - 3001 -", "Bank sorted around its pins, across bank bags")
+    assertEq(Layout(0), "- - 6001", "Bags are not changed, not even misplaced pins")
+    assertEq(#ns.BagSort.BuildPlan(nil, "BANK"), 0, "A sorted bank needs no moves")
+    local before = Bank()
+    ns.BagSort.Sort()
+    assertEq(Layout(0), "6001 - -", "Bag sort still returns the bag pin")
+    assertEq(Bank(), before, "Bag sort does not change the bank")
+
+    -- Items to sell last is a setting for the bags
+    local S = ns.db.settings
+    S.sortSellLast = true
+    Reset({}, { [-1] = { [3] = { itemID = 1001 }, [4] = { itemID = 2001 } } })
+    ns.BagSort.Sort("BANK")
+    assertEq(Bank(), "2001 1001 - - / - - -", "Greys are not sent to the last bank slots")
+    S.sortSellLast = false
+
+    -- Profession bank bag
+    Reset({}, { [-1] = { [1] = { itemID = 2002 }, [2] = { itemID = 4001 } } }, { [5] = 32 })
+    ns.BagSort.Sort("BANK")
+    assertEq(Bank(), "4001 - - - / 2002 - -", "Herbs go to the herb bank bag")
+
+    -- Refusals, and the bank closing halfway
+    Reset({}, { [-1] = { [3] = { itemID = 2001 } } })
+    state.inCombat = true
+    assertFalse(ns.BagSort.Sort("BANK"), "Refuses in combat")
+    state.inCombat = false
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    assertFalse(ns.BagSort.Sort("BANK"), "Refuses with the bank closed")
+    assertEq(Bank(), "- - 2001 - / - - -", "Nothing moved")
+    local origBatch = ns.BagSort._batchSize
+    ns.BagSort._batchSize, state.asyncMode = 1, true
+    Reset({}, { [-1] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    ns.BagSort.Sort("BANK")
+    before = Bank()
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    FlushTimers()
+    assertFalse(ns.BagSort.isSorting, "Stops when the bank closes")
+    assertEq(Bank(), before, "No moves after the bank closes")
+    -- Waits for a locked bank slot
+    Reset({}, { [-1] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    ns.BagSort.Sort("BANK")
+    for s = 1, 4 do if state.bags[-1][s] then state.bags[-1][s].isLocked = true end end
+    before = Bank()
+    FlushTimers(5)
+    assertTrue(ns.BagSort.isSorting, "Still waiting")
+    assertEq(Bank(), before, "Locked bank slots are not touched")
+    for s = 1, 4 do if state.bags[-1][s] then state.bags[-1][s].isLocked = nil end end
+    FlushTimers()
+    assertEq(Bank(), "4001 2001 - - / - - -", "Finishes once they unlock")
+    ns.BagSort._batchSize, state.asyncMode, state.timers = origBatch, false, {}
+
+    -- The cover: sorts the bank, and steps aside for the Warband bank
+    Enum = { BankType = { Character = 0, Account = 2 } }
+    local hooks, bankType = {}, 0
+    hooksecurefunc = function(tbl, name, fn) if tbl == BankPanel then hooks[name] = fn end end
+    BankPanel = NewWidget()
+    BankPanel.AutoSortButton = NewWidget()
+    BankPanel.GetActiveBankType = function() return bankType end
+    BankPanel.SetBankType = function() end
+    Reset({ [3001] = { 5, 2 } }, { [-1] = { [3] = { itemID = 3001 }, [4] = { itemID = 2001 } } })
+    ns.BankButton.OnBankOpened()
+    local cover = ns.BagSortButton.bankCover
+    assertTrue(cover ~= nil and cover:IsShown(), "Cover shown on the character bank")
+    cover._scripts.OnClick(cover, "RightButton")
+    assertEq(Bank(), "- - 3001 2001 / - - -", "Right-click does nothing")
+    cover._scripts.OnClick(cover, "LeftButton")
+    assertEq(Bank(), "2001 - - - / - 3001 -", "Click sorts the bank and returns the pin")
+    local line
+    GameTooltip = setmetatable({ AddLine = function(_, text) line = text end }, {
+        __index = function() return function() end end,
+    })
+    cover._scripts.OnEnter(cover)
+    assertEq(line, ns.L.BANK_SORT_TOOLTIP_DESC, "Bank tooltip")
+    GameTooltip = origTooltip
+    bankType = 2
+    hooks.SetBankType()
+    assertFalse(cover:IsShown(), "Cover hidden on the Warband bank")
+    bankType = 0
+    hooks.SetBankType()
+    assertTrue(cover:IsShown(), "Cover back on the character bank")
+    ns.BankButton.OnBankOpened()
+    assertTrue(ns.BagSortButton.bankCover == cover, "Only one cover")
+
+    state.bags[-1] = { [4] = { itemID = 2001 } }
+    SlashCmdList["LOCKINVENTORY"]("sort bank")
+    assertEq(Layout(-1), "2001 - - -", "/li sort bank")
+
+    -- Bank tabs: their filters come from the tab data
+    Enum = { BankType = { Character = 0, Account = 2 }, BagIndex = { CharacterBankTab_1 = 6, CharacterBankTab_2 = 7 },
+        BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4 } }
+    local flags = { 0, 2 }
+    C_Bank = { FetchPurchasedBankTabData = function()
+        return { { ID = 6, name = "A", depositFlags = flags[1] }, { ID = 7, name = "B", depositFlags = flags[2] } }
+    end }
+    local function Tabs()
+        Reset({}, {})
+        state.bagSizes[-1], state.bagSizes[5], state.bagSizes[6], state.bagSizes[7] = 0, 0, 3, 3
+        state.bags[6] = { [2] = { itemID = 3001 }, [3] = { itemID = 2001 } }
+        state.bags[7] = {}
+        ns.BagSort.Sort("BANK")
+        return Layout(6) .. " / " .. Layout(7)
+    end
+    assertEq(Tabs(), "2001 - - / 3001 - -", "Equipment goes to the equipment tab")
+    flags = { 1, 2 }
+    assertEq(Tabs(), "- 3001 2001 / - - -", "A tab excluded from clean-up is left alone")
+
+    Unpin()
+    Enum, hooksecurefunc, C_Bank, BankPanel, state.purchasedBankSlots = origEnum, origHook, origBank, nil, origSlots
+    ns.BankButton.OnBankClosed()
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AE: Bank clean-up button sorts the bank around its pins (cover, Warband bank, tabs, safety stops)")
+end
+
+-- Test AF: with the bank open, a sort first brings the items found in both places to its side
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    local origEnum, origTotal, origSlots, origFlag = Enum, NUM_TOTAL_EQUIPPED_BAG_SLOTS, state.purchasedBankSlots, C_Container.GetBagSlotFlag
+    state.purchasedBankSlots = 1
+
+    local function Unpin()
+        for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    end
+    local function Reset(pins, bags)
+        Unpin()
+        state.bagSizes = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [-1] = 5 }
+        state.bagTypes, state.bags = {}, { [0] = bags[0] or {}, [-1] = bags[-1] or {} }
+        state.bankOpen = true
+        ns.BankMove.OnBankOpened()
+        for id, p in pairs(pins) do
+            ns.Database.SetPinnedSlot(id, p[1] == -1 and "BANK" or "BAG", p[1], p[2], false)
+        end
+        ns.PositionLock.RebuildIndex()
+    end
+    local function Layout(bag)
+        local out = {}
+        for s = 1, state.bagSizes[bag] do
+            local it = state.bags[bag] and state.bags[bag][s]
+            out[s] = it and (it.itemID .. "x" .. (it.stackCount or 1)) or "-"
+        end
+        return table.concat(out, " ")
+    end
+    local function Both() return Layout(0) .. " / " .. Layout(-1) end
+    local function Shared()
+        return {
+            [0] = { [1] = { itemID = 6001 }, [3] = { itemID = 2001, stackCount = 5 } },
+            [-1] = { [2] = { itemID = 4001 }, [5] = { itemID = 2001, stackCount = 10 } },
+        }
+    end
+
+    -- The filter and mode chosen on the bank bar do not matter
+    ns.BankMove.SetTransferMode("ALL_ITEMS")
+    ns.BankMove.SetSelectedPlayerBag("BAG_1")
+    Reset({}, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - - - / 4001x1 2001x15 - - -", "Bank sort takes the matching item from the bags")
+    Reset({}, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x15 - - / - 4001x1 - - -", "Bag sort takes the matching item from the bank")
+    ns.BankMove.SetTransferMode("MATCH")
+    ns.BankMove.SetSelectedPlayerBag("ALL")
+
+    Reset({}, Shared())
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Bank closed: only the bags are sorted")
+
+    -- Pinned stacks stay on their side, in place or not
+    Reset({ [2001] = { 0, 3 } }, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - 2001x5 - / 4001x1 2001x10 - - -", "Item in its bag slot is not deposited")
+    Reset({ [2001] = { 0, 4 } }, Shared())
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "6001x1 - 2001x5 - / 4001x1 2001x10 - - -", "Bag pin out of place is not deposited")
+    Reset({ [2001] = { -1, 5 } }, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Item in its bank slot is not taken")
+    Reset({ [2001] = { -1, 1 } }, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "Bank pin out of place is not taken")
+
+    -- No room: what does not fit stays, and the sort still runs
+    Reset({}, { [0] = { [2] = { itemID = 3001 } }, [-1] = { [1] = { itemID = 4001 }, [2] = { itemID = 3001 } } })
+    state.bagSizes[-1] = 2
+    ns.BagSort.Sort("BANK")
+    assertEq(Both(), "- 3001x1 - - / 3001x1 4001x1", "Full bank")
+
+    -- Ignored bags take no part, on either side
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = { BagIndex = { ReagentBag = 5, BankBag_1 = 6 }, BagSlotFlags = { DisableAutoSort = 1 } }
+    C_Container.GetBagSlotFlag = function(bag) return bag == 1 end
+    for _, bag in ipairs({ 5, 1 }) do
+        Reset({}, { [-1] = { [2] = { itemID = 2001, stackCount = 10 } } })
+        state.bagSizes[bag], state.bags[bag] = 2, { [2] = { itemID = 2001, stackCount = 5 } }
+        ns.BagSort.Sort("BANK")
+        assertEq(Layout(bag) .. " / " .. Layout(-1), "- 2001x5 / 2001x10 - - - -", "Nothing leaves ignored bag " .. bag)
+        ns.BagSort.Sort()
+        assertEq(Layout(bag) .. " / " .. Layout(-1), "- 2001x5 / 2001x10 - - - -", "An item only in ignored bag " .. bag .. " does not match")
+        state.bags[0] = { [1] = { itemID = 2001, stackCount = 1 } }
+        ns.BagSort.Sort()
+        assertEq(Layout(bag) .. " / " .. Layout(0), "- 2001x5 / 2001x11 - - -", "Nothing goes into ignored bag " .. bag)
+    end
+    C_Container.GetBagSlotFlag, NUM_TOTAL_EQUIPPED_BAG_SLOTS, Enum = origFlag, origTotal, origEnum
+
+    -- Warband bank on screen: the bag sort leaves the bank alone
+    Enum = { BankType = { Character = 0, Account = 2 } }
+    BankPanel = { GetActiveBankType = function() return 2 end }
+    Reset({}, Shared())
+    ns.BagSort.Sort()
+    assertEq(Both(), "6001x1 2001x5 - - / - 4001x1 - - 2001x10", "No transfer while the Warband bank is shown")
+    BankPanel, Enum = nil, origEnum
+
+    -- Async: waits for the transfer to settle, refuses a second sort, and stops for combat and spells
+    state.asyncMode = true
+    local function Begin()
+        FlushTimers()
+        Reset({}, Shared())
+        state.bags[0][4] = { itemID = 4001, stackCount = 2 }
+        assertTrue(ns.BagSort.Sort("BANK"), "Started")
+        assertTrue(ns.BankMove.isMoving, "Transfer runs first")
+    end
+    Begin()
+    assertFalse(ns.BagSort.Sort("BANK"), "Second sort refused during the transfer")
+    assertFalse(ns.BagSort.Sort(), "Bag sort refused too")
+    state.bags[-1][5].isLocked = true -- the server has not confirmed the first move yet
+    FlushTimers(1)
+    local before = Layout(-1)
+    FlushTimers(8)
+    assertEq(Layout(-1), before, "Sort waits while the server settles")
+    state.bags[-1][5].isLocked = nil
+    FlushTimers()
+    assertEq(Both(), "6001x1 - - - / 4001x3 2001x15 - - -", "Then sorts")
+    assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Finished")
+
+    for _, stop in ipairs({ "inCombat", "spellTargeting" }) do
+        Begin()
+        before = Both()
+        state[stop] = true
+        FlushTimers()
+        assertEq(Both(), before, "Stops for " .. stop)
+        state[stop] = false
+        FlushTimers()
+        assertEq(Both(), before, "And does not resume after " .. stop)
+        assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after " .. stop)
+    end
+
+    Begin()
+    state.bankOpen = false
+    ns.BankMove.OnBankClosed()
+    before = Both()
+    FlushTimers()
+    assertEq(Both(), before, "Stops when the bank closes")
+    assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after the bank closes")
+
+    -- The bags could still be sorted without the bank, but the sort was interrupted (BSORT-10)
+    for _, settling in ipairs({ false, true }) do
+        FlushTimers()
+        Reset({}, { [0] = { [2] = { itemID = 6001 }, [4] = { itemID = 2001, stackCount = 5 } },
+            [-1] = { [1] = { itemID = 2001, stackCount = 10 }, [2] = { itemID = 6001 } } })
+        assertTrue(ns.BagSort.Sort(), "Bag sort started")
+        if settling then
+            state.bags[0][4].isLocked = true -- both moves are sent, and the first is not confirmed yet
+            FlushTimers(1)
+            assertEq(state.bags[-1][2], nil, "Last move sent")
+        end
+        assertTrue(ns.BankMove.isMoving, "Transfer running, settling=" .. tostring(settling))
+        state.bankOpen = false
+        ns.BankMove.OnBankClosed()
+        before = Layout(0)
+        state.bags[0][4].isLocked = nil
+        FlushTimers()
+        assertEq(Layout(0), before, "Bag sort does not run after the bank closes, settling=" .. tostring(settling))
+        assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Bag sort idle after the bank closes")
+    end
+    state.asyncMode, state.timers = false, {}
+
+    -- Randomized, both directions: nothing lost, pinned slots kept, nothing left to sort
+    math.randomseed(11)
+    local ids = { 1001, 2001, 2002, 3001, 4001, 6001 }
+    for round = 1, 400 do
+        local bags, total, pins = { [0] = {}, [-1] = {} }, {}, {}
+        for _, bag in ipairs({ 0, -1 }) do
+            for s = 1, bag == 0 and 12 or 14 do
+                if math.random() < 0.6 then
+                    local id = ids[math.random(#ids)]
+                    local n = math.random((state.items[id] and state.items[id].maxStack) or 20)
+                    bags[bag][s] = { itemID = id, stackCount = n }
+                    total[id] = (total[id] or 0) + n
+                    if math.random() < 0.15 then pins[id] = { bag, s } end
+                end
+            end
+        end
+        Reset(pins, bags)
+        state.bagSizes[0], state.bagSizes[-1] = 12, 14
+        local scope = round % 2 == 0 and "BANK" or "BAG"
+        ns.BagSort.Sort(scope)
+        for id, p in pairs(pins) do
+            local it = state.bags[p[1]][p[2]]
+            assertEq(it and it.itemID, id, "Pinned item still in its slot")
+        end
+        for _, bag in ipairs({ 0, -1 }) do
+            for _, it in pairs(state.bags[bag]) do total[it.itemID] = total[it.itemID] - (it.stackCount or 1) end
+        end
+        for id, left in pairs(total) do assertEq(left, 0, "No units lost: " .. id) end
+        assertEq(#ns.BagSort.BuildPlan(nil, scope), 0, "Stable after one sort")
+    end
+
+    Unpin()
+    state.purchasedBankSlots = origSlots
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AF: Sorting with the bank open brings matching items to the sorted side")
+end
+
+-- Test AG: slots show only their icons, with no colored frame over the item
+do
+    state.inCombat, state.merchantOpen, state.bankOpen, state.spellTargeting = false, false, false, false
+    state.equipmentSets, state.bagTypes = {}, {}
+    ns.Guards.SetBypassMode("NONE")
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    for _, id in ipairs({ 2001, 3001, 4001, 6001 }) do
+        while ns.Database.UnlockItem(id) do end
+        while ns.Database.RemoveAutoSellItem(id) do end
+    end
+    state.bagSizes = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+    state.bags = { [0] = { { itemID = 2001 }, { itemID = 3001 }, { itemID = 4001 }, { itemID = 6001 }, { itemID = 3002 } } }
+    ns.Database.LockItem(2001)
+    ns.PositionLock.PinSlot(0, 2)
+    ns.Database.LockItem(4001)
+    ns.PositionLock.PinSlot(0, 3)
+    ns.Database.AddAutoSellItem(6001)
+    ns.PositionLock.PinSlot(0, 5)
+    state.bags[0][5] = nil
+
+    -- Records every texture of the badge, the first frame created on a slot
+    local origCreateFrame = CreateFrame
+    local function ShownTextures(slot)
+        local frames = {}
+        CreateFrame = function()
+            local frame, textures = NewWidget(), {}
+            frame.CreateTexture = function()
+                local tex = NewWidget()
+                table.insert(textures, tex)
+                return tex
+            end
+            table.insert(frames, textures)
+            return frame
+        end
+        local btn = NewWidget()
+        btn.GetBagID = function() return 0 end
+        btn.GetSlotIndex = function() return slot end
+        ns.BagOverlays.UpdateButton(btn, {}, false)
+        CreateFrame = origCreateFrame
+        local out = {}
+        for _, tex in ipairs(frames[1]) do
+            if tex:IsShown() then table.insert(out, tostring(tex:GetTexture())) end
+        end
+        table.sort(out)
+        return table.concat(out, " + ")
+    end
+    local ICONS = ns.Constants.ICONS
+    local function Icons(...)
+        local out = { ... }
+        for i = 1, #out do out[i] = tostring(out[i]) end
+        table.sort(out)
+        return table.concat(out, " + ")
+    end
+    assertEq(ShownTextures(1), Icons(ICONS.LOCK), "Lock only")
+    assertEq(ShownTextures(2), Icons(ICONS.PIN), "Pin only")
+    assertEq(ShownTextures(3), Icons(ICONS.LOCK, ICONS.PIN), "Lock and pin")
+    assertEq(ShownTextures(4), Icons(ICONS.AUTOSELL), "Auto-Sell")
+    assertEq(ShownTextures(5), Icons(ns.Api.GetItemNameAndLink(3002).icon, ICONS.PIN), "Ghost Pin")
+
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    ns.Database.UnlockItem(2001)
+    ns.Database.UnlockItem(4001)
+    ns.Database.RemoveAutoSellItem(6001)
+    state.bags, state.bagSizes = {}, {}
+    print("[PASS] Test AG: Slots show only their icons, without colored frames")
+end
+
+-- Test AH: WoW: Forever bank (tabs only, -1 is the Keyring, tabs hold bags) and moves the game refuses
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    local origEnum, origBank, origTotal, origWarn = Enum, C_Bank, NUM_TOTAL_EQUIPPED_BAG_SLOTS, ns.Warn
+    local origPickup, origFree = C_Container.PickupContainerItem, C_Container.GetContainerNumFreeSlots
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = {
+        BagIndex = { Characterbanktab = -2, Keyring = -1, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8 },
+        BankType = { Character = 0, Account = 2 },
+    }
+    C_Bank = { FetchPurchasedBankTabData = function()
+        return { { ID = 6, name = "", depositFlags = 0 }, { ID = 7, name = "", depositFlags = 0 }, { ID = 8, name = "", depositFlags = 0 } }
+    end }
+    state.items[7001] = { name = "Herb Pouch", link = "|Hitem:7001|h[Herb Pouch]|h", quality = 1, classID = 1, subClassID = 2, family = 32, maxStack = 1, sellPrice = 1 }
+    state.items[7002] = { name = "Reagent Pouch", link = "|Hitem:7002|h[Reagent Pouch]|h", quality = 1, classID = 1, subClassID = 11, family = 0, maxStack = 1, sellPrice = 1 }
+
+    -- What the game does: the Keyring takes nothing here, and tab 2 takes what `accepts` allows
+    local errors, serverSide, accepts = 0, false, nil
+    C_Container.PickupContainerItem = function(bag, slot)
+        local cur = state.cursor
+        if cur and (bag == -1 or (bag == 7 and accepts and not accepts(cur[2]))) and not (cur[5] == bag and cur[6] == slot) then
+            errors = errors + 1
+            if serverSide then state.cursor = nil end
+            return
+        end
+        return origPickup(bag, slot)
+    end
+    local function Reset(bags, bagItem)
+        state.bagSizes = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0, [-1] = 4, [-2] = 3, [6] = 4, [7] = 2, [8] = 2 }
+        state.bagTypes = {}
+        state.bags = { [0] = bags[0] or {}, [-1] = {}, [-2] = { [2] = bagItem and { itemID = bagItem } or nil },
+            [6] = bags[6] or {}, [7] = bags[7] or {}, [8] = bags[8] or {} }
+        state.bankOpen, errors = true, 0
+        ns.BankMove.OnBankOpened()
+    end
+    local function Layout(...)
+        local out = {}
+        for _, bag in ipairs({ ... }) do
+            local row = {}
+            for s = 1, state.bagSizes[bag] do
+                row[s] = state.bags[bag][s] and state.bags[bag][s].itemID or "-"
+            end
+            table.insert(out, table.concat(row, " "))
+        end
+        return table.concat(out, " / ")
+    end
+
+    -- The Keyring is not part of the bank
+    Reset({ [6] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    assertEq(ns.Api.GetBankContainerID(), nil, "No main bank on this client")
+    assertFalse(ns.Api.IsBankBagID(-1), "The Keyring is not a bank bag")
+    assertTrue(ns.Api.IsBankBagID(6), "Tabs are bank bags")
+    assertEq(#ns.Api.GetBankContainers(), 3, "Only the tabs are listed")
+    ns.BagSort.Sort("BANK")
+    assertEq(Layout(6, 7, 8), "4001 2001 - - / - - / - -", "Bank sorted inside the tabs")
+    assertEq(errors, 0, "Nothing is sent to the Keyring")
+    state.bags[-1][1] = { itemID = 2001 }
+    assertFalse((ns.PositionLock.PinSlot(-1, 1)), "Keyring slots cannot be pinned")
+    ns.db.settings.bankSelectedTarget = "MAIN"
+    assertEq(ns.BankMove.GetSelectedTarget(), "ALL", "Saved Main Bank filter falls back to all")
+    ns.db.settings.bankSelectedTarget = "ALL"
+
+    -- Herb bag in tab 2, with no type reported by the client: only herbs go in, not even another herb bag
+    accepts = function(id) return id == 2002 or id == 2003 end
+    Reset({ [6] = { [1] = { itemID = 2002 }, [2] = { itemID = 7001 }, [3] = { itemID = 4001 } }, [7] = {} }, 7001)
+    ns.BagSort.Sort("BANK")
+    assertEq(errors, 0, "No refused moves with a herb bag in the bank")
+    assertEq(Layout(7), "2002 -", "Herb goes to the herb bag")
+    assertTrue(Layout(6):find("7001") ~= nil, "The spare herb bag stays in a general tab")
+
+    -- Reagent bag in tab 2: left alone, as in the bags
+    accepts = function() return false end
+    Reset({ [6] = { [1] = { itemID = 1001 }, [2] = { itemID = 3001 }, [3] = { itemID = 4001 }, [4] = { itemID = 5001 } },
+        [7] = { [2] = { itemID = 2001 } }, [8] = { [1] = { itemID = 6001 } } }, 7002)
+    ns.BagSort.Sort("BANK")
+    assertEq(errors, 0, "No refused moves with a reagent bag in the bank")
+    assertEq(Layout(7), "- 2001", "Reagent bag in the bank is not touched")
+
+    -- A bag the addon knows nothing about: one refusal, then it is left out and the rest is sorted
+    local warned
+    ns.Warn = function(fmt, ...) warned = fmt end
+    for _, server in ipairs({ false, true }) do
+        serverSide, warned = server, nil
+        Reset({ [6] = { [1] = { itemID = 1001 }, [2] = { itemID = 2001 }, [3] = { itemID = 3001 }, [4] = { itemID = 4001 } },
+            [7] = {}, [8] = { [1] = { itemID = 5001 }, [2] = { itemID = 3002 } } })
+        ns.BagSort.Sort("BANK")
+        -- Refused by the server, moves of the same batch may already be on their way
+        assertTrue(errors >= 1 and errors <= (server and 3 or 1), "Refused moves are not repeated, server=" .. tostring(server) .. ", errors=" .. errors)
+        assertEq(Layout(6, 7, 8), "3001 3002 4001 2001 / - - / 5001 1001", "The other tabs are sorted")
+        assertEq(warned, ns.L.SORT_REFUSED, "The player is told")
+        assertFalse(ns.BagSort.isSorting, "Sort finished")
+    end
+    -- And in the transfer before the sort
+    serverSide = false
+    Reset({ [0] = { [1] = { itemID = 2001, stackCount = 20 }, [2] = { itemID = 2001, stackCount = 20 }, [3] = { itemID = 2001, stackCount = 20 } },
+        [7] = { [1] = { itemID = 2001, stackCount = 20 } }, [6] = {} })
+    state.bagSizes[7] = 6
+    ns.BagSort.Sort("BANK")
+    assertTrue(errors <= 2, "The transfer stops sending items to a bag that refuses them")
+
+    C_Container.PickupContainerItem, C_Container.GetContainerNumFreeSlots, ns.Warn = origPickup, origFree, origWarn
+    Enum, C_Bank, NUM_TOTAL_EQUIPPED_BAG_SLOTS = origEnum, origBank, origTotal
+    state.items[7001], state.items[7002] = nil, nil
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AH: Forever bank tabs, Keyring, bags in the bank, and moves the game refuses")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

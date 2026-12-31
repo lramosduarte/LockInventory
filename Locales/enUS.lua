@@ -111,8 +111,6 @@ ns.RegisterLocale("enUS", "English (US)", {
     BYPASS_MENU_UNLOCK_ALL = "Unlock: All (General)",
     BYPASS_MENU_UNLOCK_QUEST = "Unlock: Quests",
     BYPASS_MENU_UNLOCK_PROTECTED = "Unlock: Protected",
-    BYPASS_MENU_FIX_PINS = "Fix Pinned Positions",
-    BYPASS_MENU_FIX_PINS_COUNT = "Fix Pinned Positions (%d)",
     BYPASS_MENU_OPEN_CONFIG = "Open Lock Inventory",
 
     -- Position Lock (Pins)
@@ -127,16 +125,9 @@ ns.RegisterLocale("enUS", "English (US)", {
     PIN_CLEARED_CHAT = "Cleared position pin for %s.",
     PIN_NOT_IN_BAGS = "Could not pin %s: item not found in open bags or bank.",
     BAGANATOR_PIN_LABEL = "Lock Inventory: Pin",
-    PIN_FIX_BTN = "Fix Pins",
-    PIN_FIX_BTN_COUNT = "Pins (%d)",
     PIN_FIX_DONE = "Restored %d pinned item position(s).",
     PIN_FIX_NONE = "All pinned items are already in their pinned slots.",
     PIN_FIX_COMBAT = "Cannot restore pinned positions during combat.",
-    PIN_FIX_TOOLTIP_TITLE = "Lock Inventory — Fix Pinned Positions",
-    PIN_FIX_TOOLTIP_ALL_OK = "All pinned items are in their exact slots.",
-    PIN_FIX_TOOLTIP_COUNT = "%d pinned item(s) out of position:",
-    PIN_FIX_TOOLTIP_HINT = "Left-Click: Restore Bags & Bank pins  |  Right-Click: Bank pins only",
-    BAG_FIX_PINS_TOOLTIP_HINT = "Click: Restore misplaced pinned items back to their pinned slots.",
 
     -- Bag Sort
     SORT_BTN = "Sort",
@@ -145,8 +136,15 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_COMBAT = "Cannot sort bags during combat.",
     SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
+    SORT_REFUSED = "The game refused to put %s in one of the bags, so that bag was left out of the sort.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
-    SORT_TOOLTIP_DESC = "Sorts your bags. Pinned items stay in their slots. Locked items can move, but stay protected from sale.",
+    SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale. With the bank open, items you have in both places come to your bags first.",
+    BANK_SORT_DONE = "Bank sorted (%d move(s)).",
+    BANK_SORT_NONE = "Your bank is already sorted.",
+    BANK_SORT_COMBAT = "Cannot sort the bank during combat.",
+    BANK_SORT_STOPPED = "Bank sort stopped before finishing. Try again in a moment.",
+    BANK_SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bank",
+    BANK_SORT_TOOLTIP_DESC = "Returns pinned items to their bank slots and sorts everything else in the bank. Items you have in both places go to the bank first.",
 
     -- Bank Move (Move To / Move From)
     BANK_TARGET_NONE = "None",
@@ -343,5 +341,5 @@ ns.RegisterLocale("enUS", "English (US)", {
     KEY_DISABLED = "Disabled",
 
     -- Slash help
-    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
+    SLASH_HELP = "Commands: /li (open UI) | /li sell | /li sort [bank] | /li moveto [bag] | /li movefrom [bag] | /li fixpins [bags|bank] | /li pin <item> [end] | /li bank <item> <target> | /li bypass | /li sets | /li share | /li lock | /li unlock | /li autosell",
 })

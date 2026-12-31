@@ -41,13 +41,15 @@ Never accidentally vendor, delete, or disenchant important gear, consumables, qu
 - **Position Lock / Slot Pinning (`Core/PositionLock.lua`):**
   - **Pin and Lock are independent:** a **pin** (pushpin, bottom-left) keeps an item in its slot; a **lock** (padlock, top-left) keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
   - Pin any item to a specific **Bag** or **Bank** slot (`Ctrl + Shift + Left Click` by default, in `/li → Pinned`, or via `/li pin <item> [end]`), including **From-End** pinning so items stay anchored to the end of your bags when upgrading bag sizes.
-  - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves until you unpin the item, even during a temporary unlock, so unpin it (or turn off **Block accidental dragging of pinned slots** in Settings) before dragging it out to destroy it or onto a vendor; **Fix Pins** restores misplaced pinned items back to their slots in one click. A pinned item that you equip goes back to its pinned slot when you unequip it (after combat, if you are fighting). If equipping it puts the item it replaces in the pinned slot, the pin passes to that item, unless it has a pin of its own.
+  - **Ghost Pins** reserve empty pinned slots visually and protect them during bank transfers; **Soft Drag Guard** prevents accidental moves until you unpin the item, even during a temporary unlock, so unpin it (or turn off **Block accidental dragging of pinned slots** in Settings) before dragging it out to destroy it or onto a vendor; every bag or bank sort returns misplaced pinned items to their slots. A pinned item that you equip goes back to its pinned slot when you unequip it (after combat, if you are fighting). If equipping it puts the item it replaces in the pinned slot, the pin passes to that item, unless it has a pin of its own.
 - **Pin-Aware Bag Sort (`Core/BagSort.lua` & `UI/BagSortButton.lua`):**
-  - Covers Blizzard's bag clean-up button with one that sorts around pinned slots. Locked items are sorted like any other and stay protected from sale. The temporary unlock does not release pins. The Reagent Bag is left as it is.
+  - Covers Blizzard's bag clean-up button with one that returns misplaced pinned items to their slots and sorts the rest around them. Locked items are sorted like any other and stay protected from sale. The temporary unlock does not release pins. The Reagent Bag is left as it is.
   - Sorts from the first backpack slot to the last bag slot, with greys after everything else. With **Sort grey & Auto-Sell items into the last bag slots** on (Settings, off by default), greys and then items on the Auto-Sell list go to the last bag slots instead, after the empty ones. Fully protected items, items without a vendor price, and greys while selling greys is turned off sort as normal items.
+  - Also covers the bank's clean-up button, with the same rules for the bank and its pins. On the Warband bank, that button stays Blizzard's own.
+  - With the bank open, a sort first gathers the items you have in both places: sorting the bank deposits them, and sorting the bags takes them out. Pinned items stay on their side, and the Reagent Bag takes no part.
   - Blizzard's own sort is not replaced, so another addon or macro that calls `C_Container.SortBags()` directly can still move pinned items.
 - **Smart Bank Move (`Core/BankMove.lua` & `UI/BankButton.lua`):**
-  - Docks a compact **Bank Bar** onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, **Transfer Mode** (**`Match`** / **`All`** / **`Rules`**), **Bag / Bank Filter** (**All Bags** or a specific **Inventory Bag** / **Bank Bag or Tab**), and **`Fix Pins`**, complete with itemized hover previews.
+  - Docks a compact **Bank Bar** onto `BankFrame` with **`Move To (N)`**, **`Move From (N)`**, **Transfer Mode** (**`Match`** / **`All`** / **`Rules`**), and **Bag / Bank Filter** (**All Bags** or a specific **Inventory Bag** / **Bank Bag or Tab**), complete with itemized hover previews.
   - **`Match` (default):** 1-click moves all items in common between Inventory and Bank (any item type, either direction), stacking cleanly onto existing stacks first.
   - **`All`:** Move all items from a single selected Inventory/Bank bag or all bags in either direction (respecting pinned slots).
   - **`Rules`:** Routes items by per-item or category Bank Target rules, matches specialty bags, respects `minKeep` reserves (auto-splitting excess stacks), restocks Protected `minKeep` items from the bank, and handles unpurchased/full bank bags via configurable fallback (`ANY` or `SKIP`).
@@ -64,7 +66,7 @@ Protected items display a padlock icon and are safely locked while a merchant wi
 ![Protected Items in Combined Backpack](screenshots/lock.png)
 
 ### Temporary Lock / Unlock Button on Bag Window
-Left-click the padlock button in the bottom-left bar of your WoW bag to toggle a full temporary unlock (so you can destroy, sell, or disenchant protected items anytime), or right-click to choose a specific unlock scope (**All**, **Quests**, **Protected**) or run **Fix Pins**. Pinned items must be unpinned before you can drag them out.
+Left-click the padlock button in the bottom-left bar of your WoW bag to toggle a full temporary unlock (so you can destroy, sell, or disenchant protected items anytime), or right-click to choose a specific unlock scope (**All**, **Quests**, **Protected**). Pinned items must be unpinned before you can drag them out.
 
 ![Bag Lock / Unlock Button](screenshots/unlock-button-bag.png)
 
@@ -96,8 +98,9 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | **Add / Remove from Auto-Sell list** | `Shift + Alt + Left Click` |
 | **Pin / Unpin slot (Position Lock)** | `Ctrl + Shift + Left Click` |
 | **Toggle temporary protection Lock / Unlock (All)** | `Left Click` on `Locked` / `Unlocked` padlock button in Bag window |
-| **Choose unlock mode (All / Quests / Protected) or Fix Pins** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
-| **Sort bags (pinned items stay in place)** | `Left Click` on the bag clean-up (broom) button |
+| **Choose unlock mode (All / Quests / Protected)** | `Right Click` on `Locked` / `Unlocked` padlock button in Bag window |
+| **Sort bags (pinned items stay in, or return to, their slots)** | `Left Click` on the bag clean-up (broom) button |
+| **Sort bank (pinned items stay in, or return to, their slots)** | `Left Click` on the bank clean-up (broom) button |
 | **Move items To / From Bank** | `Left Click` on `Move To (N)` / `Move From (N)` on Bank bar (`Right Click` to pick target bag/options) |
 | **Sell queued items at vendor** | `Left Click` on `Sell (N)` button in Merchant window |
 | **Open Lock Inventory** | `Right Click` on Merchant `Sell (N)` button (or via Bag padlock menu) |
@@ -109,11 +112,11 @@ Toggle every protection layer, enable or disable automatic selling on vendor ope
 | :--- | :--- |
 | `/li` or `/lockinv` or `/lockinventory` | Open / close the main Lock Inventory window |
 | `/li sell` | Sell all queued items (requires an open merchant window) |
-| `/li sort` | Sort bags without moving pinned slots |
+| `/li sort [bank]` | Return misplaced pinned items to their slots and sort the rest of the bags, or of the open bank |
 | `/li moveto [bag]` | Move matching/ruled items from bags to bank (optional target: `all`, `main`, `1`–`7`) |
 | `/li movefrom [bag]` | Restock or pull items from bank to bags (optional target: `all`, `main`, `1`–`7`) |
 | `/li pin <ItemLink or ItemID> [end]` | Pin an item to its current Bag/Bank slot (optional `end` for From-End pinning) |
-| `/li fixpins [bags\|bank]` | Restore misplaced pinned items back to their pinned slots |
+| `/li fixpins [bags\|bank]` | Restore misplaced pinned items back to their pinned slots, without sorting |
 | `/li bank <ItemLink or ItemID> <target>` | Set a bank destination rule (`main`, `1`–`7`, `any`, `none`) |
 | `/li bypass [all\|quest\|protected\|off]` | Toggle or select temporary protection unlock mode anywhere |
 | `/li sets` | Force-refresh Blizzard & ItemRack Equipment Set cache |
