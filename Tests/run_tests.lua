@@ -3807,6 +3807,27 @@ do
     FlushTimers()
     assertEq(Both(), before, "Stops when the bank closes")
     assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after the bank closes")
+
+    -- The bags could still be sorted without the bank, but the sort was interrupted (BSORT-10)
+    for _, settling in ipairs({ false, true }) do
+        FlushTimers()
+        Reset({}, { [0] = { [2] = { itemID = 6001 }, [4] = { itemID = 2001, stackCount = 5 } },
+            [-1] = { [1] = { itemID = 2001, stackCount = 10 }, [2] = { itemID = 6001 } } })
+        assertTrue(ns.BagSort.Sort(), "Bag sort started")
+        if settling then
+            state.bags[0][4].isLocked = true -- both moves are sent, and the first is not confirmed yet
+            FlushTimers(1)
+            assertEq(state.bags[-1][2], nil, "Last move sent")
+        end
+        assertTrue(ns.BankMove.isMoving, "Transfer running, settling=" .. tostring(settling))
+        state.bankOpen = false
+        ns.BankMove.OnBankClosed()
+        before = Layout(0)
+        state.bags[0][4].isLocked = nil
+        FlushTimers()
+        assertEq(Layout(0), before, "Bag sort does not run after the bank closes, settling=" .. tostring(settling))
+        assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Bag sort idle after the bank closes")
+    end
     state.asyncMode, state.timers = false, {}
 
     -- Randomized, both directions: nothing lost, pinned slots kept, nothing left to sort
