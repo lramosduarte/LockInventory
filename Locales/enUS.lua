@@ -68,8 +68,6 @@ ns.RegisterLocale("enUS", "English (US)", {
     TOOLTIP_BANK_TARGET = "Bank: %s",
 
     -- Auto-Sell
-    SELL_BTN_LABEL = "Sell (%d)",
-    SELL_BTN_EMPTY = "Sell (0)",
     SELL_BTN_TAG_LIST = "|cffff8a65[List]|r ",
     SELL_BTN_TAG_JUNK = "|cff9e9e9e[Junk]|r ",
     SELL_BTN_KEEP_SUFFIX = "keep %d",

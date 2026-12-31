@@ -95,10 +95,11 @@ This document is the source of truth for how Lock Inventory must behave.
 
 - **SELL-1** The addon sells items on the Auto-Sell list and, if **Include Grey items** is on, greys.
 - **SELL-2** It never sells protected units, items without a vendor price, or greys in a bag that the game's settings exclude from junk selling.
-- **SELL-3** Selling starts when the player clicks **Sell**. Selling when a vendor opens is optional and off by default.
+- **SELL-3** Selling starts when the player clicks the sell junk button (SELL-7) or uses `/li sell`. Selling when a vendor opens is optional and off by default.
 - **SELL-4** Pieces of an equipment set cannot be added to the Auto-Sell list while set protection is on.
 - **SELL-5** A pin does not stop a sale (CORE-1). The slot then stays reserved as a Ghost Pin.
 - **SELL-6** Selling does not run in combat.
+- **SELL-7** The addon's button covers the game's sell junk button, and the vendor window has no other sell button. A click sells everything in SELL-1, by the addon's settings and protections, without the game's confirmation. The number on it counts the slots to be sold, and its tooltip lists them with the total value. It looks available whenever there is something to sell, even with no greys. Right-click opens `/li`. Where the game does not show its button, `/li sell` remains.
 
 ## 7. Bag sort
 

@@ -1,10 +1,13 @@
 local _, ns = ...
 
+-- Covers Blizzard's sell junk button so a click sells what the addon would sell: greys and the
+-- Auto-Sell list. The cover is a child of that button, so it follows it between vendors with and
+-- without repair and hides with it on the buyback tab. Blizzard's click handler is not replaced.
 local MerchantBtn = {}
 ns.MerchantButton = MerchantBtn
 
 MerchantBtn.button = nil
-MerchantBtn.preview = nil
+MerchantBtn.count = 0
 MerchantBtn._updateScheduled = false
 MerchantBtn._merchantHooksInstalled = false
 
@@ -76,19 +79,25 @@ local function ShowButtonTooltip(anchor)
     GameTooltip:Show()
 end
 
+-- Blizzard greys its icon out when there are no grey items, which says nothing about the Auto-Sell list
+local function ApplyNativeIcon()
+    local native = _G.MerchantSellAllJunkButton
+    if native and native.Icon and native.Icon.SetDesaturated then
+        native.Icon:SetDesaturated(MerchantBtn.count == 0)
+    end
+end
+
 function MerchantBtn.Init()
-    if MerchantBtn.button or not MerchantFrame then
+    local native = _G.MerchantSellAllJunkButton
+    if MerchantBtn.button or not MerchantFrame or not native then
         return
     end
 
-    -- 1. Main Sell button docked cleanly at TOPRIGHT of MerchantFrame
-    local btn = CreateFrame("Button", "LockInventoryMerchantSellBtn", MerchantFrame, "UIPanelButtonTemplate")
-    btn:SetSize(86, 22)
-    btn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -26, -26)
-    btn:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
+    -- A frame of its own still gets clicks while Blizzard's button is disabled
+    local btn = CreateFrame("Button", "LockInventoryMerchantSellCover", native)
+    btn:SetAllPoints(native)
+    btn:SetFrameLevel((native:GetFrameLevel() or 1) + 5)
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    btn:SetText(ns.L.SELL_BTN_EMPTY)
-
     btn:SetScript("OnClick", function(_, mouseButton)
         if mouseButton == "RightButton" then
             if ns.ConfigFrame then
@@ -98,70 +107,32 @@ function MerchantBtn.Init()
         end
         ns.AutoSell.SellAll(false)
     end)
-
-    btn:SetScript("OnEnter", function(self)
-        ShowButtonTooltip(self)
-    end)
-
+    btn:SetScript("OnEnter", ShowButtonTooltip)
     btn:SetScript("OnLeave", function()
         if GameTooltip then
             GameTooltip:Hide()
         end
     end)
 
-    -- 2. Live gold preview pill docked directly to the left of the Sell button
-    local preview = CreateFrame("Frame", "LockInventoryMerchantPreview", MerchantFrame, "BackdropTemplate")
-    preview:SetHeight(22)
-    preview:SetWidth(90)
-    preview:SetPoint("RIGHT", btn, "LEFT", -4, 0)
-    preview:SetFrameLevel((MerchantFrame:GetFrameLevel() or 1) + 5)
-    preview:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
-        tileSize = 8,
-        edgeSize = 10,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    preview:SetBackdropColor(0.05, 0.08, 0.06, 0.90)
-    preview:SetBackdropBorderColor(0.85, 0.70, 0.25, 0.85)
-    preview:EnableMouse(true)
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(btn)
+    hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    hl:SetBlendMode("ADD")
 
-    local previewText = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    previewText:SetPoint("CENTER", preview, "CENTER", 0, 0)
-    previewText:SetJustifyH("CENTER")
-    preview.text = previewText
-
-    preview:SetScript("OnEnter", function(self)
-        ShowButtonTooltip(self)
-    end)
-    preview:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    preview:SetScript("OnMouseUp", function(_, mouseButton)
-        if mouseButton == "RightButton" then
-            if ns.ConfigFrame then
-                ns.ConfigFrame.Toggle()
-            end
-        elseif mouseButton == "LeftButton" then
-            ns.AutoSell.SellAll(false)
-        end
-    end)
-
-    preview:Hide()
+    -- Slots queued for sale, where a stack count would be
+    local countText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    countText:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    btn.countText = countText
 
     MerchantBtn.button = btn
-    MerchantBtn.preview = preview
 
+    if hooksecurefunc and _G.MerchantFrame_Update then
+        hooksecurefunc("MerchantFrame_Update", ApplyNativeIcon)
+    end
     if not MerchantBtn._merchantHooksInstalled and MerchantFrame.HookScript then
         MerchantBtn._merchantHooksInstalled = true
         MerchantFrame:HookScript("OnShow", function()
             MerchantBtn.ScheduleUpdate(0)
-        end)
-        MerchantFrame:HookScript("OnHide", function()
-            MerchantBtn.OnMerchantClosed()
         end)
     end
 end
@@ -178,15 +149,9 @@ function MerchantBtn.ScheduleUpdate(delay)
 end
 
 function MerchantBtn.Update()
-    if not MerchantBtn.button then
-        MerchantBtn.Init()
-    end
+    MerchantBtn.Init()
     local btn = MerchantBtn.button
-    local preview = MerchantBtn.preview
-    if not btn then
-        return
-    end
-    if not ns.Api.IsMerchantOpen() then
+    if not btn or not ns.Api.IsMerchantOpen() then
         return
     end
     -- Avoid thrashing scans per-slot while AutoSell batch is running
@@ -195,51 +160,22 @@ function MerchantBtn.Update()
     end
 
     local _, stats = ns.AutoSell.ScanSellableItems()
-    if stats.count > 0 then
-        btn:SetText(string.format(ns.L.SELL_BTN_LABEL, stats.count))
-        btn:Enable()
+    MerchantBtn.count = stats.count
+    btn.countText:SetText(stats.count > 0 and tostring(stats.count) or "")
+    ApplyNativeIcon()
 
-        if preview and preview.text then
-            preview.text:SetText("|cff66bb6a+|r" .. ns.FormatMoney(stats.totalCopper))
-            local textWidth = preview.text.GetStringWidth and preview.text:GetStringWidth() or 70
-            preview:SetWidth(math.max(64, math.min(126, math.ceil(textWidth) + 14)))
-            preview:Show()
-        end
-    else
-        btn:SetText(ns.L.SELL_BTN_EMPTY)
-        btn:Enable() -- Keep enabled so right-click opens config & tooltip shows status
-        if preview then
-            preview:Hide()
-        end
-    end
-
-    -- Refresh tooltip live if the mouse is currently hovering any merchant control
+    -- Refresh the tooltip live if the mouse is over the button
     if btn.IsMouseOver and btn:IsMouseOver() then
         ShowButtonTooltip(btn)
-    elseif preview and preview.IsShown and preview:IsShown() and preview.IsMouseOver and preview:IsMouseOver() then
-        ShowButtonTooltip(preview)
     end
 end
 
 function MerchantBtn.OnMerchantShow()
-    MerchantBtn.Init()
-    if MerchantBtn.button then
-        MerchantBtn.button:Show()
-        MerchantBtn.Update()
-    end
+    MerchantBtn.Update()
     -- Deferred safety sync in case MerchantFrame / bag locks / item cache settle 1-2 frames after MERCHANT_SHOW
     ns.Api.After(0.15, function()
         if ns.Api.IsMerchantOpen() then
             MerchantBtn.Update()
         end
     end)
-end
-
-function MerchantBtn.OnMerchantClosed()
-    if MerchantBtn.button then
-        MerchantBtn.button:Hide()
-    end
-    if MerchantBtn.preview then
-        MerchantBtn.preview:Hide()
-    end
 end
