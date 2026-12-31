@@ -3807,6 +3807,27 @@ do
     FlushTimers()
     assertEq(Both(), before, "Stops when the bank closes")
     assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Idle after the bank closes")
+
+    -- The bags could still be sorted without the bank, but the sort was interrupted (BSORT-10)
+    for _, settling in ipairs({ false, true }) do
+        FlushTimers()
+        Reset({}, { [0] = { [2] = { itemID = 6001 }, [4] = { itemID = 2001, stackCount = 5 } },
+            [-1] = { [1] = { itemID = 2001, stackCount = 10 }, [2] = { itemID = 6001 } } })
+        assertTrue(ns.BagSort.Sort(), "Bag sort started")
+        if settling then
+            state.bags[0][4].isLocked = true -- both moves are sent, and the first is not confirmed yet
+            FlushTimers(1)
+            assertEq(state.bags[-1][2], nil, "Last move sent")
+        end
+        assertTrue(ns.BankMove.isMoving, "Transfer running, settling=" .. tostring(settling))
+        state.bankOpen = false
+        ns.BankMove.OnBankClosed()
+        before = Layout(0)
+        state.bags[0][4].isLocked = nil
+        FlushTimers()
+        assertEq(Layout(0), before, "Bag sort does not run after the bank closes, settling=" .. tostring(settling))
+        assertFalse(ns.BankMove.isMoving or ns.BagSort.isSorting, "Bag sort idle after the bank closes")
+    end
     state.asyncMode, state.timers = false, {}
 
     -- Randomized, both directions: nothing lost, pinned slots kept, nothing left to sort
@@ -3912,6 +3933,117 @@ do
     ns.Database.RemoveAutoSellItem(6001)
     state.bags, state.bagSizes = {}, {}
     print("[PASS] Test AG: Slots show only their icons, without colored frames")
+end
+
+-- Test AH: WoW: Forever bank (tabs only, -1 is the Keyring, tabs hold bags) and moves the game refuses
+do
+    state.inCombat, state.merchantOpen, state.cursor, state.spellTargeting = false, false, nil, false
+    state.currentSpells, state.equipmentSets, state.asyncMode, state.timers = {}, {}, false, {}
+    ns.Guards.SetBypassMode("NONE")
+    for id in pairs(ns.Database.GetAllPinnedSlots()) do ns.Database.ClearPinnedSlot(id) end
+    local origEnum, origBank, origTotal, origWarn = Enum, C_Bank, NUM_TOTAL_EQUIPPED_BAG_SLOTS, ns.Warn
+    local origPickup, origFree = C_Container.PickupContainerItem, C_Container.GetContainerNumFreeSlots
+    NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    Enum = {
+        BagIndex = { Characterbanktab = -2, Keyring = -1, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8 },
+        BankType = { Character = 0, Account = 2 },
+    }
+    C_Bank = { FetchPurchasedBankTabData = function()
+        return { { ID = 6, name = "", depositFlags = 0 }, { ID = 7, name = "", depositFlags = 0 }, { ID = 8, name = "", depositFlags = 0 } }
+    end }
+    state.items[7001] = { name = "Herb Pouch", link = "|Hitem:7001|h[Herb Pouch]|h", quality = 1, classID = 1, subClassID = 2, family = 32, maxStack = 1, sellPrice = 1 }
+    state.items[7002] = { name = "Reagent Pouch", link = "|Hitem:7002|h[Reagent Pouch]|h", quality = 1, classID = 1, subClassID = 11, family = 0, maxStack = 1, sellPrice = 1 }
+
+    -- What the game does: the Keyring takes nothing here, and tab 2 takes what `accepts` allows
+    local errors, serverSide, accepts = 0, false, nil
+    C_Container.PickupContainerItem = function(bag, slot)
+        local cur = state.cursor
+        if cur and (bag == -1 or (bag == 7 and accepts and not accepts(cur[2]))) and not (cur[5] == bag and cur[6] == slot) then
+            errors = errors + 1
+            if serverSide then state.cursor = nil end
+            return
+        end
+        return origPickup(bag, slot)
+    end
+    local function Reset(bags, bagItem)
+        state.bagSizes = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0, [-1] = 4, [-2] = 3, [6] = 4, [7] = 2, [8] = 2 }
+        state.bagTypes = {}
+        state.bags = { [0] = bags[0] or {}, [-1] = {}, [-2] = { [2] = bagItem and { itemID = bagItem } or nil },
+            [6] = bags[6] or {}, [7] = bags[7] or {}, [8] = bags[8] or {} }
+        state.bankOpen, errors = true, 0
+        ns.BankMove.OnBankOpened()
+    end
+    local function Layout(...)
+        local out = {}
+        for _, bag in ipairs({ ... }) do
+            local row = {}
+            for s = 1, state.bagSizes[bag] do
+                row[s] = state.bags[bag][s] and state.bags[bag][s].itemID or "-"
+            end
+            table.insert(out, table.concat(row, " "))
+        end
+        return table.concat(out, " / ")
+    end
+
+    -- The Keyring is not part of the bank
+    Reset({ [6] = { [3] = { itemID = 2001 }, [4] = { itemID = 4001 } } })
+    assertEq(ns.Api.GetBankContainerID(), nil, "No main bank on this client")
+    assertFalse(ns.Api.IsBankBagID(-1), "The Keyring is not a bank bag")
+    assertTrue(ns.Api.IsBankBagID(6), "Tabs are bank bags")
+    assertEq(#ns.Api.GetBankContainers(), 3, "Only the tabs are listed")
+    ns.BagSort.Sort("BANK")
+    assertEq(Layout(6, 7, 8), "4001 2001 - - / - - / - -", "Bank sorted inside the tabs")
+    assertEq(errors, 0, "Nothing is sent to the Keyring")
+    state.bags[-1][1] = { itemID = 2001 }
+    assertFalse((ns.PositionLock.PinSlot(-1, 1)), "Keyring slots cannot be pinned")
+    ns.db.settings.bankSelectedTarget = "MAIN"
+    assertEq(ns.BankMove.GetSelectedTarget(), "ALL", "Saved Main Bank filter falls back to all")
+    ns.db.settings.bankSelectedTarget = "ALL"
+
+    -- Herb bag in tab 2, with no type reported by the client: only herbs go in, not even another herb bag
+    accepts = function(id) return id == 2002 or id == 2003 end
+    Reset({ [6] = { [1] = { itemID = 2002 }, [2] = { itemID = 7001 }, [3] = { itemID = 4001 } }, [7] = {} }, 7001)
+    ns.BagSort.Sort("BANK")
+    assertEq(errors, 0, "No refused moves with a herb bag in the bank")
+    assertEq(Layout(7), "2002 -", "Herb goes to the herb bag")
+    assertTrue(Layout(6):find("7001") ~= nil, "The spare herb bag stays in a general tab")
+
+    -- Reagent bag in tab 2: left alone, as in the bags
+    accepts = function() return false end
+    Reset({ [6] = { [1] = { itemID = 1001 }, [2] = { itemID = 3001 }, [3] = { itemID = 4001 }, [4] = { itemID = 5001 } },
+        [7] = { [2] = { itemID = 2001 } }, [8] = { [1] = { itemID = 6001 } } }, 7002)
+    ns.BagSort.Sort("BANK")
+    assertEq(errors, 0, "No refused moves with a reagent bag in the bank")
+    assertEq(Layout(7), "- 2001", "Reagent bag in the bank is not touched")
+
+    -- A bag the addon knows nothing about: one refusal, then it is left out and the rest is sorted
+    local warned
+    ns.Warn = function(fmt, ...) warned = fmt end
+    for _, server in ipairs({ false, true }) do
+        serverSide, warned = server, nil
+        Reset({ [6] = { [1] = { itemID = 1001 }, [2] = { itemID = 2001 }, [3] = { itemID = 3001 }, [4] = { itemID = 4001 } },
+            [7] = {}, [8] = { [1] = { itemID = 5001 }, [2] = { itemID = 3002 } } })
+        ns.BagSort.Sort("BANK")
+        -- Refused by the server, moves of the same batch may already be on their way
+        assertTrue(errors >= 1 and errors <= (server and 3 or 1), "Refused moves are not repeated, server=" .. tostring(server) .. ", errors=" .. errors)
+        assertEq(Layout(6, 7, 8), "3001 3002 4001 2001 / - - / 5001 1001", "The other tabs are sorted")
+        assertEq(warned, ns.L.SORT_REFUSED, "The player is told")
+        assertFalse(ns.BagSort.isSorting, "Sort finished")
+    end
+    -- And in the transfer before the sort
+    serverSide = false
+    Reset({ [0] = { [1] = { itemID = 2001, stackCount = 20 }, [2] = { itemID = 2001, stackCount = 20 }, [3] = { itemID = 2001, stackCount = 20 } },
+        [7] = { [1] = { itemID = 2001, stackCount = 20 } }, [6] = {} })
+    state.bagSizes[7] = 6
+    ns.BagSort.Sort("BANK")
+    assertTrue(errors <= 2, "The transfer stops sending items to a bag that refuses them")
+
+    C_Container.PickupContainerItem, C_Container.GetContainerNumFreeSlots, ns.Warn = origPickup, origFree, origWarn
+    Enum, C_Bank, NUM_TOTAL_EQUIPPED_BAG_SLOTS = origEnum, origBank, origTotal
+    state.items[7001], state.items[7002] = nil, nil
+    ns.BankMove.OnBankClosed()
+    state.bankOpen, state.bags, state.bagSizes, state.bagTypes = false, {}, {}, {}
+    print("[PASS] Test AH: Forever bank tabs, Keyring, bags in the bank, and moves the game refuses")
 end
 
 print("\nALL TESTS PASSED SUCCESSFULLY!")

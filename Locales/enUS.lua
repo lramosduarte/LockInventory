@@ -136,6 +136,7 @@ ns.RegisterLocale("enUS", "English (US)", {
     SORT_COMBAT = "Cannot sort bags during combat.",
     SORT_BUSY = "Cannot do that now: finish the current bag action, cursor item or spell first.",
     SORT_STOPPED = "Bag sort stopped before finishing. Try again in a moment.",
+    SORT_REFUSED = "The game refused to put %s in one of the bags, so that bag was left out of the sort.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Sort Bags",
     SORT_TOOLTIP_DESC = "Returns pinned items to their slots and sorts everything else. Locked items can move, but stay protected from sale. With the bank open, items you have in both places come to your bags first.",
     BANK_SORT_DONE = "Bank sorted (%d move(s)).",
