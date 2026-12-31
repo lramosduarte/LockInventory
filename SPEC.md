@@ -110,7 +110,8 @@ This document is the source of truth for how Lock Inventory must behave.
 - **SORT-2** Locked items, quest items and equipment sets are sorted like any other item, and stay protected (PROT-4). There is no setting to hold them in place: pin them instead.
 - **SORT-3** The Reagent Bag is ignored. Nothing goes in, comes out, merges or moves inside it. Reagents in other bags are sorted where they are.
 - **SORT-4** Bags that the game's settings exclude from clean-up are ignored.
-- **SORT-5** Profession bags (herbs, enchanting and similar) receive matching items from general bags. An item is never sent to a bag that does not accept it.
+- **SORT-5** Profession bags (herbs, enchanting and similar) receive matching items from general bags. An item is never sent to a bag that does not accept it. A bag stored as an item only goes in general bags, whatever it holds.
+- **SORT-19** If the game refuses to put an item in a bag, that bag is left out of the rest of the sort, and the player is told once. The same move is not tried again.
 - **SORT-6** Partial stacks of the same item are merged. No item is lost or duplicated.
 
 ### Order
@@ -137,6 +138,8 @@ This document is the source of truth for how Lock Inventory must behave.
 - **BSORT-4** It runs from the game's bank clean-up button and from `/li sort bank`. It needs the bank open, and stops if the bank closes.
 - **BSORT-5** The Warband bank is not covered. While it is shown, the clean-up button is the game's own, and a bag sort takes nothing from the bank.
 - **BSORT-6** The filters and the clean-up exclusion set in a bank tab's settings are followed, as SORT-4 and SORT-12 do for bags.
+- **BSORT-11** The bank is only what the bank window shows. On WoW: Forever that is its tabs, and the Keyring is not part of it: nothing is moved into or out of it, and its slots cannot be pinned.
+- **BSORT-12** A profession bag placed in a bank slot only receives what it accepts (SORT-5). A reagent bag placed there is ignored, like the Reagent Bag (SORT-3).
 - **BSORT-7** With the bank open, a sort first brings the items found in both places to its side: sorting the bank deposits the copies in the bags, and sorting the bags takes the copies in the bank. All copies move, as far as there is room, and the rest stays. The mode and bag filters of the bank bar do not apply.
 - **BSORT-8** Under BSORT-7, a pinned item never leaves its side, whether it is in its pinned slot or out of place. Other copies of it do.
 - **BSORT-9** Under BSORT-7, bags that a sort ignores (SORT-3, SORT-4, BSORT-6) take no part: nothing enters or leaves them, and an item found only there does not count as being on that side.
@@ -156,6 +159,7 @@ This document is the source of truth for how Lock Inventory must behave.
 - **UI-2** An item that is locked and pinned shows both icons, including with a vendor open or while disenchanting.
 - **UI-3** The pushpin shows only in the pinned slot, not on other copies of the item. A Ghost Pin shows a faded item icon and the pushpin.
 - **UI-4** Icons must not cover the stack count or the cooldown text.
+- **UI-8** The icons alone show the state of a slot. The addon draws no colored frame or glow on it, so the item art and the game's own borders stay visible. The dimmed slot of a blocked item (PROT-5, PROT-8) is the exception.
 - **UI-5** The tooltip has separate lines for sale protection and for the pin. Copies outside the pinned slot only show where the pin is.
 - **UI-6** `/li` has the tabs **Protected**, **Pinned**, **Auto-Sell**, **Share** and **Settings**, in this order. **Pinned** lists every pinned item, locked or not. Dropping an item there pins the stack that was dragged.
 - **UI-7** Every text exists in English and in Brazilian Portuguese.

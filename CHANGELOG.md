@@ -6,10 +6,12 @@
   - **Selling while a sort runs:** the vendor overlay follows protected items to their new slots, and equipment set pieces stay protected while they move. Until the sort ends, other copies of a set piece are protected too.
   - **Temporary unlock:** no longer releases pins for sorting, dragging or bank deposits. Unpin an item (or turn off the drag setting) to move it, or to drag it out to destroy it or onto a vendor. Right-click selling and disenchanting work on items that are only pinned.
   - **Icons:** new, larger pushpin icon for pins. It now also shows next to the padlock while a vendor is open or a destructive spell is targeting, and in Baganator, as a separate icon in the bottom-left corner.
+  - **Removed the colored squares** drawn over locked, pinned, equipment set and Auto-Sell items. The icons already show the state.
   - **Tooltip:** separate lines for sale protection and for the pin.
   - **New Pinned tab** in `/li`, listing every pinned item, locked or not. Dropping an item there pins the stack you dragged.
 - **Sorting now returns pinned items to their slots:** every sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** buttons in the bag and bank windows are gone, with the entry in the padlock menu. `/li fixpins` still works.
 - **New bank sort:** the bank's clean-up button now runs the addon's sort, which keeps bank pins in place and follows bank tab filters. Also in `/li sort bank`. On the Warband bank, the button is still the game's own.
+- **Fixed the Keyring being treated as the main bank:** on WoW: Forever, sorting the bank or moving items to it could send them to Keyring slots, and the game answered "That item doesn't go in that container." Profession and reagent bags placed in bank slots are now recognized too, and a sort no longer repeats a move the game refused.
 - **Sorting gathers matching items:** with the bank open, sorting the bank first deposits the items you have in both places, and sorting the bags takes them out of the bank. Pinned items stay on their side, and the Reagent Bag takes no part.
 - **Bag sort ignores the Reagent Bag:** nothing is moved into, out of or inside it. The sort used to send reagents there, and when the game refused an item it retried until it stopped halfway.
 - **Fixed items to sell coming first after a sort:** with the game's right-to-left sort option on, the whole order was reversed. The sort now always goes from the first backpack slot to the last bag slot, so items to sell come last.

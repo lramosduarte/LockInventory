@@ -141,6 +141,7 @@ LockInventoryAPI.RegisterLocale("ptBR", "Português (Brasil)", {
     SORT_COMBAT = "Não é possível organizar as bolsas em combate.",
     SORT_BUSY = "Não é possível agora: conclua antes a ação nas bolsas, o item no cursor ou o feitiço.",
     SORT_STOPPED = "A organização parou antes de terminar. Tente novamente em instantes.",
+    SORT_REFUSED = "O jogo não aceitou %s em uma das bolsas, então essa bolsa ficou fora da organização.",
     SORT_TOOLTIP_TITLE = "Lock Inventory — Organizar Bolsas",
     SORT_TOOLTIP_DESC = "Devolve os itens fixados aos seus slots e organiza o resto. Itens bloqueados podem ser movidos, mas seguem protegidos contra venda. Com o banco aberto, itens que estão nos dois lugares vêm antes para as bolsas.",
     BANK_SORT_DONE = "Banco organizado (%d movimento(s)).",
