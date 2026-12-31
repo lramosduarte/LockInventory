@@ -973,7 +973,7 @@ local function ExecuteQueue(queue, direction, fallbackCount, onDone)
         if onDone and not interruptedByCombat and not interrupted and settleTries < BankMove._maxRetriesPerOp and IsSettling() then
             settleTries = settleTries + 1
             ns.Api.After(BankMove._moveDelay, function()
-                Finish(ns.Api.IsInCombat())
+                Finish(ns.Api.IsInCombat(), not ns.Api.IsBankOpen())
             end)
             return
         end
@@ -1014,7 +1014,7 @@ local function ExecuteQueue(queue, direction, fallbackCount, onDone)
     ProcessNext = function()
         BankMove._resumeFn = nil
         if not ns.Api.IsBankOpen() then
-            Finish(false)
+            Finish(false, onDone ~= nil) -- the sort that asked for the transfer must not run
             return
         end
         if ns.Api.IsInCombat() then
