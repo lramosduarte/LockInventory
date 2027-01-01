@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.10.0 (2027-01-01)
 - **Sorting now returns pinned items to their slots:** every sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** buttons in the bag and bank windows are gone, with the entry in the padlock menu. `/li fixpins` still works.
 - **New bank sort:** the bank's clean-up button now runs the addon's sort, which keeps bank pins in place and follows bank tab filters. Also in `/li sort bank`. On the Warband bank, the button is still the game's own.
 - **Sorting gathers matching items:** with the bank open, sorting the bank first deposits the items you have in both places, and sorting the bags takes them out of the bank. Pinned items stay on their side, and the Reagent Bag takes no part.
