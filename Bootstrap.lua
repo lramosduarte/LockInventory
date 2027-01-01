@@ -303,7 +303,6 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "MERCHANT_CLOSED" then
         ns.Guards.OnMerchantClosed()
         ns.BagOverlays.ScheduleRefresh()
-        ns.MerchantButton.OnMerchantClosed()
 
     elseif event == "MERCHANT_UPDATE" then
         ns.Guards.CheckEmergencyBuyback()
@@ -396,7 +395,8 @@ SlashCmdList["LOCKINVENTORY"] = function(msg)
         ns.AutoSell.SellAll(false)
 
     elseif cmd == "sort" then
-        ns.BagSort.Sort()
+        local where = ((rest or ""):match("^%s*(%S+)") or ""):lower()
+        ns.BagSort.Sort((where == "bank" or where == "banco") and "BANK" or "BAG")
 
     elseif cmd == "bankdebug" then
         if ns.BankMove and ns.BankMove.DumpDebug then

@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## v0.10.0 (2027-01-01)
+- **Sorting now returns pinned items to their slots:** every sort first sends misplaced pinned items back, then sorts the rest. The **Fix Pins** buttons in the bag and bank windows are gone, with the entry in the padlock menu. `/li fixpins` still works.
+- **New bank sort:** the bank's clean-up button now runs the addon's sort, which keeps bank pins in place and follows bank tab filters. Also in `/li sort bank`. On the Warband bank, the button is still the game's own.
+- **Sorting gathers matching items:** with the bank open, sorting the bank first deposits the items you have in both places, and sorting the bags takes them out of the bank. Pinned items stay on their side, and the Reagent Bag takes no part.
+- **Fixed the Keyring being treated as the main bank:** on WoW: Forever, sorting the bank or moving items to it could send them to Keyring slots, and the game answered "That item doesn't go in that container." Profession and reagent bags placed in bank slots are now recognized too, and a sort no longer repeats a move the game refused.
+- **Removed the colored squares** drawn over locked, pinned, equipment set and Auto-Sell items. The icons already show the state.
+- **One sell button at vendors:** the **Sell** button and the gold preview at the top of the vendor window are gone. The game's sell junk button now sells greys and the Auto-Sell list, with the count on the button and the total in its tooltip. It sells without the game's confirmation. Right-click opens `/li`.
+
+## v0.9.0 (2026-12-31)
+- Same code as v0.8.0.
+
+## v0.8.0 (2026-12-28)
 - **Pin and Lock are now fully separate:** a pin keeps an item in its slot, a lock keeps it from being sold, destroyed or disenchanted. An item can have either, or both.
   - **Bag sort:** only pinned slots stay in place. Locked items, quest items and equipment sets are sorted like the rest and stay protected from sale. The **Keep locked items in place when sorting bags** setting is gone: pin the items you want to keep in place.
   - **Selling while a sort runs:** the vendor overlay follows protected items to their new slots, and equipment set pieces stay protected while they move. Until the sort ends, other copies of a set piece are protected too.

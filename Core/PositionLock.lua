@@ -212,6 +212,9 @@ function PositionLock.PinSlot(bag, slot, fromEnd)
     if bag == nil or slot == nil then
         return false, "INVALID_SLOT"
     end
+    if not ns.Api.IsPlayerBagID(bag) and not ns.Api.IsBankBagID(bag) then
+        return false, "INVALID_SLOT" -- e.g. the Keyring
+    end
     local itemID = ns.Api.GetContainerItemID(bag, slot)
     if not itemID then
         return false, "EMPTY_SLOT"
